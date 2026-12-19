@@ -79,13 +79,13 @@ jobs:
 
       - name: Verify Gradle wrapper
         working-directory: j2me-loader
-        run: ./gradlew --version
+        run: bash ./gradlew --version
 
       - name: Assemble Open Debug APK
         working-directory: j2me-loader
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: ./gradlew --no-daemon --stacktrace :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :app:assembleOpenDebug
 
       - name: List generated APKs
         if: always()
