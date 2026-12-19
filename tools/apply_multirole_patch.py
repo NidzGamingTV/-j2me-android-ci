@@ -92,6 +92,9 @@ public final class RoleSlot2Activity extends MicroActivity { }
         "\t\tif (BuildConfig.FULL_EMULATOR) {\n\t\t\tif (RoleSessionContext.isRoleScoped()) {\n\t\t\t\tFile dir = new File(AppClassLoader.getDataDir(), \"cache\");\n\t\t\t\tif (dir.isDirectory() || dir.mkdirs()) return dir;\n\t\t\t}\n\t\t\tFile dir = new File(Config.getEmulatorDir() + \"/cache\");\n\t\t\tif (dir.isDirectory() || dir.mkdirs())\n\t\t\t\treturn dir;\n\t\t}",
         "Use role-specific cache")
 
+    versions = root / "gradle/libs.versions.toml"
+    replace_once(versions, 'minSdk = "21"', 'minSdk = "29"', "Set the supported Android floor to API 29")
+
     config = java / "ru/playsoftware/j2meloader/config/Config.java"
     replace_once(config,
         "import javax.microedition.shell.MicroActivity;",
@@ -115,7 +118,7 @@ public final class RoleSlot2Activity extends MicroActivity { }
 \t\tintent.putExtra(KEY_MIDLET_NAME, name);
 \t\tintent.putExtra(KEY_START_ARGUMENTS, (String) null);
 \t\tintent.putExtra(RoleSessionContext.EXTRA_ROLE_ID, roleId);
-\t\tintent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+\t\tintent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 \t\tcontext.startActivity(intent);
 \t}
 '''
@@ -150,6 +153,7 @@ public final class RoleSlot2Activity extends MicroActivity { }
     addition = '''\n        <activity
             android:name="javax.microedition.shell.RoleSlot1Activity"
             android:exported="false"
+            android:launchMode="singleTask"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:process=":role1" />
