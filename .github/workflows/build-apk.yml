@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build KnightOnline Multi-Role Emulator
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Open J2ME Loader baseline
+    name: Build two-role isolation milestone
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -31,6 +31,14 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Apply KnightOnline two-role isolation patch
+        shell: bash
+        run: |
+          base64 -d tools/apply_multirole_patch.py.gz.b64 > "$RUNNER_TEMP/apply_multirole_patch.py.gz"
+          gzip -t "$RUNNER_TEMP/apply_multirole_patch.py.gz"
+          gzip -dc "$RUNNER_TEMP/apply_multirole_patch.py.gz" > "$RUNNER_TEMP/apply_multirole_patch.py"
+          python3 "$RUNNER_TEMP/apply_multirole_patch.py" j2me-loader
 
       - name: Verify upstream source revision
         working-directory: j2me-loader
@@ -85,7 +93,7 @@ jobs:
         working-directory: j2me-loader
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: bash ./gradlew --no-daemon --stacktrace :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :app:testOpenDebugUnitTest :app:assembleOpenDebug
 
       - name: List generated APKs
         if: always()
@@ -97,7 +105,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: j2me-loader-open-debug-apk
+          name: knightonline-multirole-role-isolation-apk
           path: j2me-loader/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 7
