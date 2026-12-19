@@ -160,6 +160,7 @@ public final class RoleSlot2Activity extends MicroActivity { }
         <activity
             android:name="javax.microedition.shell.RoleSlot2Activity"
             android:exported="false"
+            android:launchMode="singleTask"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:process=":role2" />
