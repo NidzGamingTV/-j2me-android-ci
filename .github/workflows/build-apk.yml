@@ -1,0 +1,100 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Open J2ME Loader baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout build repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned upstream J2ME Loader source
+        uses: actions/checkout@v4
+        with:
+          repository: nikita36078/J2ME-Loader
+          ref: 4c6da8438d9226973820b3de902f35efc225d952
+          path: j2me-loader
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify upstream source revision
+        working-directory: j2me-loader
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="4c6da8438d9226973820b3de902f35efc225d952"
+          echo "Source revision: $actual"
+          test "$actual" = "$expected"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865"
+
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Gradle wrapper
+        working-directory: j2me-loader
+        run: ./gradlew --version
+
+      - name: Assemble Open Debug APK
+        working-directory: j2me-loader
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
+        run: ./gradlew --no-daemon --stacktrace :app:assembleOpenDebug
+
+      - name: List generated APKs
+        if: always()
+        working-directory: j2me-loader
+        shell: bash
+        run: |
+          find app/build/outputs/apk -type f -name "*.apk" -print 2>/dev/null || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2me-loader-open-debug-apk
+          path: j2me-loader/app/build/outputs/apk/open/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2me-loader-build-diagnostics
+          path: |
+            j2me-loader/**/build/reports/**
+            j2me-loader/**/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
