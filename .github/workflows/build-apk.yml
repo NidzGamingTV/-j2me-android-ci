@@ -34,11 +34,7 @@ jobs:
 
       - name: Apply KnightOnline two-role isolation patch
         shell: bash
-        run: |
-          base64 -d tools/apply_multirole_patch.py.gz.b64 > "$RUNNER_TEMP/apply_multirole_patch.py.gz"
-          gzip -t "$RUNNER_TEMP/apply_multirole_patch.py.gz"
-          gzip -dc "$RUNNER_TEMP/apply_multirole_patch.py.gz" > "$RUNNER_TEMP/apply_multirole_patch.py"
-          python3 "$RUNNER_TEMP/apply_multirole_patch.py" j2me-loader
+        run: python3 tools/apply_multirole_patch.py j2me-loader
 
       - name: Verify upstream source revision
         working-directory: j2me-loader
