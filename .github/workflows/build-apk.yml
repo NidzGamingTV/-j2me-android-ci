@@ -69,7 +69,7 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" --licenses < <(yes)
           sdkmanager --sdk_root="$ANDROID_HOME" --install \
             "platform-tools" \
-            "platforms;android-37" \
+            "platforms;android-37.2" \
             "build-tools;36.0.0" \
             "ndk;29.0.14206865"
           sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
