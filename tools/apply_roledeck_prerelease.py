@@ -43,7 +43,7 @@ def main() -> int:
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
 
-    if not workflow_marker.is_file() or not manifest.is_file():
+    if not gradle.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
 
     # A new Android application ID gives the app a RoleDeck-owned app-data directory.
@@ -74,24 +74,24 @@ def main() -> int:
         'String appName = "RoleDeck";',
         "Brand the screenshots and legacy storage fallback")
     old_storage = (
-        "\\t\\tString path = FileUtils.isExternalStorageLegacy() ?\\n"
-        "\\t\\t\\t\\tpreferences.getString(PREF_EMULATOR_DIR, null) :\\n"
-        "\\t\\t\\t\\tcontext.getExternalFilesDir(null).getPath();\\n"
-        "\\t\\tif (path == null) {\\n"
-        "\\t\\t\\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\\n"
-        "\\t\\t}"
+        "\t\tString path = FileUtils.isExternalStorageLegacy() ?\n"
+        "\t\t\t\tpreferences.getString(PREF_EMULATOR_DIR, null) :\n"
+        "\t\t\t\tcontext.getExternalFilesDir(null).getPath();\n"
+        "\t\tif (path == null) {\n"
+        "\t\t\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\n"
+        "\t\t}"
     )
     new_storage = (
-        "\\t\\tString path;\\n"
-        "\\t\\tif (FileUtils.isExternalStorageLegacy()) {\\n"
-        "\\t\\t\\tpath = preferences.getString(PREF_EMULATOR_DIR, null);\\n"
-        "\\t\\t} else {\\n"
-        "\\t\\t\\tFile roleDeckDir = context.getExternalFilesDir(\"RoleDeck\");\\n"
-        "\\t\\t\\tpath = roleDeckDir == null ? null : roleDeckDir.getPath();\\n"
-        "\\t\\t}\\n"
-        "\\t\\tif (path == null) {\\n"
-        "\\t\\t\\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\\n"
-        "\\t\\t}"
+        "\t\tString path;\n"
+        "\t\tif (FileUtils.isExternalStorageLegacy()) {\n"
+        "\t\t\tpath = preferences.getString(PREF_EMULATOR_DIR, null);\n"
+        "\t\t} else {\n"
+        "\t\t\tFile roleDeckDir = context.getExternalFilesDir(\"RoleDeck\");\n"
+        "\t\t\tpath = roleDeckDir == null ? null : roleDeckDir.getPath();\n"
+        "\t\t}\n"
+        "\t\tif (path == null) {\n"
+        "\t\t\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\n"
+        "\t\t}"
     )
     replace_once(config, old_storage, new_storage,
         "Default user files to the RoleDeck app-specific directory")
