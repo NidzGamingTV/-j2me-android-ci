@@ -90,3 +90,9 @@ Never use important save data as the only copy during early testing. Back up pro
 - Studio's configuration overflow actions and key-mapping subpage use RoleDeck labels/theme instead of the stock configuration menu presentation.
 - The Runtime Monitor avoids boxed PID/lane collections during PSS sampling to reduce recurring allocation pressure.
 - This is a targeted integration cleanup, not destructive deletion of upstream emulator code. Unused engine paths cannot safely be removed without import-level compatibility coverage.
+
+
+## Game Vault and settings routing regression fixes
+
+- Game Vault conversion work is retained by the Activity-scoped AppListModel. Fragment Back/destroy-view no longer disposes the converter or invokes UI callbacks against a detached Fragment. One import runs at a time because the JAR installer shares a temporary folder; users can leave the Vault and return to see progress/results.
+- In-game Exit → Settings now uses the current profile ID and lane through Config.configureAppInRole. ConfigActivity Save & Play restores the lane assignment and launches the matching RoleSlotActivity. Initial setup fallback uses the same routing.
