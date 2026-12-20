@@ -59,8 +59,8 @@ def main() -> int:
     )
     replace_once(
         gradle,
-        "versionCode = 103",
-        "versionCode = 104",
+        "versionCode = 105",
+        "versionCode = 105",
         "Increment the pre-release version code",
     )
     replace_once(
