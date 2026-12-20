@@ -61,9 +61,51 @@ def main() -> int:
             '            android:exported="false"\n'
             '            android:launchMode="singleTask"'
         )
-        new = old + '\n            android:taskAffinity="' + '$' + '{applicationId}.role' + str(lane) + '"'
-        replace_once(manifest, old, new, f"Give role lane {lane} its own Android task")
+        new = (old + '\n            android:taskAffinity="' + '$' + '{applicationId}.role' + str(lane) + '"'
+              + '\n            android:excludeFromRecents="true"')
+        replace_once(manifest, old, new,
+            f"Isolate role lane {lane} and hide its task from Android Recents")
 
+
+
+    # Fail closed unless all twelve profile task roots are excluded from Overview.
+    manifest_text = manifest.read_text(encoding="utf-8")
+    for lane in range(1, 13):
+        expected = (
+            f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
+            '            android:exported="false"\n'
+            '            android:launchMode="singleTask"\n'
+            '            android:taskAffinity="' + '$' + '{applicationId}.role' + str(lane) + '"\n'
+            '            android:excludeFromRecents="true"'
+        )
+        if expected not in manifest_text:
+            raise RuntimeError(f"RoleSlot{lane}Activity is not excluded from Android Recents")
+
+    main_name = 'android:name=".MainActivity"'
+    main_position = manifest_text.find(main_name)
+    if main_position < 0:
+        raise RuntimeError("Main launcher activity was not found in AndroidManifest.xml")
+    main_start = manifest_text.rfind("<activity", 0, main_position)
+    main_end = manifest_text.find(">", main_position)
+    main_declaration = manifest_text[main_start:main_end + 1]
+    if 'android:excludeFromRecents="true"' in main_declaration:
+        raise RuntimeError("Main RoleDeck launcher task must remain visible in Android Recents")
+
+    hub = root / "app/src/main/java/ru/playsoftware/j2meloader/AccountManagerFragment.java"
+    replace_once(
+        hub,
+        'import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;',
+        'import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n'
+        'import ru.playsoftware.j2meloader.sessions.SessionTaskSwitcher;',
+        "Import RoleDeck Recents task manager",
+    )
+    replace_once(
+        hub,
+        '    public void onResume() {\n        super.onResume();',
+        '    public void onResume() {\n        super.onResume();\n'
+        '        SessionTaskSwitcher.excludeRoleTasksFromRecents(requireContext());',
+        "Hide legacy profile task cards when the single Session Hub resumes",
+    )
     replace_once(
         manifest,
         '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
@@ -191,10 +233,11 @@ def main() -> int:
         "app/src/test/java/javax/microedition/shell/RoleSessionContextTest.java",
     )
 
-    print("PASS: each role lane now owns a separate Android task affinity")
+    print("PASS: each role lane now owns a separate Android task affinity and is excluded from Recents")
     print("PASS: existing profile tabs return to their live task without a new MIDlet launch")
     print("PASS: RoleSessionContext one-shot pause methods were injected and verified")
     print("PASS: intentional tab switches skip pauseApp/startApp; ordinary backgrounding still pauses")
+    print("PASS: one visible MainActivity Recents card is retained; legacy lane tasks are hidden on Hub resume")
     print("PASS: four lifecycle tests added; existing profile storage and app ID remain unchanged")
     return 0
 

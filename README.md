@@ -18,11 +18,11 @@ Each saved profile has its own accent color and persistent position in the tab s
 
 ## Live profile switching
 
-Each of the twelve runtime lanes has its **own Android task affinity** as well as its isolated process. This prevents Android from reusing one profile's single-task activity stack and clearing another profile when a tab is opened.
+Each of the twelve runtime lanes has its **own Android task affinity** as well as its isolated process. This prevents Android from reusing one profile's single-task activity stack and clearing another profile when a tab is opened. Profile-lane tasks are excluded from Android's Recent Apps overview, so the user sees one RoleDeck card for the main launcher/Session Hub instead of one card per game profile. The game tasks remain independently addressable internally and are not stopped by this Recents setting.
 
 When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles.
 
-Ordinary Android backgrounding (for example, pressing Home or receiving a phone call) still follows the normal pause lifecycle. The tab-switch suppression is one-shot and expires quickly so it cannot accidentally disable normal pausing.
+When the Session Hub resumes, it also applies `ActivityManager.AppTask.setExcludeFromRecents(true)` to profile tasks created by older builds, cleaning up duplicate cards without killing their processes. The main `MainActivity` task remains eligible for Recent Apps. Ordinary Android backgrounding (for example, pressing Home or receiving a phone call) still follows the normal pause lifecycle. The tab-switch suppression is one-shot and expires quickly so it cannot accidentally disable normal pausing.
 
 **Android memory limitation:** Android can still reclaim a background process under severe system-wide memory pressure. No application can guarantee that every heavy game process stays alive indefinitely on a low-RAM device. If Android kills a process, RoleDeck must start that profile again from the game's last saved data; unsaved live progress may be lost. Memory Guard limits how many live sessions may be started, and Stop & free RAM remains an explicit user action.
 
