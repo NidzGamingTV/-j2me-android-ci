@@ -158,3 +158,16 @@ The in-game profile strip now retains its clickable TextView instances during fi
 The build increments the Android version code to **105** while retaining version name **1.9.2**. The workflow validates all four ABIs, package ID, version code and API 29 minimum.
 
 To create a real GitHub Pre-release (not only an Actions artifact), first merge the PR that adds the publishing workflow into the default branch. Then open **Actions → Build RoleDeck Android Emulator → Run workflow**, select the desired source branch, enable **Publish GitHub pre-release**, and use a unique tag such as `v1.9.2-preview.2`. A successful build creates that tag and a GitHub Pre-release with the verified APK and its SHA-256 checksum attached. Alternatively, pushing a tag matching `v1.9.2-preview.*` triggers the same build-and-release flow. Pull-request builds remain draft-only and do not publish releases.
+
+
+## NRO Emulator V5 comparison and adopted renderer improvement
+
+A static, read-only inspection of the supplied NRO APK found a single LibGDX host/render loop with per-tab GameInstanceWorker objects. The worker manager swaps the active worker, calls its context setup before work, disables the old worker's renderer, and places eligible inactive workers on a background-update dispatcher. It persists tab IDs/names in preferences. This pattern is appropriate to NRO's LibGDX runtime, not a direct source replacement for J2ME Loader's MIDP Canvas/MIDlet model.
+
+RoleDeck already has stronger process isolation for unrelated MIDlets: each game profile gets a dedicated Android :role1..:role32 process and private RMS/data namespace. It also already stores profile order in SQLite and uses shared-task Activity reordering; these were retained rather than replaced by NRO's custom worker/classloader architecture or preference-only tab storage.
+
+**Adopted improvement:** an explicit per-Canvas render-focus gate. When a RoleSlot Activity goes behind another profile, the MIDlet thread and RMS remain alive during intentional tab switching, but its Canvas PaintEvent, SurfaceView flushes and OpenGL frame requests are gated off. Returning to the profile re-enables the renderer and requests a fresh frame without launching the MIDlet again. Normal Home/background behavior still pauses/resumes the MIDlet as before. A pure four-case policy test verifies the visibility gate.
+
+Not copied from NRO: its custom classloader/ThreadLocal worker architecture, LibGDX UI hit-testing, game-specific setup/RMS copying, and aggressive WakeLock/WifiLock service behavior. Those are tied to NRO's engine/game assumptions and would weaken or complicate RoleDeck's existing Android process isolation. Any future setup-only sync must use an explicit allowlist and never copy RMS, credentials, account/session tokens or private game saves by default.
+
+Version code is incremented to **106** for this pre-release candidate. The universal build still checks all four ABIs and Android 10/API 29.
