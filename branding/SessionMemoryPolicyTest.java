@@ -76,6 +76,12 @@ public final class SessionMemoryPolicyTest {
             32, 0, 64L * 1024L, 0));
     }
 
+    @Test public void activeSessionCountIsClampedToAvailableProcessLanes() {
+        assertEquals(32, SessionMemoryPolicy.activeSessionLimit(
+            8L * GB, 5L * GB, false, false,
+            32, 40, 64L * 1024L, 0));
+    }
+
     @Test public void invalidMemoryDataPreservesKnownActiveCountAndBlocksNewLaunches() {
         assertEquals(0, SessionMemoryPolicy.activeSessionLimit(
             0L, 1L * GB, false, false, 32, 0, 0L, 0));
