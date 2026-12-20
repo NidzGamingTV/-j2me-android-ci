@@ -27,6 +27,12 @@ The Session Hub samples Android process PSS for the main app and each active `:r
 
 PSS is an estimate and can change while a game runs. It improves admission decisions but is not a guarantee against Android reclaiming a background process.
 
+## Interrupted-session recovery
+
+Each profile stores its session lifecycle state separately from its game data: Starting, Running, Stopped, or Interrupted. A RoleSlot process records a successful start in the existing profile database. While the Session Hub is visible, it checks whether a previously running lane is still present in Android's process list. A startup grace period and two time-separated missing observations are required before a profile is marked Interrupted, reducing false positives during launch and transient process-list gaps.
+
+When Android has reclaimed a process, the profile tab remains saved and displays **Resume**. The game is reopened using the existing profile and its last saved game/RMS data. RoleDeck does not claim to restore unsaved live RAM state; unsaved progress may be lost. The v1-to-v2 profile database migration adds only session metadata columns and leaves profile IDs, game assignments, paths and RMS/private save directories unchanged.
+
 ## Low-memory design
 
 RoleDeck separates **saved profiles** from **running game sessions**.
