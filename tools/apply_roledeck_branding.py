@@ -78,8 +78,8 @@ def main() -> int:
     if not (root / "app/build.gradle.kts").is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
 
-    # The app ID and internal Java namespace intentionally remain stable so an upgrade
-    # can preserve existing profiles, RMS data, preferences, and converted game paths.
+    # Keep the internal Java namespace and engine compatibility stable. The final
+    # prerelease patch changes the public application ID and provides a backup migration.
     replace_once(root / "settings.gradle.kts",
                  'rootProject.name = "J2ME Loader"',
                  'rootProject.name = "RoleDeck"',
@@ -267,7 +267,7 @@ def main() -> int:
     )
 
     print("PASS: RoleDeck launcher identity, Session Hub UI, Game Vault copy, and RAM policy applied")
-    print("PASS: legacy app ID, internal namespace, profile database, and engine license notices preserved")
+    print("PASS: internal J2ME engine namespace, profile database schema, and engine license notices preserved")
     return 0
 
 
