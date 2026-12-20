@@ -100,9 +100,11 @@ def main() -> int:
     replace_once(
         canvas,
         "\tprivate void requestFlushToScreen() {\n"
+        "        recordRoleDeckFrameRequest();\n"
         "\t\tif (graphicsMode == 1) {",
         "\tprivate void requestFlushToScreen() {\n"
-        "\t\tif (!CanvasRenderPolicy.shouldRender(visible, renderingEnabled)) return;\n"
+        "        if (!CanvasRenderPolicy.shouldRender(visible, renderingEnabled)) return;\n"
+        "        recordRoleDeckFrameRequest();\n"
         "\t\tif (graphicsMode == 1) {",
         "Block new GL/software frame requests for inactive profiles",
     )
