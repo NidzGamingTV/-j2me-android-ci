@@ -58,6 +58,8 @@ jobs:
           python3 tools/apply_roledeck_profile_ui.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_manager_tab.py
           python3 tools/apply_roledeck_manager_tab.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_single_task_deck.py
+          python3 tools/apply_roledeck_single_task_deck.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -159,6 +161,7 @@ jobs:
           [ ! -f tools/apply_roledeck_session_recovery.py ] || cp tools/apply_roledeck_session_recovery.py "$BUNDLE/config/apply_roledeck_session_recovery.py"
           [ ! -f tools/apply_roledeck_profile_ui.py ] || cp tools/apply_roledeck_profile_ui.py "$BUNDLE/config/apply_roledeck_profile_ui.py"
           [ ! -f tools/apply_roledeck_manager_tab.py ] || cp tools/apply_roledeck_manager_tab.py "$BUNDLE/config/apply_roledeck_manager_tab.py"
+          [ ! -f tools/apply_roledeck_single_task_deck.py ] || cp tools/apply_roledeck_single_task_deck.py "$BUNDLE/config/apply_roledeck_single_task_deck.py"
           [ ! -f branding/ProfileUiPolicy.java ] || cp branding/ProfileUiPolicy.java "$BUNDLE/config/ProfileUiPolicy.java"
           [ ! -f branding/ProfileUiPolicyTest.java ] || cp branding/ProfileUiPolicyTest.java "$BUNDLE/config/ProfileUiPolicyTest.java"
           [ ! -f branding/SessionRecoveryPolicy.java ] || cp branding/SessionRecoveryPolicy.java "$BUNDLE/config/SessionRecoveryPolicy.java"
@@ -193,7 +196,7 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: unlimited saved profile records, shared converted Game Vault, always-visible in-game tabs, profile-scoped storage, twelve isolated process lanes, and live profile-task switching without relaunching or pausing the outgoing MIDlet during an intentional tab switch, with PSS/thermal-aware live-session admission, no fixed two-session ceiling, and a current twelve-lane technical maximum. Profile tabs also support per-profile colors, persistent drag-and-drop ordering, and Move earlier/later controls. The in-game strip pins a Manager tab before Profile 1; returning to Manager preserves the running game. Recent Apps cleanup runs on both MainActivity and RoleSlot resume, including while Game Vault is open. Saved profiles have no fixed tab-count cap and are shown in a horizontally scrollable deck; the twelve runtime lanes/RAM governor limit live games separately, not saved tabs.
+          - Current milestone: unlimited saved profile records, shared converted Game Vault, always-visible in-game tabs, profile-scoped storage, twelve isolated process lanes, and live profile-task switching without relaunching or pausing the outgoing MIDlet during an intentional tab switch, with PSS/thermal-aware live-session admission, no fixed two-session ceiling, and a current twelve-lane technical maximum. Profile tabs also support per-profile colors, persistent drag-and-drop ordering, and Move earlier/later controls. The in-game strip pins a Manager tab before Profile 1; returning to Manager preserves the running game. all new RoleSlot activities share the single MainActivity task while retaining isolated :roleN processes; profile navigation uses REORDER_TO_FRONT, and legacy RoleSlot-rooted tasks are hidden on upgrade. Saved profiles have no fixed tab-count cap and are shown in a horizontally scrollable deck; the twelve runtime lanes/RAM governor limit live games separately, not saved tabs.
           - Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate emulator graphics/key profiles; advanced user-configured macros; measured low-RAM/background tuning; and target-device validation.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
