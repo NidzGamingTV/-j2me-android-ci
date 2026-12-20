@@ -3,6 +3,8 @@ name: Build KnightOnline Multi-Role Emulator
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build two-role isolation milestone
+    name: Build twelve-lane Session Hub milestone
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -33,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Apply KnightOnline two-role isolation patch
+      - name: Apply KnightOnline twelve-lane process pool extension
         shell: bash
         run: |
           set -euo pipefail
@@ -41,7 +43,8 @@ jobs:
           cat tools/patch_payload/part*.b64 | base64 --decode > "$PATCH_ARCHIVE"
           echo "9fe60f5e1bb1f2f2b2cfb65172dd9977a5c5a9a9ff7833cf84fd063a1e0be9f0  $PATCH_ARCHIVE" | sha256sum --check
           gzip --decompress --stdout "$PATCH_ARCHIVE" > tools/apply_multirole_patch.py
-          python3 -m py_compile tools/apply_multirole_patch.py
+          python3 tools/extend_session_lanes.py tools/apply_multirole_patch.py
+          python3 -m py_compile tools/extend_session_lanes.py tools/apply_multirole_patch.py
           python3 tools/apply_multirole_patch.py j2me-loader
 
       - name: Verify upstream source revision
@@ -137,6 +140,7 @@ jobs:
           [ ! -f README.md ] || cp README.md "$BUNDLE/config/README.md"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
+          [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
           UPSTREAM_SHA="not-checked-out"
           if [ -d j2me-loader/.git ]; then
             UPSTREAM_SHA="$(git -C j2me-loader rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -161,8 +165,8 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: unlimited saved profile records, shared converted Game Library with an internal JAR-to-DEX import flow, always-visible in-game profile tabs, profile-scoped storage, and eight reusable isolated Android runtime lanes with RAM-aware active-session admission.
-          - Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); more concurrent runtime lanes; per-profile proxy/network routing; separate emulator graphics/key profiles; advanced user-configured macros; measured low-RAM/background tuning; and target-device validation.
+          - Current milestone: unlimited saved profile records, shared converted Game Library with an internal JAR-to-DEX import flow, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with RAM-aware admission for up to ten active sessions.
+          - Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate emulator graphics/key profiles; advanced user-configured macros; measured low-RAM/background tuning; and target-device validation.
           - Excluded: original KnightOnline game JAR, account credentials, and personal save data.
 
           ## Recovery contents
@@ -184,7 +188,7 @@ jobs:
   checkpoint:
     name: Commit persistent recovery checkpoint
     needs: build
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -228,8 +232,8 @@ jobs:
               artifactLine,
               '- Upstream source: `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`',
               '- Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865.',
-              '- Current milestone: unlimited saved profile records, shared converted Game Library with internal JAR-to-DEX import/conversion, always-visible in-game profile tabs, profile-scoped storage, and eight reusable isolated Android runtime lanes with RAM-aware active-session admission.',
-              '- Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); more concurrent runtime lanes; per-profile proxy/network routing; separate graphics/key profiles; advanced macros; low-RAM/background tuning; and target-device validation.',
+              '- Current milestone: unlimited saved profile records, shared converted Game Library with internal JAR-to-DEX import/conversion, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with RAM-aware admission for up to ten active sessions.',
+              '- Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate graphics/key profiles; advanced macros; low-RAM/background tuning; and target-device validation.',
               '- Original game JAR, credentials, and personal saves are excluded.',
               '',
               'This repository checkpoint is stored separately from the downloadable recovery artifact so the project can be resumed even if a chat is lost.'

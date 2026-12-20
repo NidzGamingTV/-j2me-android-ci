@@ -15,20 +15,20 @@ The app has its own **Session Hub** and Game Library. It does not use the stock 
 - Opening a profile with no game assigned takes the user to the internal Game Library. It does not open the stock J2ME Loader library/conversion workflow.
 - Per-profile Game, Setup, Open and Stop operations; role identity is preserved through first-time MIDlet configuration.
 - Separate profile-scoped RMS/private files, JSR-75 system data, cache and virtual C:/E: filesystem namespaces.
-- Eight reusable isolated Android process lanes (`:role1` to `:role8`) allocated to saved profiles as needed.
+- Twelve reusable isolated Android process lanes (`:role1` to `:role12`) allocated to saved profiles as needed.
 - RAM-aware session admission uses total/available memory and the current lane/process state. On low-memory devices it conservatively limits active sessions; saved tabs remain available even when not active.
 - Minimum supported Android version: Android 10 / API 29.
 
 ### Important capacity distinction
 
-The number of saved profiles is not capped at two. The current runtime build has eight reusable process lanes, and the RAM-aware governor may allow fewer active lanes at once. A device with around 2 GB RAM must be expected to run only a small number of active sessions. Android may still kill background processes under pressure.
+The number of saved profiles is not capped at two. The current runtime build has twelve reusable process lanes. The RAM-aware governor admits at most ten active sessions, and can allow fewer based on total and currently available memory. A device with around 2 GB RAM is limited to one admitted session; larger devices still need sufficient free RAM. Android may still kill background processes under pressure.
 
-Truly unbounded simultaneous live sessions are **not** claimed: that requires a deeper per-profile J2ME runtime/classloader isolation refactor and device testing. The current milestone provides unbounded saved profiles, reusable runtime lanes, and conservative resource admission—not unlimited hardware capacity.
+Truly unbounded simultaneous live sessions are **not** claimed: that requires a deeper per-profile J2ME runtime/classloader isolation refactor and device testing. The current milestone provides unbounded saved profiles, twelve reusable runtime lanes, and conservative resource admission—not unlimited hardware capacity.
 
 ## Build pipeline
 
 - Workflow: [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml)
-- Trigger: every push to `main` or manual `workflow_dispatch`.
+- Trigger: pushes to `main`, pull requests targeting `main`, or manual `workflow_dispatch`. Pull-request runs build and upload recovery artifacts but do not create permanent checkpoint tags or write checkpoint commits before merge.
 - Runner: standard GitHub-hosted `ubuntu-24.04`.
 - Java: 21 (Temurin).
 - Android SDK: Platform 37.2; Build Tools 36.0.0.
@@ -37,11 +37,11 @@ Truly unbounded simultaneous live sessions are **not** claimed: that requires a 
 - Unit tests: `:app:testOpenDebugUnitTest`.
 - APK task: `:app:assembleOpenDebug`.
 
-The build checks out public J2ME Loader source at the pinned revision `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`. The maintained patch is stored as compressed, chunked Base64 payloads under `tools/patch_payload/`; the workflow reconstructs and verifies the Python patcher before applying it to the temporary upstream checkout. The stock upstream source is not edited in place in this repository.
+The build checks out public J2ME Loader source at the pinned revision `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`. The baseline patch is stored as compressed, chunked Base64 payloads under `tools/patch_payload/`. The workflow verifies and reconstructs the run-40 patcher, then applies `tools/extend_session_lanes.py`; the extension checks both the baseline and resulting SHA-256 values before the final patcher is executed against the temporary upstream checkout. The stock upstream source is not edited in place in this repository.
 
 ## Automatic checkpoint and backup policy
 
-**Every workflow run creates a downloadable recovery bundle and a persistent repository checkpoint, even if compilation fails.**
+**Every workflow run creates a downloadable recovery bundle. Runs on `main` or manual dispatch also create a persistent repository checkpoint, even if compilation fails; pull-request runs upload artifacts without writing permanent tags or checkpoint commits before merge.**
 
 1. `knightonline-multirole-role-isolation-apk` — APK artifact on successful build, retained for 90 days.
 2. `knightonline-build-checkpoint-run-N-attempt-M` — recovery ZIP retained for 90 days. It contains the workflow, reconstructed patcher, patched upstream source snapshot when checkout succeeded, generated APK if available, checkpoint report and `SHA256SUMS`.
@@ -53,7 +53,7 @@ Every run has its own concurrency group; newer pushes do not cancel an active bu
 ## Planned work still outstanding
 
 - Truly unbounded simultaneous runtime sessions through per-profile J2ME classloader/runtime isolation.
-- More than eight concurrent runtime lanes if device resources justify it.
+- Additional runtime lanes beyond twelve only if measured device resources justify them.
 - Per-profile proxy/network routing and separate emulator graphics/key-layout profiles.
 - Advanced, visible, user-configured input macros.
 - Measured RAM/CPU/thermal tuning and robust background-session restoration.
