@@ -1,5 +1,7 @@
 package ru.playsoftware.j2meloader.sessions;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +9,8 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -14,6 +18,7 @@ import android.os.IBinder;
 import android.os.Looper;
 
 import androidx.annotation.Nullable;
+import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
@@ -31,6 +36,9 @@ import ru.playsoftware.j2meloader.R;
 public final class RoleDeckKeepAliveService extends Service {
     private static final String CHANNEL_ID = "roledeck_active_sessions";
     private static final int NOTIFICATION_ID = 0x52444B;
+    private static final int REQUEST_NOTIFICATIONS = 0x5244;
+    private static final String PREFS_NAME = "roledeck_runtime";
+    private static final String PREF_NOTIFICATION_PROMPTED = "keepalive_notification_prompted";
     private static final long FIRST_SAMPLE_DELAY_MS = 10_000L;
     private static final long SAMPLE_INTERVAL_MS = 15_000L;
 
@@ -68,9 +76,25 @@ public final class RoleDeckKeepAliveService extends Service {
 
     public static void ensureStarted(Context context) {
         if (context == null) return;
+        requestNotificationPermissionOnce(context);
         Intent intent = new Intent(context, RoleDeckKeepAliveService.class);
         intent.setAction("ru.playsoftware.j2meloader.action.KEEP_SESSIONS");
         ContextCompat.startForegroundService(context, intent);
+    }
+
+    private static void requestNotificationPermissionOnce(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || !(context instanceof Activity)) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.getBoolean(PREF_NOTIFICATION_PROMPTED, false)) return;
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean(PREF_NOTIFICATION_PROMPTED, true).apply();
+            return;
+        }
+        prefs.edit().putBoolean(PREF_NOTIFICATION_PROMPTED, true).apply();
+        ActivityCompat.requestPermissions((Activity) context,
+            new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
     }
 
     public static void refresh(Context context) {
