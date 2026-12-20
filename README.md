@@ -149,3 +149,12 @@ The universal Open Debug APK is checked in CI for four native ABIs: arm64-v8a, a
 While at least one RoleDeck game process is active, a user-visible Android foreground service keeps the main app process important to the system and shows an ongoing notification with a direct return to the Session Hub. Removing the task from Recents does not stop that service; the notification remains a route back into RoleDeck. This improves resilience, but Android and OEM battery/memory managers can still kill or force-stop apps. It is not an immunity guarantee. On Android 14 and later, the app declares the specialUse foreground-service type and its use case; Play distribution needs the corresponding foreground-service declaration/review.
 
 This is a signed **debug preview APK**, suitable for controlled pre-release testing, not the final production release artifact. A stable production release requires a release APK/AAB signed with a persistent RoleDeck-owned keystore.
+
+
+### Latest profile-tab hotfix and GitHub pre-release
+
+The in-game profile strip now retains its clickable TextView instances during five-second status refreshes. It rebuilds only when the saved profile IDs/order change, so a periodic running-status refresh cannot detach a tab while a finger is pressing it. Profile tab switching uses `REORDER_TO_FRONT | SINGLE_TOP` in the current Activity task; `NEW_TASK` is used only when the caller is not an Activity.
+
+The build increments the Android version code to **105** while retaining version name **1.9.2**. The workflow validates all four ABIs, package ID, version code and API 29 minimum.
+
+To create a real GitHub Pre-release (not only an Actions artifact), first merge the PR that adds the publishing workflow into the default branch. Then open **Actions → Build RoleDeck Android Emulator → Run workflow**, select the desired source branch, enable **Publish GitHub pre-release**, and use a unique tag such as `v1.9.2-preview.2`. A successful build creates that tag and a GitHub Pre-release with the verified APK and its SHA-256 checksum attached. Alternatively, pushing a tag matching `v1.9.2-preview.*` triggers the same build-and-release flow. Pull-request builds remain draft-only and do not publish releases.
