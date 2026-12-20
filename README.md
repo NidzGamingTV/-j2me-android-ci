@@ -22,7 +22,7 @@ Every RoleSlot task is excluded from Android Recents in the manifest and re-appl
 
 ## Live profile switching
 
-Each of the thirty-two runtime lanes has its **own Android process** (`:role1` through `:role12`) but shares the single RoleDeck application task rooted at MainActivity. RoleSlot activities use `singleTop`; session switches use `FLAG_ACTIVITY_REORDER_TO_FRONT` instead of separate task affinities or `CLEAR_TOP`. This keeps each game's Java runtime, MIDlet thread and profile storage isolated while retaining one Android Recent Apps card and keeping other live profile Activities in the same back stack.
+Each of the thirty-two runtime lanes has its **own Android process** (`:role1` through `:role32`) but shares the single RoleDeck application task rooted at MainActivity. RoleSlot activities use `singleTop`; session switches use `FLAG_ACTIVITY_REORDER_TO_FRONT` instead of separate task affinities or `CLEAR_TOP`. This keeps each game's Java runtime, MIDlet thread and profile storage isolated while retaining one Android Recent Apps card and keeping other live profile Activities in the same back stack.
 
 When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles. The first chip in the in-game strip is **Manager**. It sends `ACTION_SHOW_HUB` to the existing MainActivity instance using `REORDER_TO_FRONT`, preserving the game Activities underneath it in the same task. The pause-preservation marker is set before navigation, and the game process is not finished.
 
@@ -89,7 +89,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 
 ## Pending milestone test candidate
 
-The current RoleDeck Studio branch includes per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session ceiling remains twelve isolated Android processes; unbounded same-process J2ME runtime isolation is not claimed.
+The current RoleDeck Studio branch includes per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session pool has a 32-process technical maximum with RAM/PSS/thermal-aware admission; unbounded same-process J2ME runtime isolation is not claimed.
 
 See [the pending milestone status and device test checklist](docs/ROLEDECK_PENDING_MILESTONES.md) for scope, limitations, and validation steps. CI build success does not substitute for testing on a physical Android device.
 
@@ -136,3 +136,16 @@ The runtime monitor now uses compact PID/lane arrays instead of boxed collection
 JAR-to-DEX conversion is owned by the MainActivity-scoped AppListModel, not by the Game Vault Fragment view. Back navigation removes only the UI observer; an import continues in the background and its status/results are restored when the Vault is reopened. Only one conversion is allowed at a time because the installer uses a shared temporary workspace.
 
 The in-game Exit confirmation's **Settings** action preserves the active profile ID and RoleSlot lane when opening RoleDeck Studio. **Save & Play** restores that lane assignment and returns to the corresponding RoleSlot process instead of falling back to the legacy unscoped MicroActivity. The same role-aware route is used when initial game setup is required.
+
+
+## RoleDeck universal pre-release (1.9.2)
+
+The pre-release changes the Android application ID to com.nidzgamingtv.roledeck (the Open Debug preview has the .debug suffix), keeps the upstream Java namespace internally, and changes the app-specific user-file folder to Android/data/com.nidzgamingtv.roledeck[.debug]/files/RoleDeck. The launcher uses a RoleDeck adaptive icon, with a monochrome icon for supported launchers.
+
+**Migration is required from the older J2ME Loader package.** Android keeps each package's private/app-specific data in a separate sandbox. Before installing this new package, open the older app and use **Settings → Import/export data → Export**. Keep the old app installed; after first launch, choose **Import backup** in the RoleDeck migration prompt and select the ZIP. The existing backup wire-format identifier is deliberately unchanged so the old archive remains importable. Verify your profiles, Game Vault and game saves in the new app before uninstalling the old one. The new package installs side-by-side; it is not an in-place package update.
+
+The universal Open Debug APK is checked in CI for four native ABIs: arm64-v8a, armeabi-v7a, x86, and x86_64. The existing minimum Android baseline is **Android 10 / API 29**; the build keeps that baseline unchanged.
+
+While at least one RoleDeck game process is active, a user-visible Android foreground service keeps the main app process important to the system and shows an ongoing notification with a direct return to the Session Hub. Removing the task from Recents does not stop that service; the notification remains a route back into RoleDeck. This improves resilience, but Android and OEM battery/memory managers can still kill or force-stop apps. It is not an immunity guarantee. On Android 14 and later, the app declares the specialUse foreground-service type and its use case; Play distribution needs the corresponding foreground-service declaration/review.
+
+This is a signed **debug preview APK**, suitable for controlled pre-release testing, not the final production release artifact. A stable production release requires a release APK/AAB signed with a persistent RoleDeck-owned keystore.
