@@ -33,19 +33,23 @@ Each run has its own concurrency group, so a newer push is not configured to can
 
 To recover after a conversation is lost, open the latest successful or failed workflow run, download its `knightonline-build-checkpoint-run-...` artifact, verify `SHA256SUMS`, and continue from `BUILD-CHECKPOINT.md`. The tagged commit preserves the exact patch/workflow revision.
 
-## Current implementation milestone
+## Current implementation milestone — Session Hub + two isolated roles
 
-The current proof of concept contains:
+The current proof of concept now contains:
 
+- A custom **KNIGHTONLINE • SESSION HUB** dashboard with two account tabs (Role 1 and Role 2).
+- Persistent account labels and game-name/path assignments in app-private preferences.
+- A Game picker flow that assigns an imported MIDlet to the selected account.
+- Role-aware first-time game setup: pressing Start in the configuration screen keeps the selected isolated role instead of falling back to the default process.
+- Per-account **Game**, **Setup**, **Open**, and **Stop** actions. Removing an account deletes only its manager entry and game assignment; it does not erase the imported game or personal saves.
+- An in-game **Session Hub** menu action that returns to the manager without intentionally finishing the background role activity. Reopening a slot brings its existing single-task role activity forward when Android has retained it.
+- Live main-process CPU, aggregate app-process RAM (PSS), main-process Java heap, and running-slot metrics.
 - Two separate Android process slots: `:role1` and `:role2`.
-- Context-menu actions to launch an imported, configured MIDlet in Role 1 or Role 2.
-- Role-ID validation and role-specific mutable storage roots.
-- Separate RMS/private files, JSR-75 system data, cache, and virtual C:/E: filesystem namespaces.
-- A conservative process-slot occupancy check.
-- Unit tests for role ID validation and role storage namespace generation.
+- Role-ID validation and separate role-scoped RMS/private files, JSR-75 system data, cache, and virtual C:/E: filesystem namespaces.
+- A conservative process-task occupancy check and unit tests for role ID validation/storage namespace generation.
 - Minimum Android API 29 (Android 10).
 
-**Not yet implemented:** the complete tabbed Role Manager, persistent named role profiles, foreground/background tab management, memory/thermal resource governor, and Advanced Macro Engine. The two process slots are a proof of concept; they do not guarantee stable dual-session gameplay on every device with 2 GB RAM. Real-device testing and measured concurrency are required.
+**Not yet implemented:** more than two role slots, per-account proxy/network routing, independent per-account emulator graphics/key-mapping profiles, a resource/thermal governor, advanced user-configured macro tooling, and real-device validation. The two-process design is a proof of concept; it does not guarantee stable dual-session gameplay on every device with 2 GB RAM. Actual concurrency, background retention, CPU, and memory use must be measured on the target phone.
 
 ## Device target
 

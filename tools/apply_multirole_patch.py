@@ -855,8 +855,8 @@ public final class AccountManagerFragment extends Fragment {
         "Clear the pending account role selection")
 
 
-    print("PASS: applied first two-role isolation milestone (two Android process slots; role-scoped mutable storage).")
-    print("INCOMPLETE: full tab UI, persistent role profiles, macro engine, and low-RAM governor are not included.")
+    print("PASS: two isolated Android process slots, role-specific storage, and a custom two-tab Session Hub with persistent game assignments and role-aware launch/stop flow.")
+    print("INCOMPLETE: more than two slots, per-account proxy/network routing and emulator profiles, user-configured macro tooling, low-RAM/thermal governor, and real-device validation.")
 
 def main() -> int:
     parser = argparse.ArgumentParser()
