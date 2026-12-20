@@ -110,15 +110,20 @@ public final class RoleSlot2Activity extends RoleSlotActivity {
         "Namespace C and E virtual filesystems")
 
     role_method = '''
-\t/** Launch a configured MIDlet in a dedicated process and role storage namespace. */
+\t/** Launch a MIDlet in the selected isolated process, preserving the role through first-time setup. */
 \tpublic static void startAppInRole(Context context, String name, String path, String roleId, int slot) {
 \t\tif (slot != 1 && slot != 2) throw new IllegalArgumentException("Unsupported role process slot: " + slot);
+\t\tif (!("role-" + slot).equals(roleId)) throw new IllegalArgumentException("Role ID does not match process slot");
 \t\tFile appDir = new File(path);
 \t\tString workDir = appDir.getParentFile().getParent();
-\t\tFile profile = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());
-\t\tif (!profile.exists()) { startApp(context, name, path, true, null); return; }
-\t\tIntent intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(path), context,
-\t\t\t\tslot == 1 ? RoleSlot1Activity.class : RoleSlot2Activity.class);
+\t\tFile configFile = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName() + Config.MIDLET_CONFIG_FILE);
+\t\tIntent intent;
+\t\tif (!configFile.isFile()) {
+\t\t\tintent = new Intent(ACTION_EDIT, Uri.parse(path), context, ConfigActivity.class);
+\t\t} else {
+\t\t\tintent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(path), context,
+\t\t\t\t\tslot == 1 ? RoleSlot1Activity.class : RoleSlot2Activity.class);
+\t\t}
 \t\tintent.putExtra(KEY_MIDLET_NAME, name);
 \t\tintent.putExtra(KEY_START_ARGUMENTS, (String) null);
 \t\tintent.putExtra(RoleSessionContext.EXTRA_ROLE_ID, roleId);
@@ -127,6 +132,26 @@ public final class RoleSlot2Activity extends RoleSlotActivity {
 \t}
 '''
     append_before(config, "\n\tprivate static void initDirs(String path) {", role_method, "Add role launch method")
+
+    config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
+    replace_once(config_activity,
+        "import javax.microedition.shell.MicroActivity;",
+        "import javax.microedition.shell.MicroActivity;\\nimport javax.microedition.shell.RoleSessionContext;\\nimport javax.microedition.shell.RoleSlot1Activity;\\nimport javax.microedition.shell.RoleSlot2Activity;",
+        "Import isolated role targets into setup screen")
+    replace_once(config_activity,
+        "\\t\\tIntent i = new Intent(this, MicroActivity.class);\\n\\t\\ti.setData(getIntent().getData());\\n\\t\\ti.putExtra(KEY_MIDLET_NAME, getIntent().getStringExtra(KEY_MIDLET_NAME));",
+        "\\t\\tString roleId = getIntent().getStringExtra(RoleSessionContext.EXTRA_ROLE_ID);\\n\\t\\tClass<?> target = MicroActivity.class;\\n\\t\\tif (\\\"role-1\\\".equals(roleId)) target = RoleSlot1Activity.class;\\n\\t\\telse if (\\\"role-2\\\".equals(roleId)) target = RoleSlot2Activity.class;\\n\\t\\tIntent i = new Intent(this, target);\\n\\t\\ti.setData(getIntent().getData());\\n\\t\\ti.putExtra(KEY_MIDLET_NAME, getIntent().getStringExtra(KEY_MIDLET_NAME));\\n\\t\\tif (roleId != null) i.putExtra(RoleSessionContext.EXTRA_ROLE_ID, roleId);",
+        "Preserve isolated role through initial game configuration")
+
+    app_adapter = java / "ru/playsoftware/j2meloader/applist/AppsListAdapter.java"
+    replace_once(app_adapter,
+        "import androidx.recyclerview.widget.RecyclerView;",
+        "import androidx.preference.PreferenceManager;\\nimport androidx.recyclerview.widget.RecyclerView;",
+        "Import account slot selection into app list")
+    replace_once(app_adapter,
+        "\\t\\t\\t\\t} else {\\n\\t\\t\\t\\t\\tAppItem item = (AppItem) entry;\\n\\t\\t\\t\\t\\tConfig.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);\\n\\t\\t\\t\\t}",
+        "\\t\\t\\t\\t} else {\\n\\t\\t\\t\\t\\tAppItem item = (AppItem) entry;\\n\\t\\t\\t\\t\\tContext context = v.getContext();\\n\\t\\t\\t\\t\\tandroid.content.SharedPreferences defaults = PreferenceManager.getDefaultSharedPreferences(context);\\n\\t\\t\\t\\t\\tint pendingSlot = defaults.getInt(\\\"ko.pending_role_slot\\\", 0);\\n\\t\\t\\t\\t\\tif (pendingSlot == 1 || pendingSlot == 2) {\\n\\t\\t\\t\\t\\t\\tdefaults.edit().remove(\\\"ko.pending_role_slot\\\").apply();\\n\\t\\t\\t\\t\\t\\tcontext.getSharedPreferences(\\\"ko_account_manager\\\", Context.MODE_PRIVATE).edit()\\n\\t\\t\\t\\t\\t\\t\\t.putString(\\\"game_name_\\\" + pendingSlot, item.getTitle())\\n\\t\\t\\t\\t\\t\\t\\t.putString(\\\"game_path_\\\" + pendingSlot, item.getPathExt()).apply();\\n\\t\\t\\t\\t\\t\\tConfig.startAppInRole(context, item.getTitle(), item.getPathExt(), \\\"role-\\\" + pendingSlot, pendingSlot);\\n\\t\\t\\t\\t\\t} else {\\n\\t\\t\\t\\t\\t\\tConfig.startApp(context, item.getTitle(), item.getPathExt(), false);\\n\\t\\t\\t\\t\\t}\\n\\t\\t\\t\\t}",
+        "Bind selected game to pending account slot")
 
     apps = java / "ru/playsoftware/j2meloader/applist/AppsListFragment.java"
     replace_once(apps,
