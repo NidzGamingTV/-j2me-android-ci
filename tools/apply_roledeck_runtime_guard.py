@@ -93,6 +93,19 @@ def main() -> int:
         "Count live lanes from the process snapshot",
     )
 
+
+    hub_import = "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;"
+    hub_import_replacement = (
+        "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionRuntimeMonitor;"
+    )
+    replace_regex_once(
+        hub,
+        re.escape(hub_import),
+        lambda match: hub_import_replacement,
+        "Import SessionRuntimeMonitor into the Session Hub",
+    )
+
     # The Hub now shows device headroom, RoleDeck aggregate PSS, average live-session
     # PSS and thermal pressure. Keep the refresh on the existing foreground-only ticker.
     replace_regex_once(
