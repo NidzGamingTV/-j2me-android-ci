@@ -257,6 +257,18 @@ import ru.woesss.j2me.installer.AppConversionService;""",
         "Keep profile ID and lane when opening Settings from Exit confirmation",
     )
 
+    # If an earlier initialization failure finished the RoleSlot, Save & Play restores its
+    # persisted lane assignment before launching the matching isolated process again.
+    replace_once(
+        config_activity,
+        "\\t\\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "\\t\\tif (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
+        "\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
+        "\\t\\t}\\n"
+        "\\t\\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "Restore the profile lane before Save & Play launches RoleSlot",
+    )
+
     # Fail closed if either handoff or the role-aware Save & Play target regresses.
     model_source = model.read_text(encoding="utf-8")
     library_source = library.read_text(encoding="utf-8")
@@ -281,7 +293,8 @@ import ru.woesss.j2me.installer.AppConversionService;""",
     if "Config.startApp(this, appName, appPath, true);" in activity_source:
         raise RuntimeError("A direct legacy Settings launch remains in the role-capable MicroActivity")
     for token in ("RoleSlotActivity.activityClass(lane)", "RoleSessionContext.EXTRA_PROFILE_ID",
-                  "RoleSessionContext.EXTRA_ROLE_LANE"):
+                  "RoleSessionContext.EXTRA_ROLE_LANE",
+                  "SessionAccountStore.setLane(this, profileId, lane)"):
         if token not in config_source:
             raise RuntimeError(f"ConfigActivity Save & Play no longer preserves the role lane: {token}")
 
