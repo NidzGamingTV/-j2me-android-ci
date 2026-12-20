@@ -39,7 +39,7 @@ public final class ProfileUiPolicy {
         for (int i = 0; i < COLORS.length; i++) {
             if (COLORS[i] == color) return i;
         }
-        return 0;
+        return -1;
     }
 
     public static long nextSortOrder(List<Long> existingOrders) {
