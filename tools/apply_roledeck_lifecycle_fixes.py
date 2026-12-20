@@ -202,13 +202,10 @@ import ru.woesss.j2me.installer.AppConversionService;""",
     }
 
     private void selectGame"""
-    library, count = import_pattern.subn(import_replacement, library.read_text(encoding="utf-8"), count=1)
+    library_source, count = import_pattern.subn(import_replacement, library.read_text(encoding="utf-8"), count=1)
     if count != 1:
         raise RuntimeError(f"GameLibraryFragment importUri block: expected one match, found {count}")
-    library_path = library
-    library_file = Path(library_path) if False else None
-    # The regex replacement above is intentionally kept in-memory until all checks pass.
-    library_source = library
+    # Keep the source in memory until all lifecycle guards have been checked.
 
     old_destroy = """    @Override public void onDestroyView() {
         disposables.clear();
