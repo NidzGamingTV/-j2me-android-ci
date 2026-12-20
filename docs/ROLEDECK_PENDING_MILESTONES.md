@@ -34,6 +34,24 @@ The settings experience has been redesigned as a RoleDeck-owned workspace:
 
 The settings model and existing engine controls are preserved; this is a presentation and navigation redesign, not a replacement emulator implementation.
 
+## Smart renderer, controls and live telemetry
+
+The Studio build now provides the following six renderer choices: Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility. These resolve to upstream renderer IDs 0–3; Surface falls back to Window below API 23, Auto selects Surface on API 23+ and OpenGL ES on older devices, and Compatibility resolves to Software. The UI does not claim six independent rendering engines.
+
+The graphics preset selector applies Balanced, Performance, Visual Quality or Compatibility to the existing renderer, filter, anti-aliasing, lighting and FPS controls. Presets are starting points, not measured per-device guarantees.
+
+Five additional touch layouts are stored using the existing virtual-keyboard layout file format: Compact D-pad, Arcade 4-button, Minimal controls, Numeric + action, and Split landscape. The seven legacy options and Custom editor remain available. Existing key-map profiles are unchanged.
+
+Per-profile external controller settings support an enable toggle and a 10–90% analog deadzone. The runtime already handles joystick axes and gamepad keys; the new settings allow users to gate those inputs and tune stick sensitivity. Device/controller-specific compatibility still needs hardware testing.
+
+The optional per-role telemetry pill displays estimated render-request FPS, the current role process's PSS memory estimate, and Android thermal status when available. It polls every two seconds and stops polling while the Activity is paused/covered. FPS is an estimate of queued game render requests, not a hardware GPU measurement.
+
+## Profile lifecycle and tab switching
+
+The in-game Session Hub menu route previously used `FLAG_ACTIVITY_CLEAR_TOP` on the single shared MainActivity task. This destroyed RoleSlot Activities above the Hub; `MicroActivity.onDestroy()` calls `MidletThread.destroyApp()`, so returning to the Hub could terminate the role process and force a later relaunch. The session-switch patcher now changes this route to `FLAG_ACTIVITY_REORDER_TO_FRONT` and checks that the generated source contains no CLEAR_TOP Hub route. Existing profile-tab switching uses the same reorder-to-front model and the one-shot pause-suppression marker so the MIDlet instance remains STARTED and is not passed through another `startApp()` cycle.
+
+Normal Android Home/background still follows the standard J2ME pause/resume lifecycle; it does not intentionally finish the role Activity. Android can reclaim background processes during severe memory pressure, so the app cannot promise that a live in-memory MIDlet will survive OS process reclamation. Use the game's own save feature before backgrounding long sessions.
+
 ## Not claimed as completed
 
 ### Unbounded simultaneous sessions
