@@ -504,9 +504,17 @@ def apply(root: Path) -> None:
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-        <Button android:id="@+id/studio_quick_screen" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginEnd="5dp" android:minWidth="0dp" android:text="@string/roledeck_studio_quick_resolution" />
-        <Button android:id="@+id/studio_quick_font" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginHorizontal="3dp" android:minWidth="0dp" android:text="@string/roledeck_studio_quick_typography" />
-        <Button android:id="@+id/studio_quick_keys" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="5dp" android:minWidth="0dp" android:text="@string/roledeck_studio_quick_keymap" />
+            android:layout_marginBottom="6dp"
+            android:gravity="center"
+            android:text="@string/roledeck_studio_footer_hint"
+            android:textColor="@color/studio_text_secondary"
+            android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/studio_apply_start"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:text="@string/roledeck_studio_save_play" />
     </LinearLayout>
 </LinearLayout>
 
