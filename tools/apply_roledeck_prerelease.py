@@ -59,7 +59,7 @@ def main() -> int:
     )
     replace_once(
         gradle,
-        "versionCode = 105",
+        "versionCode = 103",
         "versionCode = 105",
         "Increment the pre-release version code",
     )
@@ -322,7 +322,7 @@ def main() -> int:
     if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in (java / "ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java").read_text(encoding="utf-8"):
         raise RuntimeError("RoleDeck profile tab switching lost shared-task reordering")
 
-    for token in ("com.nidzgamingtv.roledeck", "versionCode = 104", 'versionName = "1.9.2"'):
+    for token in ("com.nidzgamingtv.roledeck", "versionCode = 105", 'versionName = "1.9.2"'):
         if token not in gradle_source:
             raise RuntimeError(f"Pre-release app identity is incomplete: {token}")
     for token in ('String appName = "RoleDeck";', 'getExternalFilesDir("RoleDeck")'):
