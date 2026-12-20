@@ -94,11 +94,8 @@ def main() -> int:
     # as the user opens the Hub, so choosing a saved running profile returns to it.
     replace_once(
         activity,
-        '''            hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(hub);''',
-        '''            hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            RoleSessionContext.preserveNextPauseForTabSwitch();
-            startActivity(hub);''',
+        'startActivity(hub);',
+        'RoleSessionContext.preserveNextPauseForTabSwitch();\n\t\t\tstartActivity(hub);',
         "Preserve live profile when opening Session Hub",
     )
 
