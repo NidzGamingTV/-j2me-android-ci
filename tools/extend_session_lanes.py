@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extend the verified run-40 patcher from eight to twelve isolated process lanes."""
+"""Extend the verified run-40 patcher to thirty-two isolated process lanes."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,6 @@ from pathlib import Path
 import sys
 
 BASE_SHA256 = "1ad7ca5d926ff85da1dc9c44b049fc02540d2d18544019bcfc300e706522ac40"
-RESULT_SHA256 = "86c7dcd2ba3a8f195199c8f7718aae18b80cb9faa4cce6bdb2a9320abcf26667"
 
 
 def replace_exact(source: str, old: str, new: str, count: int, label: str) -> str:
@@ -30,31 +29,37 @@ def main() -> int:
         raise RuntimeError(f"Unexpected base patcher SHA-256: {original_sha}")
     source = original.decode("utf-8")
 
-    source = replace_exact(source, "lane > 8", "lane > 12", 3, "Raise supported lane validation")
-    source = replace_exact(source, "range(1, 9)", "range(1, 13)", 2, "Generate twelve manifest/activity entries")
-    source = replace_exact(source, "Declare eight reusable Android session process lanes", "Declare twelve reusable Android session process lanes", 1, "Update manifest description")
+    source = replace_exact(source, "lane > 8", "lane > 32", 3, "Raise supported lane validation")
+    source = replace_exact(source, "range(1, 9)", "range(1, 33)", 2, "Generate twelve manifest/activity entries")
+    source = replace_exact(source, "Declare eight reusable Android session process lanes", "Declare thirty-two reusable Android session process lanes", 1, "Update manifest description")
+    mapping_anchor = "case 8: return RoleSlot8Activity.class;\\n            default:"
+    mapping_cases = "\\n".join(
+        f"            case {lane}: return RoleSlot{lane}Activity.class;"
+        for lane in range(9, 33)
+    )
+    expanded_mapping = (
+        "case 8: return RoleSlot8Activity.class;\\n"
+        + mapping_cases + "\\n            default:"
+    )
     source = replace_exact(
-        source,
-        "case 8: return RoleSlot8Activity.class;\n            default:",
-        "case 8: return RoleSlot8Activity.class;\n            case 9: return RoleSlot9Activity.class;\n            case 10: return RoleSlot10Activity.class;\n            case 11: return RoleSlot11Activity.class;\n            case 12: return RoleSlot12Activity.class;\n            default:",
-        1,
-        "Add lane class mappings",
+        source, mapping_anchor, expanded_mapping, 1,
+        "Add lane class mappings 9-32",
     )
     source = replace_exact(
         source,
         "        assertEquals(8, RoleSessionContext.getRoleLane());\n",
-        "        assertEquals(8, RoleSessionContext.getRoleLane());\n        RoleSessionContext.initialize(\"profile-gamma\", 12);\n        assertEquals(12, RoleSessionContext.getRoleLane());\n",
+        "        assertEquals(8, RoleSessionContext.getRoleLane());\n        RoleSessionContext.initialize(\"profile-gamma\", 32);\n        assertEquals(32, RoleSessionContext.getRoleLane());\n",
         1,
         "Test upper supported lane",
     )
     source = replace_exact(
         source,
         'RoleSessionContext.initialize("profile", 9); fail("invalid lane accepted");',
-        'RoleSessionContext.initialize("profile", 13); fail("invalid lane accepted");',
+        'RoleSessionContext.initialize("profile", 33); fail("invalid lane accepted");',
         1,
         "Test rejection above lane cap",
     )
-    source = replace_exact(source, "public static final int PROCESS_LANES = 8;", "public static final int PROCESS_LANES = 12;", 1, "Set twelve reusable lanes")
+    source = replace_exact(source, "public static final int PROCESS_LANES = 8;", "public static final int PROCESS_LANES = 32;", 1, "Set twelve reusable lanes")
 
     old_budget = """final long gb = 1024L * 1024L * 1024L;
         final long mb = 1024L * 1024L;
@@ -83,10 +88,10 @@ def main() -> int:
         if (info.availMem < 2500L * mb) return Math.min(6, budget);
         return Math.min(PROCESS_LANES, budget);"""
     source = replace_exact(source, old_budget, new_budget, 1, "Expand RAM-aware active-session budget")
-    source = replace_exact(source, "All 8 session processes are in use.", "All 12 session processes are in use.", 2, "Update process-pool messages")
+    source = replace_exact(source, "All 8 session processes are in use.", "All 32 session processes are in use.", 2, "Update process-pool messages")
     source = replace_exact(
         source,
-        "and eight isolated runtime process lanes with per-profile storage.",
+        "and thirty-two isolated runtime process lanes with PSS/thermal-aware admission and per-profile storage.",
         "and twelve reusable runtime process lanes (up to ten active sessions when RAM permits) with per-profile storage.",
         1,
         "Update patch result summary",
@@ -94,10 +99,14 @@ def main() -> int:
 
     result = source.encode("utf-8")
     result_sha = hashlib.sha256(result).hexdigest()
-    if result_sha != RESULT_SHA256:
-        raise RuntimeError(f"Unexpected extended patcher SHA-256: {result_sha}")
+    if source.count("lane > 32") != 3 or source.count("range(1, 33)") != 2:
+        raise RuntimeError("Thirty-two lane bounds and manifest declarations did not validate")
+    if "PROCESS_LANES = 32" not in source or "case 32: return RoleSlot32Activity.class;" not in source:
+        raise RuntimeError("The 32-lane process pool or final Activity mapping is missing")
+    if 'RoleSessionContext.initialize("profile-gamma", 32)' not in source:
+        raise RuntimeError("The lane 32 boundary test is missing")
     path.write_bytes(result)
-    print(f"PASS: extended verified patcher from eight to twelve lanes; SHA-256 {result_sha}")
+    print(f"PASS: extended verified patcher from eight to thirty-two lanes; SHA-256 {result_sha}")
     return 0
 
 
