@@ -18,11 +18,11 @@ Each saved profile has its own accent color and persistent position in the tab s
 
 ## Single Recent Apps entry and Manager navigation
 
-Every RoleSlot task is excluded from Android Recents in the manifest and re-applies exclusion when its game Activity resumes. New builds keep MainActivity and all twelve RoleSlot activities in one Android task/back stack. Each `:roleN` game still runs in its own Android process, but profile navigation uses `REORDER_TO_FRONT` instead of creating a new task or clearing the stack. The in-game **Manager** tab reorders MainActivity to the front with the current profile selected. The app also scans and excludes old RoleSlot-rooted tasks left behind by earlier APKs; those legacy tasks may need to be stopped and reopened once to join the shared deck. OEM Recent Apps behavior still requires physical-device validation.
+Every RoleSlot task is excluded from Android Recents in the manifest and re-applies exclusion when its game Activity resumes. New builds keep MainActivity and all thirty-two RoleSlot activities in one Android task/back stack. Each `:roleN` game still runs in its own Android process, but profile navigation uses `REORDER_TO_FRONT` instead of creating a new task or clearing the stack. The in-game **Manager** tab reorders MainActivity to the front with the current profile selected. The app also scans and excludes old RoleSlot-rooted tasks left behind by earlier APKs; those legacy tasks may need to be stopped and reopened once to join the shared deck. OEM Recent Apps behavior still requires physical-device validation.
 
 ## Live profile switching
 
-Each of the twelve runtime lanes has its **own Android process** (`:role1` through `:role12`) but shares the single RoleDeck application task rooted at MainActivity. RoleSlot activities use `singleTop`; session switches use `FLAG_ACTIVITY_REORDER_TO_FRONT` instead of separate task affinities or `CLEAR_TOP`. This keeps each game's Java runtime, MIDlet thread and profile storage isolated while retaining one Android Recent Apps card and keeping other live profile Activities in the same back stack.
+Each of the thirty-two runtime lanes has its **own Android process** (`:role1` through `:role12`) but shares the single RoleDeck application task rooted at MainActivity. RoleSlot activities use `singleTop`; session switches use `FLAG_ACTIVITY_REORDER_TO_FRONT` instead of separate task affinities or `CLEAR_TOP`. This keeps each game's Java runtime, MIDlet thread and profile storage isolated while retaining one Android Recent Apps card and keeping other live profile Activities in the same back stack.
 
 When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles. The first chip in the in-game strip is **Manager**. It sends `ACTION_SHOW_HUB` to the existing MainActivity instance using `REORDER_TO_FRONT`, preserving the game Activities underneath it in the same task. The pause-preservation marker is set before navigation, and the game process is not finished.
 
@@ -34,7 +34,7 @@ Ordinary Android backgrounding (for example, pressing Home or receiving a phone 
 
 The Session Hub samples Android process PSS for the main app and each active `:roleN` process. The governor no longer assigns a fixed session count based on RAM tiers (for example, two games on an 8 GB phone). Instead, it calculates remaining launch headroom from available memory, measured average game PSS, a protected Android reserve, Low RAM Priority, and thermal state. Low RAM Priority increases the reserve and projected per-game cost; it does not set a fixed two-session maximum. Android's `lowMemory` signal adds an extra reserve rather than automatically blocking every new launch. New launches are blocked when free memory falls below the hard safety floor, the calculated headroom is exhausted, process information is unavailable, or thermal pressure is severe. Existing games are never force-stopped by the governor.
 
-The current runtime architecture has thirty-two isolated process lanes, so twelve is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
+The current runtime architecture has thirty-two isolated process lanes, so thirty-two is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
 
 ## RAM Recovery
 
@@ -58,13 +58,13 @@ When Android has reclaimed a process, the profile tab remains saved and displays
 
 The number of saved profile records and visible Profile Deck tabs has no fixed application cap. The deck is horizontally scrollable and renders the complete profile list; adding another profile never requires closing or replacing an older tab.
 
-Running a game is a separate resource decision. This build currently has twelve predeclared isolated Android runtime lanes; the Memory Guard dynamically admits anywhere from zero to twelve live games depending on fresh RAM, per-game PSS, pressure reserve, and heat. There is no fixed two-session ceiling. The 12-lane ceiling is an implementation limit of the current runtime architecture, not a saved-tab limit; additional lanes require corresponding Android activities/process mappings and device validation.
+Running a game is a separate resource decision. This build currently has thirty-two predeclared isolated Android runtime lanes; the Memory Guard dynamically admits anywhere from zero to thirty-two live games depending on fresh RAM, per-game PSS, pressure reserve, and heat. There is no fixed two-session ceiling. The 32-lane ceiling is an implementation limit of the current runtime architecture, not a saved-tab limit; additional lanes require corresponding Android activities/process mappings and device validation.
 
 ## Low-memory design
 
 RoleDeck separates **saved profiles** from **running game sessions**.
 
-A saved profile is a lightweight record and remains in the Session Hub even when its game is stopped. A running game uses an isolated Android process lane and consumes memory. The current build provides twelve reusable lanes, but the RAM governor decides how many can be active at once.
+A saved profile is a lightweight record and remains in the Session Hub even when its game is stopped. A running game uses an isolated Android process lane and consumes memory. The current build provides thirty-two reusable lanes, but the RAM governor decides how many can be active at once.
 
 - Low RAM Priority protects a larger Android reserve and uses a higher per-game memory estimate; it does not impose a fixed number of active sessions.
 - Larger available headroom and lighter measured games allow more sessions; heavy games, low free memory, or thermal pressure reduce the number automatically.
@@ -89,7 +89,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 
 ## Pending milestone test candidate
 
-The `feature/roledeck-pending-test-build` branch adds per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session ceiling remains twelve isolated Android processes; unbounded same-process J2ME runtime isolation is not claimed.
+The current RoleDeck Studio branch includes per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session ceiling remains twelve isolated Android processes; unbounded same-process J2ME runtime isolation is not claimed.
 
 See [the pending milestone status and device test checklist](docs/ROLEDECK_PENDING_MILESTONES.md) for scope, limitations, and validation steps. CI build success does not substitute for testing on a physical Android device.
 
