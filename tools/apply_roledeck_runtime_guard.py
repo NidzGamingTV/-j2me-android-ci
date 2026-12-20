@@ -94,7 +94,7 @@ def main() -> int:
         "Explain the dynamic RAM/PSS capacity when admission is full",
     )
 
-    # Avoid repeatedly enumerating all twelve lane processes for the Hub count.
+    # Avoid repeatedly enumerating all thirty-two lane processes for the Hub count.
     replace_regex_once(
         manager,
         r'    public static int runningCount\(Context context\) \{.*?\n    \}\n',
