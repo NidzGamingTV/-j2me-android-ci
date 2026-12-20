@@ -68,7 +68,7 @@ def main() -> int:
     replace_once(provider,
         '                SORT_ORDER + " INTEGER NOT NULL DEFAULT 0)");',
         '                SORT_ORDER + " INTEGER NOT NULL DEFAULT 0, " +\n'
-        '                RUNTIME_OPTIONS + " TEXT NOT NULL DEFAULT \\'{}\\')");',
+        '                RUNTIME_OPTIONS + " TEXT NOT NULL DEFAULT \'{}\')");',
         "Create runtime options column for new installs")
     replace_once(provider,
         '            if (oldVersion < 3) {\n'
@@ -85,7 +85,7 @@ def main() -> int:
         '            }\n'
         '            if (oldVersion < 4) {\n'
         '                db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN " + RUNTIME_OPTIONS +\n'
-        '                    " TEXT NOT NULL DEFAULT \\'{}\\'");\n'
+        '                    " TEXT NOT NULL DEFAULT \'{}\'");\n'
         '            }\n',
         "Add non-destructive v3-to-v4 options migration")
 
