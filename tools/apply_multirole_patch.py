@@ -49,6 +49,25 @@ public final class RoleSessionContext {
     public static String getStoragePathSuffix() { return isRoleScoped() ? "/roles/" + roleId : ""; }
 }
 ''')
+    micro_activity = java / "javax/microedition/shell/MicroActivity.java"
+    replace_once(micro_activity,
+        "    private static final int ORIENTATION_LANDSCAPE = 3;",
+        "    private static final int ORIENTATION_LANDSCAPE = 3;\\n    private static final int MENU_SESSION_HUB = 0x4B4F1010;",
+        "Add Session Hub menu action")
+    replace_once(micro_activity,
+        "        if (ContextHolder.getVk() == null) {\\n            menu.findItem(R.id.action_submenu_vk).setVisible(false);\\n        }\\n        return true;",
+        "        if (ContextHolder.getVk() == null) {\\n            menu.findItem(R.id.action_submenu_vk).setVisible(false);\\n        }\\n        if (RoleSessionContext.isRoleScoped()) {\\n            menu.add(Menu.NONE, MENU_SESSION_HUB, Menu.NONE, \\\"Session Hub\\\");\\n        }\\n        return true;",
+        "Expose Session Hub from isolated game sessions")
+    replace_once(micro_activity,
+        "        } else if (id == R.id.action_limit_fps) {\\n            showLimitFpsDialog();",
+        "        } else if (id == R.id.action_limit_fps) {\\n            showLimitFpsDialog();\\n        } else if (id == MENU_SESSION_HUB) {\\n            Intent hub = new Intent(this, ru.playsoftware.j2meloader.MainActivity.class);\\n            hub.setAction(\\\"ru.playsoftware.j2meloader.ACTION_SHOW_SESSION_HUB\\\");\\n            hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);\\n            startActivity(hub);",
+        "Return to the manager without destroying the role process")
+
+    replace_once(main_activity,
+        "    protected void onNewIntent(Intent intent) {\\n        super.onNewIntent(intent);\\n        Uri uri = intent.getData();",
+        "    protected void onNewIntent(Intent intent) {\\n        super.onNewIntent(intent);\\n        if (\\\"ru.playsoftware.j2meloader.ACTION_SHOW_SESSION_HUB\\\".equals(intent.getAction())) {\\n            getSupportFragmentManager().popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE);\\n            getSupportFragmentManager().beginTransaction()\\n                .replace(R.id.container, new AccountManagerFragment()).commit();\\n            return;\\n        }\\n        Uri uri = intent.getData();",
+        "Restore the Session Hub when returning from a role")
+
     write_new(java / "javax/microedition/shell/RoleSlot1Activity.java", '''package javax.microedition.shell;
 public final class RoleSlot1Activity extends RoleSlotActivity {
     @Override protected String getRoleId() { return "role-1"; }
