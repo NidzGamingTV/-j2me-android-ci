@@ -256,9 +256,11 @@ def main() -> int:
     # Closing a game from its own foreground Exit dialog is a user-initiated action,
     # so it is safe to refresh the service there. Background system destruction does
     # not attempt to start a foreground service from onDestroy().
-    exit_start = micro_activity.index("\tpublic void showExitConfirmation() {")
-    exit_end = micro_activity.index("\n\t@Override\n\tpublic boolean dispatchKeyEvent", exit_start)
-    exit_block = micro_activity[exit_start:exit_end]
+    micro_activity_path = micro_activity
+    micro_activity_source = micro_activity_path.read_text(encoding="utf-8")
+    exit_start = micro_activity_source.index("\tpublic void showExitConfirmation() {")
+    exit_end = micro_activity_source.index("\n\t@Override\n\tpublic boolean dispatchKeyEvent", exit_start)
+    exit_block = micro_activity_source[exit_start:exit_end]
     if exit_block.count("MidletThread.destroyApp();") != 2:
         raise RuntimeError("Could not identify both in-game Exit/Settings close callbacks")
     exit_block = exit_block.replace(
@@ -266,7 +268,7 @@ def main() -> int:
         "MidletThread.destroyApp();\n"
         "\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);",
     )
-    micro_activity = micro_activity[:exit_start] + exit_block + micro_activity[exit_end:]
+    micro_activity_source = micro_activity_source[:exit_start] + exit_block + micro_activity_source[exit_end:]
 
     # KeepAlive service sources live in the same application package as the sessions.
     copy_template(root, templates, "RoleDeckKeepAliveService.java",
@@ -275,8 +277,7 @@ def main() -> int:
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicy.java")
     copy_template(root, templates, "RoleDeckKeepAlivePolicyTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicyTest.java")
-    micro_activity_path = java / "javax/microedition/shell/MicroActivity.java"
-    micro_activity_path.write_text(micro_activity, encoding="utf-8")
+    micro_activity_path.write_text(micro_activity_source, encoding="utf-8")
 
     # The previous J2ME Loader backup file format remains readable by the new package.
     policy_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicy.java").read_text(encoding="utf-8")
