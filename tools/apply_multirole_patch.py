@@ -573,8 +573,9 @@ public final class AccountManagerFragment extends Fragment {
     private boolean isRoleRunning(int slot) {
         ActivityManager manager = (ActivityManager) requireContext().getSystemService(Context.ACTIVITY_SERVICE);
         if (manager == null) return false;
-        String expected = requireContext().getPackageName() +
-            (slot == 1 ? ".RoleSlot1Activity" : ".RoleSlot2Activity");
+        String expected = slot == 1 ?
+            "javax.microedition.shell.RoleSlot1Activity" :
+            "javax.microedition.shell.RoleSlot2Activity";
         try {
             for (ActivityManager.AppTask task : manager.getAppTasks()) {
                 ActivityManager.RunningTaskInfo info = task.getTaskInfo();
