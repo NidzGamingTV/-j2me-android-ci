@@ -5,11 +5,16 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 ## Product experience
 
 - **RoleDeck Session Hub:** an original dark-ink and teal interface with a live Memory Guard panel, clear active-session capacity, and simple profile actions.
-- **Saved profile tabs:** create as many named profiles as needed. Each profile keeps its own game assignment and private save/RMS namespace.
+- **Saved profile tabs:** create as many named profiles as needed. Each profile keeps its own game assignment, color identity, deck position, and private save/RMS namespace. Long-press and drag tabs to reorder them.
 - **Game Vault:** import a local Java game archive once, convert it once, and assign the shared converted game to multiple profiles.
 - **In-game profile strip:** switch back to the Session Hub or another saved profile without losing the profile tabs.
 - **Memory Guard:** the default Low RAM Priority mode admits fewer simultaneous games on smaller devices. Balanced mode can allow more sessions when the device has enough free memory.
-- **Simple controls:** Game, Setup, Launch/Return, Stop & free RAM, Rename, and Remove profile.
+- **Profile Deck:** six saved color identities, matching initials/avatar accents, native drag-and-drop tab reordering, and Move earlier/later controls for accessibility.
+- **Simple controls:** Game, Setup, Launch/Return, Stop & free RAM, Rename, Personalize color, Reorder, and Remove profile.
+
+## Profile Deck customization
+
+Each saved profile has its own accent color and persistent position in the tab strip. Long-press a tab and drag it before another profile to change the order; Move earlier and Move later controls provide an accessible alternative. New profiles receive a palette color automatically, and users can choose Teal, Blue, Amber, Violet, Rose, or Mint. The v2-to-v3 SQLite migration adds only color and order columns to the existing profile table; it does not reset or recreate profile rows, change IDs, or move game/RMS/private save data.
 
 ## Live profile switching
 
@@ -56,7 +61,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Build and recovery
 
 - Workflow: [Build RoleDeck Android Emulator](.github/workflows/build-apk.yml)
-- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, and one-shot tab-switch lifecycle tests.
+- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, one-shot tab-switch lifecycle tests, profile color validation, and profile tab reordering.
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
