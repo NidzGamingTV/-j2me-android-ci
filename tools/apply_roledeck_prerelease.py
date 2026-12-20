@@ -42,7 +42,6 @@ def main() -> int:
     manager = java / "ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java"
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
-    workflow_marker = root / "app/build.gradle.kts"
 
     if not workflow_marker.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -186,6 +185,7 @@ def main() -> int:
     service_manifest = '''        <service
             android:name=".sessions.RoleDeckKeepAliveService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -294,7 +294,7 @@ def main() -> int:
         if token not in config_source:
             raise RuntimeError(f"Branded app storage root is missing: {token}")
     for token in ("alwaysRetainTaskState", 'android:excludeFromRecents="false"',
-                  'android:foregroundServiceType="specialUse"', "PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+                  'android:foregroundServiceType="specialUse"', 'android:stopWithTask="false"', "PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
                   "RoleDeckKeepAliveService"):
         if token not in manifest_source:
             raise RuntimeError(f"Persistent task/service manifest setup is missing: {token}")
