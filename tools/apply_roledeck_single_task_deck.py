@@ -152,7 +152,7 @@ def main() -> int:
 
     print("PASS: MainActivity is the single visible RoleDeck task root")
     print("PASS: all thirty-two RoleSlot Activities share the application task affinity")
-    print("PASS: :role1 through :role12 Android processes remain isolated")
+    print("PASS: :role1 through :role32 Android processes remain isolated")
     print("PASS: profile switching uses REORDER_TO_FRONT and never CLEAR_TOP")
     print("PASS: Manager/Game Vault/Create Profile return within the same task without destroying live sessions")
     print("PASS: legacy task cleanup only targets old RoleSlot-rooted tasks")
