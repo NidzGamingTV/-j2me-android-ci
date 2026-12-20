@@ -52,7 +52,7 @@ def main() -> int:
         "Keep MainActivity as a reusable single-top task root",
     )
 
-    for lane in range(1, 13):
+    for lane in range(1, 33):
         old = (
             f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
             '            android:exported="false"\n'
@@ -116,7 +116,7 @@ def main() -> int:
     if 'android:launchMode="singleTask"' in main_decl:
         raise RuntimeError("MainActivity still uses singleTask and may clear the RoleDeck back stack")
 
-    for lane in range(1, 13):
+    for lane in range(1, 33):
         marker = f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"'
         pos = manifest_text.find(marker)
         if pos < 0:
@@ -151,7 +151,7 @@ def main() -> int:
         raise RuntimeError("Legacy Recents cleanup might hide the unified MainActivity task")
 
     print("PASS: MainActivity is the single visible RoleDeck task root")
-    print("PASS: all twelve RoleSlot Activities share the application task affinity")
+    print("PASS: all thirty-two RoleSlot Activities share the application task affinity")
     print("PASS: :role1 through :role12 Android processes remain isolated")
     print("PASS: profile switching uses REORDER_TO_FRONT and never CLEAR_TOP")
     print("PASS: Manager/Game Vault/Create Profile return within the same task without destroying live sessions")
