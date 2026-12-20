@@ -1,4 +1,4 @@
-name: Build KnightOnline Multi-Role Emulator
+name: Build RoleDeck Android Emulator
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build twelve-lane Session Hub milestone
+    name: Build branded RoleDeck Session Hub
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -25,17 +25,17 @@ jobs:
       - name: Checkout build repository
         uses: actions/checkout@v4
 
-      - name: Checkout pinned upstream J2ME Loader source
+      - name: Checkout pinned Java ME runtime source
         uses: actions/checkout@v4
         with:
           repository: nikita36078/J2ME-Loader
           ref: 4c6da8438d9226973820b3de902f35efc225d952
-          path: j2me-loader
+          path: roledeck-engine
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Apply KnightOnline twelve-lane process pool extension
+      - name: Apply RoleDeck runtime extension and branding
         shell: bash
         run: |
           set -euo pipefail
@@ -45,10 +45,12 @@ jobs:
           gzip --decompress --stdout "$PATCH_ARCHIVE" > tools/apply_multirole_patch.py
           python3 tools/extend_session_lanes.py tools/apply_multirole_patch.py
           python3 -m py_compile tools/extend_session_lanes.py tools/apply_multirole_patch.py
-          python3 tools/apply_multirole_patch.py j2me-loader
+          python3 tools/apply_multirole_patch.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_branding.py
+          python3 tools/apply_roledeck_branding.py roledeck-engine
 
       - name: Verify upstream source revision
-        working-directory: j2me-loader
+        working-directory: roledeck-engine
         shell: bash
         run: |
           actual="$(git rev-parse HEAD)"
@@ -93,18 +95,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify Gradle wrapper
-        working-directory: j2me-loader
+        working-directory: roledeck-engine
         run: bash ./gradlew --version
 
       - name: Assemble Open Debug APK
-        working-directory: j2me-loader
+        working-directory: roledeck-engine
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
         run: bash ./gradlew --no-daemon --stacktrace :app:testOpenDebugUnitTest :app:assembleOpenDebug
 
       - name: List generated APKs
         if: always()
-        working-directory: j2me-loader
+        working-directory: roledeck-engine
         shell: bash
         run: |
           find app/build/outputs/apk -type f -name "*.apk" -print 2>/dev/null || true
@@ -112,8 +114,8 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: knightonline-multirole-role-isolation-apk
-          path: j2me-loader/app/build/outputs/apk/open/debug/*.apk
+          name: roledeck-multirole-role-isolation-apk
+          path: roledeck-engine/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 90
 
@@ -121,10 +123,10 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: j2me-loader-build-diagnostics
+          name: roledeck-engine-build-diagnostics
           path: |
-            j2me-loader/**/build/reports/**
-            j2me-loader/**/build/outputs/logs/**
+            roledeck-engine/**/build/reports/**
+            roledeck-engine/**/build/outputs/logs/**
           if-no-files-found: ignore
           retention-days: 90
 
@@ -135,39 +137,42 @@ jobs:
           BUILD_RESULT: ${{ job.status }}
         run: |
           set -uo pipefail
-          BUNDLE="$RUNNER_TEMP/knightonline-build-checkpoint"
+          BUNDLE="$RUNNER_TEMP/roledeck-build-checkpoint"
           mkdir -p "$BUNDLE/config" "$BUNDLE/apk"
           [ ! -f README.md ] || cp README.md "$BUNDLE/config/README.md"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
           [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
+          [ ! -f tools/apply_roledeck_branding.py ] || cp tools/apply_roledeck_branding.py "$BUNDLE/config/apply_roledeck_branding.py"
+          mkdir -p "$BUNDLE/config/branding"
+          [ ! -d branding ] || cp branding/* "$BUNDLE/config/branding/"
           UPSTREAM_SHA="not-checked-out"
-          if [ -d j2me-loader/.git ]; then
-            UPSTREAM_SHA="$(git -C j2me-loader rev-parse HEAD 2>/dev/null || echo unknown)"
+          if [ -d roledeck-engine/.git ]; then
+            UPSTREAM_SHA="$(git -C roledeck-engine rev-parse HEAD 2>/dev/null || echo unknown)"
             tar --exclude='.git' --exclude='*/.git' --exclude='*/build' --exclude='*/.gradle' \
-              -czf "$BUNDLE/patched-j2me-loader-source.tar.gz" -C j2me-loader . || true
+              -czf "$BUNDLE/roledeck-runtime-source.tar.gz" -C roledeck-engine . || true
           fi
-          if [ -d j2me-loader/app/build/outputs/apk ]; then
-            find j2me-loader/app/build/outputs/apk -type f -name "*.apk" -exec cp -f {} "$BUNDLE/apk/" \; || true
+          if [ -d roledeck-engine/app/build/outputs/apk ]; then
+            find roledeck-engine/app/build/outputs/apk -type f -name "*.apk" -exec cp -f {} "$BUNDLE/apk/" \; || true
           fi
           PATCH_SHA="not-present"
           [ ! -f tools/apply_multirole_patch.py ] || PATCH_SHA="$(sha256sum tools/apply_multirole_patch.py | cut -d" " -f1)"
           WORKFLOW_SHA="not-present"
           [ ! -f .github/workflows/build-apk.yml ] || WORKFLOW_SHA="$(sha256sum .github/workflows/build-apk.yml | cut -d" " -f1)"
           cat > "$BUNDLE/BUILD-CHECKPOINT.md" <<EOF
-          # KnightOnline Multi-Role Build Checkpoint
+          # RoleDeck Build Checkpoint
 
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           - Run number / attempt: ${GITHUB_RUN_NUMBER} / ${GITHUB_RUN_ATTEMPT}
           - Build result at checkpoint: ${BUILD_RESULT}
           - Repository commit: ${GITHUB_SHA}
-          - Upstream J2ME Loader commit: ${UPSTREAM_SHA}
+          - Java ME runtime source revision: ${UPSTREAM_SHA}
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
           - Current milestone: unlimited saved profile records, shared converted Game Library with an internal JAR-to-DEX import flow, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with RAM-aware admission for up to ten active sessions.
           - Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate emulator graphics/key profiles; advanced user-configured macros; measured low-RAM/background tuning; and target-device validation.
-          - Excluded: original KnightOnline game JAR, account credentials, and personal save data.
+          - Excluded: original game JAR files, account credentials, and personal save data.
 
           ## Recovery contents
           Exact workflow and patch sources, a post-patch upstream source snapshot when available, APKs generated by this run, and SHA256SUMS.
@@ -180,8 +185,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: knightonline-build-checkpoint-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/knightonline-build-checkpoint/
+          name: roledeck-build-checkpoint-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/roledeck-build-checkpoint/
           if-no-files-found: error
           retention-days: 90
 
@@ -208,7 +213,7 @@ jobs:
             const sourceSha = process.env.GITHUB_SHA || context.sha;
             const tag = 'build-checkpoints/run-' + runNumber + '-attempt-' + attempt;
             const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + runId;
-            const artifactName = 'knightonline-build-checkpoint-run-' + runNumber + '-attempt-' + attempt;
+            const artifactName = 'roledeck-build-checkpoint-run-' + runNumber + '-attempt-' + attempt;
             try {
               await github.rest.git.createRef({ owner, repo, ref: 'refs/tags/' + tag, sha: sourceSha });
               core.info('Created immutable source tag ' + tag);
