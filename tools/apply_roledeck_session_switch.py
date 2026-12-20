@@ -94,65 +94,15 @@ def main() -> int:
     # as the user opens the Hub, so choosing a saved running profile returns to it.
     replace_once(
         activity,
-        'startActivity(hub);',
-        'RoleSessionContext.preserveNextPauseForTabSwitch();\n\t\t\tstartActivity(hub);',
-        "Preserve live profile when opening Session Hub",
-    )
-
-    # MIDP startApp() may be called after pauseApp(). Some games reinitialize their
-    # login screen in that callback. Skip that pair only for an intentional tab switch;
-    # normal Home/phone-call/background lifecycle still receives pauseApp().
-    replace_once(
-        context,
-        '    private static volatile int roleLane = -1;\n',
-        '    private static volatile int roleLane = -1;\n'
-        '    private static volatile long tabSwitchPauseDeadline;\n',
-        "Add one-shot tab-switch lifecycle marker",
-    )
-    replace_once(
-        context,
-        '            roleLane = -1;\n            return;\n',
-        '            roleLane = -1;\n            tabSwitchPauseDeadline = 0L;\n            return;\n',
-        "Clear tab-switch marker when leaving a role session",
-    )
-    replace_once(
-        context,
-        '        profileId = normalized;\n        roleLane = lane;\n',
-        '        profileId = normalized;\n        roleLane = lane;\n        tabSwitchPauseDeadline = 0L;\n',
-        "Reset switch marker for a newly-created role session",
-    )
-    replace_once(
-        context,
-        '    public static String getStoragePathSuffix() { return isRoleScoped() ? "/roles/" + profileId : ""; }\n',
-        '''    public static String getStoragePathSuffix() { return isRoleScoped() ? "/roles/" + profileId : ""; }
-
-    /** Preserve the current MIDlet when another saved profile tab is brought forward. */
-    public static void preserveNextPauseForTabSwitch() {
-        if (isRoleScoped()) {
-            tabSwitchPauseDeadline = (System.nanoTime() / 1000000L) + 5000L;
-        }
-    }
-
-    /** Consume a one-shot marker; ordinary Android backgrounding remains unchanged. */
-    public static boolean consumePauseForTabSwitch() {
-        long deadline = tabSwitchPauseDeadline;
-        tabSwitchPauseDeadline = 0L;
-        return deadline > (System.nanoTime() / 1000000L);
-    }
-''',
-        "Add one-shot tab-switch lifecycle methods",
-    )
-    replace_once(
-        activity,
-        '\\t\\tif (!pauseSuppressed && !pauseDisabled) {\\n'
-        '\\t\\t\\tvisible = false;\\n'
-        '\\t\\t\\tMidletThread.pauseApp();\\n'
-        '\\t\\t}',
-        '\\t\\tvisible = false;\\n'
-        '\\t\\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\\n'
-        '\\t\\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\\n'
-        '\\t\\t\\tMidletThread.pauseApp();\\n'
-        '\\t\\t}',
+        '\t\tif (!pauseSuppressed && !pauseDisabled) {\n'
+        '\t\t\tvisible = false;\n'
+        '\t\t\tMidletThread.pauseApp();\n'
+        '\t\t}',
+        '\t\tvisible = false;\n'
+        '\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\n'
+        '\t\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\n'
+        '\t\t\tMidletThread.pauseApp();\n'
+        '\t\t}',
         "Keep the MIDlet lifecycle running while switching between profile tabs",
     )
 
