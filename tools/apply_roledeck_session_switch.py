@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 from pathlib import Path
 import sys
@@ -16,6 +17,16 @@ def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) 
     if actual != expected:
         raise RuntimeError(f"{label}: expected {expected} match(es), found {actual} in {path}")
     path.write_text(content.replace(old, new), encoding="utf-8")
+
+
+def replace_regex_once(path: Path, pattern: str, replacement, label: str) -> None:
+    if not path.is_file():
+        raise FileNotFoundError(f"{label}: missing file {path}")
+    content = path.read_text(encoding="utf-8")
+    updated, count = re.subn(pattern, replacement, content, count=1, flags=re.MULTILINE)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected exactly one regex match, found {count} in {path}")
+    path.write_text(updated, encoding="utf-8")
 
 
 def copy_template(root: Path, templates: Path, name: str, destination: str) -> None:
@@ -42,9 +53,8 @@ def main() -> int:
     if not (root / "app/build.gradle.kts").is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
 
-    # Every isolated process lane needs its own Android task affinity. Without this,
-    # all singleTask activities share the app's default affinity and Android may reuse
-    # a previous role's task and clear its activity when a different tab is launched.
+    # Each singleTask lane gets its own task affinity. This prevents Android from
+    # reusing another profile's default-affinity task and clearing its activity stack.
     for lane in range(1, 13):
         old = (
             f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
@@ -62,8 +72,8 @@ def main() -> int:
         "Allow RoleDeck to return to its own existing session tasks",
     )
 
-    # A running profile tab is a task switch, not an app launch. Mark the current
-    # MIDlet's next pause callback as a tab switch, then move the existing task.
+    # Running-profile selection must foreground the existing task rather than
+    # re-sending a game launch intent to an already-running Activity.
     replace_once(
         manager,
         'import javax.microedition.shell.RoleSlotActivity;',
@@ -90,21 +100,87 @@ def main() -> int:
         "Switch to an existing profile task without launching its MIDlet again",
     )
 
-    # A Session Hub detour is also a profile switch. Preserve the current MIDlet
-    # as the user opens the Hub, so choosing a saved running profile returns to it.
+    # If the user opens the Session Hub from a running game, preserve that game
+    # while the Hub is in front so selecting its tab can return to the live task.
     replace_once(
         activity,
-        '\t\tif (!pauseSuppressed && !pauseDisabled) {\n'
-        '\t\t\tvisible = false;\n'
-        '\t\t\tMidletThread.pauseApp();\n'
-        '\t\t}',
-        '\t\tvisible = false;\n'
-        '\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\n'
-        '\t\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\n'
-        '\t\t\tMidletThread.pauseApp();\n'
-        '\t\t}',
+        'startActivity(hub);',
+        'RoleSessionContext.preserveNextPauseForTabSwitch();\n\t\t\tstartActivity(hub);',
+        "Preserve live profile when opening Session Hub",
+    )
+
+    # Store a one-shot, short-lived lifecycle marker in each role process.
+    replace_once(
+        context,
+        '    private static volatile int roleLane = -1;\n',
+        '    private static volatile int roleLane = -1;\n'
+        '    private static volatile long tabSwitchPauseDeadline;\n',
+        "Add one-shot tab-switch lifecycle marker",
+    )
+    replace_once(
+        context,
+        '            profileId = "";\n            roleLane = -1;\n',
+        '            profileId = "";\n            roleLane = -1;\n            tabSwitchPauseDeadline = 0L;\n',
+        "Clear tab-switch marker when leaving a role session",
+    )
+    replace_once(
+        context,
+        '        profileId = normalized;\n        roleLane = lane;\n',
+        '        profileId = normalized;\n        roleLane = lane;\n        tabSwitchPauseDeadline = 0L;\n',
+        "Reset switch marker for a newly-created role session",
+    )
+    replace_once(
+        context,
+        '    public static String getStoragePathSuffix() { return isRoleScoped() ? "/roles/" + profileId : ""; }\n',
+        '''    public static String getStoragePathSuffix() { return isRoleScoped() ? "/roles/" + profileId : ""; }
+
+    /** Preserve the current MIDlet when another saved profile tab is brought forward. */
+    public static void preserveNextPauseForTabSwitch() {
+        if (isRoleScoped()) {
+            tabSwitchPauseDeadline = System.nanoTime() / 1000000L + 5000L;
+        }
+    }
+
+    /** Consume a one-shot marker; ordinary Android backgrounding remains unchanged. */
+    public static boolean consumePauseForTabSwitch() {
+        long deadline = tabSwitchPauseDeadline;
+        tabSwitchPauseDeadline = 0L;
+        return deadline > System.nanoTime() / 1000000L;
+    }
+''',
+        "Add one-shot tab-switch lifecycle methods",
+    )
+
+    # Only an intentional tab/Hub switch skips MIDlet.pauseApp(). Normal Home,
+    # phone-call and other Android background transitions still pause the game.
+    pause_pattern = (
+        r'(?P<indent>[ \t]*)if \(!pauseSuppressed && !pauseDisabled\) \{\s*'
+        r'(?P=indent)[ \t]*visible = false;\s*'
+        r'(?P=indent)[ \t]*MidletThread\.pauseApp\(\);\s*'
+        r'(?P=indent)\}'
+    )
+
+    def pause_replacement(match: re.Match) -> str:
+        indent = match.group("indent")
+        inner = indent + "\t"
+        return (
+            indent + "visible = false;\n"
+            + indent + "boolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\n"
+            + indent + "if (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\n"
+            + inner + "MidletThread.pauseApp();\n"
+            + indent + "}"
+        )
+
+    replace_regex_once(
+        activity, pause_pattern, pause_replacement,
         "Keep the MIDlet lifecycle running while switching between profile tabs",
     )
+
+    # Fail closed if any lifecycle methods were not actually injected.
+    context_source = context.read_text(encoding="utf-8")
+    for method in ("preserveNextPauseForTabSwitch", "consumePauseForTabSwitch"):
+        if f" {method}(" not in context_source:
+            raise RuntimeError(f"RoleSessionContext is missing required method {method}")
 
     copy_template(
         root, templates, "SessionTaskSwitcher.java",
@@ -117,6 +193,7 @@ def main() -> int:
 
     print("PASS: each role lane now owns a separate Android task affinity")
     print("PASS: existing profile tabs return to their live task without a new MIDlet launch")
+    print("PASS: RoleSessionContext one-shot pause methods were injected and verified")
     print("PASS: intentional tab switches skip pauseApp/startApp; ordinary backgrounding still pauses")
     print("PASS: four lifecycle tests added; existing profile storage and app ID remain unchanged")
     return 0
