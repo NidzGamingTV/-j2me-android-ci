@@ -114,3 +114,16 @@ Never use important save data as the only copy during early testing. Back up pro
 - `SessionTaskSwitcher.bringLaneToFront()` uses `REORDER_TO_FRONT | SINGLE_TOP` in the current Activity task. `NEW_TASK` is added only for non-Activity Context callers.
 - Version code incremented to 105; version name remains 1.9.2. CI validates versionCode 105 and all four universal ABIs.
 - GitHub pre-release publishing is available after this workflow change reaches the default branch. Use Actions → Build RoleDeck Android Emulator → Run workflow, select the source branch, set publish_prerelease=true and tag `v1.9.2-preview.2`. The release job runs only after build/test/ABI verification succeeds and attaches the APK plus SHA-256 checksum. A push of a `v1.9.2-preview.*` tag uses the same automated release path.
+
+
+## NRO V5 static audit and adopted optimization
+
+Static inspection only (no APK/game code executed) shows that NRO V5 uses a LibGDX host with separate GameInstanceWorker tabs. Its manager changes the active worker, applies the worker-specific context before execution, disables rendering for the outgoing worker, and registers/unregisters it with a background-update dispatcher. Tab IDs/names persist through preferences. That model is well suited to NRO's single LibGDX runtime and is not a drop-in replacement for J2ME Loader's MIDlet/Canvas internals.
+
+RoleDeck retains its separate Android :roleN process per profile and its SQLite-backed persistent profile order. These give stronger per-MIDlet isolation and richer profile metadata than replacing them with an in-process ThreadLocal/LibGDX worker or preferences-only tab list.
+
+Adopted safely: **render focus is separated from MIDlet lifecycle**. A hidden RoleSlot disables Canvas PaintEvent processing, SurfaceView flushes and OpenGL frame requests; its MIDlet/application process and RMS continue for an intentional tab switch. Re-selecting the tab re-enables rendering and requests a new frame without relaunching the MIDlet. Normal Android Home/background transitions still use pauseApp/resumeApp. Four pure policy tests cover the visible/hidden and active/background combinations.
+
+Explicitly not copied: NRO's custom ClassLoader/ThreadLocal runtime, LibGDX coordinate-based tab UI, game-specific RMS/setup-store copying and WakeLock/WifiLock usage. RoleDeck's package/data store is different. Setup sync must not copy credentials, RMS, tokens or saves without a user-visible allowlist and per-title compatibility tests.
+
+Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks remain in CI. Device-level FPS/power and MIDlet background update behavior still need physical testing on representative phones.
