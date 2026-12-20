@@ -302,6 +302,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -572,11 +573,15 @@ public final class AccountManagerFragment extends Fragment {
     private boolean isRoleRunning(int slot) {
         ActivityManager manager = (ActivityManager) requireContext().getSystemService(Context.ACTIVITY_SERVICE);
         if (manager == null) return false;
-        List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
-        if (processes == null) return false;
-        String expected = requireContext().getPackageName() + (slot == 1 ? ":role1" : ":role2");
-        for (ActivityManager.RunningAppProcessInfo process : processes)
-            if (expected.equals(process.processName)) return true;
+        String expected = requireContext().getPackageName() +
+            (slot == 1 ? ".RoleSlot1Activity" : ".RoleSlot2Activity");
+        try {
+            for (ActivityManager.AppTask task : manager.getAppTasks()) {
+                ActivityManager.RunningTaskInfo info = task.getTaskInfo();
+                if (info != null && info.topActivity != null &&
+                    expected.equals(info.topActivity.getClassName())) return true;
+            }
+        } catch (RuntimeException ignored) { }
         return false;
     }
 
@@ -585,6 +590,33 @@ public final class AccountManagerFragment extends Fragment {
         for (int slot = 1; slot <= MAX_SLOTS; slot++)
             if (accounts.getBoolean("enabled_" + slot, false) && isRoleRunning(slot)) count++;
         return count;
+    }
+
+    private float getAppRamMb() {
+        ActivityManager manager = (ActivityManager) requireContext().getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return 0f;
+        try {
+            List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
+            ArrayList<Integer> ids = new ArrayList<>();
+            String appId = requireContext().getPackageName();
+            if (processes != null) {
+                for (ActivityManager.RunningAppProcessInfo process : processes) {
+                    if (process.processName != null &&
+                        (process.processName.equals(appId) || process.processName.startsWith(appId + ":"))) {
+                        ids.add(process.pid);
+                    }
+                }
+            }
+            if (ids.isEmpty()) ids.add(Process.myPid());
+            int[] pids = new int[ids.size()];
+            for (int i = 0; i < ids.size(); i++) pids[i] = ids.get(i);
+            android.os.Debug.MemoryInfo[] memory = manager.getProcessMemoryInfo(pids);
+            long totalPssKb = 0L;
+            for (android.os.Debug.MemoryInfo item : memory) totalPssKb += item.getTotalPss();
+            return totalPssKb / 1024f;
+        } catch (RuntimeException ignored) {
+            return 0f;
+        }
     }
 
     private void updateMetrics() {
@@ -599,21 +631,14 @@ public final class AccountManagerFragment extends Fragment {
         lastWall = nowWall;
         if (cpu > 100f) cpu = 100f;
 
-        float ramMb = 0f;
-        try {
-            ActivityManager manager = (ActivityManager) requireContext().getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null) {
-                android.os.Debug.MemoryInfo[] info = manager.getProcessMemoryInfo(new int[] {Process.myPid()});
-                if (info != null && info.length > 0) ramMb = info[0].getTotalPss() / 1024f;
-            }
-        } catch (RuntimeException ignored) { }
+        float ramMb = getAppRamMb();
         Runtime runtime = Runtime.getRuntime();
         float javaUsed = (runtime.totalMemory() - runtime.freeMemory()) / (1024f * 1024f);
         float javaMax = runtime.maxMemory() / (1024f * 1024f);
         cpuValue.setText(String.format(Locale.US, "CPU: %.1f%%", cpu));
         ramValue.setText(String.format(Locale.US, "RAM: %.1f MB", ramMb));
         javaValue.setText(String.format(Locale.US, "JAVA: %.1f/%.0f MB", javaUsed, javaMax));
-        tabValue.setText("TAB: " + activeCount() + "/" + enabledCount());
+        tabValue.setText("SLOTS: " + activeCount() + "/" + MAX_SLOTS);
         if (accountList != null) renderAccounts();
     }
 
@@ -621,18 +646,11 @@ public final class AccountManagerFragment extends Fragment {
         Runtime runtime = Runtime.getRuntime();
         float used = (runtime.totalMemory() - runtime.freeMemory()) / (1024f * 1024f);
         float max = runtime.maxMemory() / (1024f * 1024f);
-        float ram = 0f;
-        try {
-            ActivityManager manager = (ActivityManager) requireContext().getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager != null) {
-                android.os.Debug.MemoryInfo[] info = manager.getProcessMemoryInfo(new int[] {Process.myPid()});
-                if (info != null && info.length > 0) ram = info[0].getTotalPss() / 1024f;
-            }
-        } catch (RuntimeException ignored) { }
+        float ram = getAppRamMb();
         new AlertDialog.Builder(requireContext())
             .setTitle("Memory usage")
             .setMessage(String.format(Locale.US,
-                "App RAM: %.1f MB\\nJava heap: %.1f / %.0f MB\\n\\nThe current Android runtime controls the heap limit; a custom per-account memory cap is not implemented yet.",
+                "App RAM (all app processes): %.1f MB\\nMain Java heap: %.1f / %.0f MB\\n\\nHeap limits are still controlled by Android; per-account heap caps are not available in this build.",
                 ram, used, max))
             .setPositiveButton(android.R.string.ok, null).show();
     }
