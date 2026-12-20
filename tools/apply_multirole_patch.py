@@ -691,11 +691,11 @@ public final class AccountManagerFragment extends Fragment {
 
     replace_once(apps,
         "\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_1, Menu.NONE, R.string.action_start_role_1);\\n\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_2, Menu.NONE, R.string.action_start_role_2);",
-        "\\t\\tint pendingSlot = PreferenceManager.getDefaultSharedPreferences(requireContext()).getInt(\\"ko.pending_role_slot\\", 0);\\n\\t\\tif (pendingSlot == 1) menu.add(Menu.NONE, MENU_START_ROLE_1, Menu.NONE, R.string.action_start_role_1);\\n\\t\\telse if (pendingSlot == 2) menu.add(Menu.NONE, MENU_START_ROLE_2, Menu.NONE, R.string.action_start_role_2);\\n\\t\\telse {\\n\\t\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_1, Menu.NONE, R.string.action_start_role_1);\\n\\t\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_2, Menu.NONE, R.string.action_start_role_2);\\n\\t\\t}",
+        "\\t\\tint pendingSlot = PreferenceManager.getDefaultSharedPreferences(requireContext()).getInt(\"ko.pending_role_slot\", 0);\\n\\t\\tif (pendingSlot == 1) menu.add(Menu.NONE, MENU_START_ROLE_1, Menu.NONE, R.string.action_start_role_1);\\n\\t\\telse if (pendingSlot == 2) menu.add(Menu.NONE, MENU_START_ROLE_2, Menu.NONE, R.string.action_start_role_2);\\n\\t\\telse {\\n\\t\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_1, Menu.NONE, R.string.action_start_role_1);\\n\\t\\t\\tmenu.add(Menu.NONE, MENU_START_ROLE_2, Menu.NONE, R.string.action_start_role_2);\\n\\t\\t}",
         "Show the requested account role action")
     replace_once(apps,
         "\\t\\t} else if (itemId == MENU_START_ROLE_1 || itemId == MENU_START_ROLE_2) {\\n\\t\\t\\tint slot = itemId == MENU_START_ROLE_1 ? 1 : 2;",
-        "\\t\\t} else if (itemId == MENU_START_ROLE_1 || itemId == MENU_START_ROLE_2) {\\n\\t\\t\\tPreferenceManager.getDefaultSharedPreferences(requireContext()).edit().remove(\\"ko.pending_role_slot\\").apply();\\n\\t\\t\\tint slot = itemId == MENU_START_ROLE_1 ? 1 : 2;",
+        "\\t\\t} else if (itemId == MENU_START_ROLE_1 || itemId == MENU_START_ROLE_2) {\\n\\t\\t\\tPreferenceManager.getDefaultSharedPreferences(requireContext()).edit().remove(\"ko.pending_role_slot\").apply();\\n\\t\\t\\tint slot = itemId == MENU_START_ROLE_1 ? 1 : 2;",
         "Clear the pending account role selection")
 
 
