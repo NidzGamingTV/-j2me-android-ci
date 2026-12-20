@@ -57,7 +57,7 @@ def main() -> int:
             f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
             '            android:exported="false"\n'
             '            android:launchMode="singleTask"\n'
-            f'            android:taskAffinity="\${applicationId}.role{lane}"\n'
+            '            android:taskAffinity="' + '$' + '{applicationId}.role' + str(lane) + '"\n'
             '            android:excludeFromRecents="true"'
         )
         new = (
