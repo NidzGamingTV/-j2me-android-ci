@@ -3,9 +3,21 @@ name: Build RoleDeck Android Emulator
 on:
   push:
     branches: [main]
+    tags: ["v1.9.2-preview.*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_prerelease:
+        description: "Create a GitHub pre-release and attach this run's universal APK"
+        required: true
+        type: boolean
+        default: false
+      prerelease_tag:
+        description: "Version tag, for example v1.9.2-preview.2"
+        required: false
+        type: string
+        default: "v1.9.2-preview.2"
 
 permissions:
   contents: read
@@ -158,9 +170,10 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "versionCode='105'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "sdkVersion:'29'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
-          echo "PASS: RoleDeck branded application ID and Android 10/API 29 minimum"
+          echo "PASS: RoleDeck package, version code 105 and Android 10/API 29 minimum"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -268,6 +281,100 @@ jobs:
           path: ${{ runner.temp }}/roledeck-build-checkpoint/
           if-no-files-found: error
           retention-days: 90
+
+  publish-prerelease:
+    name: Publish GitHub pre-release
+    needs: build
+    if: >-
+      needs.build.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v1.9.2-preview.') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified universal APK
+        uses: actions/download-artifact@v4
+        with:
+          name: roledeck-universal-prerelease-apk
+          path: dist
+
+      - name: Publish pre-release tag and attach APK
+        uses: actions/github-script@v7
+        env:
+          PRERELEASE_TAG: ${{ inputs.prerelease_tag }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const crypto = require('crypto');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const isTagPush = context.ref.startsWith('refs/tags/');
+            const tag = isTagPush
+              ? context.ref.replace('refs/tags/', '')
+              : (process.env.PRERELEASE_TAG || 'v1.9.2-preview.2').trim();
+            if (!/^v1\\.9\\.2-preview\\.\\d+$/.test(tag)) {
+              core.setFailed('Invalid pre-release tag. Use v1.9.2-preview.N.');
+              return;
+            }
+
+            if (!isTagPush) {
+              await github.rest.git.createRef({
+                owner, repo, ref: 'refs/tags/' + tag, sha: context.sha
+              });
+              core.info('Created version tag ' + tag + ' at ' + context.sha);
+            }
+
+            const release = await github.rest.repos.createRelease({
+              owner, repo,
+              tag_name: tag,
+              name: 'RoleDeck 1.9.2 Preview',
+              target_commitish: context.sha,
+              body: [
+                'RoleDeck 1.9.2 universal pre-release build.',
+                '',
+                '- Package: com.nidzgamingtv.roledeck',
+                '- Universal ABIs: arm64-v8a, armeabi-v7a, x86, x86_64',
+                '- Minimum Android: 10 / API 29',
+                '- Profile tab click-target stability and shared-task switching fix included.',
+                '- Android foreground-service protection is user-visible; OEM force-stop and severe memory reclamation remain possible.',
+                '- Debug-signed preview. Export old J2ME Loader data and import the ZIP backup in RoleDeck before uninstalling the old app.',
+                '- Not a production-signed release.'
+              ].join('\\n'),
+              draft: false,
+              prerelease: true,
+              generate_release_notes: true,
+              make_latest: 'false'
+            });
+
+            const apkFiles = fs.readdirSync('dist')
+              .filter(name => name.toLowerCase().endsWith('.apk'));
+            if (apkFiles.length !== 1) {
+              core.setFailed('Expected exactly one verified universal APK, found ' + apkFiles.length);
+              return;
+            }
+            const apkName = apkFiles[0];
+            const apkData = fs.readFileSync(path.join('dist', apkName));
+            const digest = crypto.createHash('sha256').update(apkData).digest('hex');
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id: release.data.id,
+              name: apkName, data: apkData,
+              headers: {
+                'content-type': 'application/vnd.android.package-archive',
+                'content-length': apkData.length
+              }
+            });
+            const checksumName = apkName + '.sha256';
+            const checksumData = Buffer.from(digest + '  ' + apkName + '\\n');
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id: release.data.id,
+              name: checksumName, data: checksumData,
+              headers: { 'content-type': 'text/plain', 'content-length': checksumData.length }
+            });
+            core.notice('Published ' + release.data.html_url);
+            core.notice('APK SHA-256: ' + digest);
 
   checkpoint:
     name: Commit persistent recovery checkpoint
