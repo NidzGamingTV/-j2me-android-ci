@@ -64,6 +64,8 @@ jobs:
           python3 tools/apply_roledeck_ram_recovery.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_pending_milestones.py
           python3 tools/apply_roledeck_pending_milestones.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_studio_ui.py
+          python3 tools/apply_roledeck_studio_ui.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -168,6 +170,7 @@ jobs:
           [ ! -f tools/apply_roledeck_single_task_deck.py ] || cp tools/apply_roledeck_single_task_deck.py "$BUNDLE/config/apply_roledeck_single_task_deck.py"
           [ ! -f tools/apply_roledeck_ram_recovery.py ] || cp tools/apply_roledeck_ram_recovery.py "$BUNDLE/config/apply_roledeck_ram_recovery.py"
           [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
+          [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
           [ ! -f branding/ProfileOptionsPolicy.java ] || cp branding/ProfileOptionsPolicy.java "$BUNDLE/config/ProfileOptionsPolicy.java"
           [ ! -f branding/ProfileOptionsPolicyTest.java ] || cp branding/ProfileOptionsPolicyTest.java "$BUNDLE/config/ProfileOptionsPolicyTest.java"
           [ ! -f branding/RoleDeckProfileOptions.java ] || cp branding/RoleDeckProfileOptions.java "$BUNDLE/config/RoleDeckProfileOptions.java"
@@ -206,8 +209,8 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: unlimited saved profile records, shared converted Game Vault, always-visible in-game tabs, profile-scoped storage, twelve isolated process lanes, live profile-task switching, PSS/thermal-aware live-session admission, per-profile colors/order, Manager navigation, and pressure-aware multi-process RAM Recovery. This branch adds separate per-profile graphics/key config files, process-local HTTP/SOCKS proxy selection for Java networking, and bounded user-invoked key-sequence macros.
-          - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); additional runtime lanes only if measured device resources justify them; native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation.
+          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, shared converted Game Vault, twelve isolated process lanes, PSS/thermal-aware live-session admission, per-profile colors/order, Manager navigation, RAM Recovery, per-profile graphics/key configuration, process-local Java HTTP/SOCKS proxy selection, bounded manual input macros, and the original RoleDeck Studio game-settings interface with category navigation, live summaries, quick tools, and an advanced compatibility panel.
+          - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); additional runtime lanes only if measured device resources justify them; native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation of the new Studio settings screen and game controls.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
           ## Recovery contents
