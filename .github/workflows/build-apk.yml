@@ -64,6 +64,8 @@ jobs:
           python3 tools/apply_roledeck_ram_recovery.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_pending_milestones.py
           python3 tools/apply_roledeck_pending_milestones.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_lifecycle_fixes.py
+          python3 tools/apply_roledeck_lifecycle_fixes.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_studio_ui.py
           python3 tools/apply_roledeck_studio_ui.py roledeck-engine
           SMART_GZ="$RUNNER_TEMP/roledeck-smart-controls.py.gz"
@@ -176,6 +178,7 @@ jobs:
           [ ! -f tools/apply_roledeck_single_task_deck.py ] || cp tools/apply_roledeck_single_task_deck.py "$BUNDLE/config/apply_roledeck_single_task_deck.py"
           [ ! -f tools/apply_roledeck_ram_recovery.py ] || cp tools/apply_roledeck_ram_recovery.py "$BUNDLE/config/apply_roledeck_ram_recovery.py"
           [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
+          [ ! -f tools/apply_roledeck_lifecycle_fixes.py ] || cp tools/apply_roledeck_lifecycle_fixes.py "$BUNDLE/config/apply_roledeck_lifecycle_fixes.py"
           [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
           [ ! -f tools/patch_payload/roledeck_smart_controls.py.gz.b64 ] || cp tools/patch_payload/roledeck_smart_controls.py.gz.b64 "$BUNDLE/config/roledeck_smart_controls.py.gz.b64"
           for part in tools/patch_payload/roledeck_smart_part*.b64; do
@@ -220,7 +223,7 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Built-in in-game Session Hub navigation now reorders the existing Hub activity rather than CLEAR_TOP-destroying live RoleSlot activities; the existing role tasks/processes are preserved for tab switching and returning from the Hub.
+          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, background-safe Game Vault conversion, role-aware in-game Settings/Save & Play routing, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Built-in in-game Session Hub navigation now reorders the existing Hub activity rather than CLEAR_TOP-destroying live RoleSlot activities; the existing role tasks/processes are preserved for tab switching and returning from the Hub.
           - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation. Normal Android Home/background lifecycle still uses J2ME pauseApp/resumeApp; Android may reclaim background processes under severe memory pressure, so uninterrupted execution after OS reclamation is not promised.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
