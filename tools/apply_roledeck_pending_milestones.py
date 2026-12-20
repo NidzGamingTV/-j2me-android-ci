@@ -207,75 +207,75 @@ def main() -> int:
 
     # Profile-specific config folders isolate graphics settings, custom key maps and virtual-keyboard layouts.
     replace_once(config,
-        '    public static String getAppDir() {\n'
-        '        return appDir;\n'
-        '    }\n',
-        '    public static String getAppDir() {\n'
-        '        return appDir;\n'
-        '    }\n\n'
-        '    public static File getAppConfigDir(String workDirectory, String appDirName, String profileId) {\n'
-        '        if (profileId != null && profileId.matches("[A-Za-z0-9_-]{1,40}")) {\n'
-        '            return new File(workDirectory + MIDLET_CONFIGS_DIR + "roles/" + profileId + "/" + appDirName);\n'
-        '        }\n'
-        '        return new File(workDirectory + MIDLET_CONFIGS_DIR + appDirName);\n'
-        '    }\n',
+        '\tpublic static String getAppDir() {\n'
+        '\t\treturn appDir;\n'
+        '\t}\n',
+        '\tpublic static String getAppDir() {\n'
+        '\t\treturn appDir;\n'
+        '\t}\n\n'
+        '\tpublic static File getAppConfigDir(String workDirectory, String appDirName, String profileId) {\n'
+        '\t\tif (profileId != null && profileId.matches("[A-Za-z0-9_-]{1,40}")) {\n'
+        '\t\t\treturn new File(workDirectory + MIDLET_CONFIGS_DIR + "roles/" + profileId + "/" + appDirName);\n'
+        '\t\t}\n'
+        '\t\treturn new File(workDirectory + MIDLET_CONFIGS_DIR + appDirName);\n'
+        '\t}\n',
         "Add a validated per-profile config directory helper")
     replace_once(config,
-        '        File configFile = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName() + Config.MIDLET_CONFIG_FILE);',
+        '\t\tFile configFile = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName() + Config.MIDLET_CONFIG_FILE);',
         '        File configFile = new File(getAppConfigDir(workDir, appDir.getName(), profileId), Config.MIDLET_CONFIG_FILE);',
         "Use profile-scoped config when deciding whether Setup is needed")
 
     replace_once(config_activity,
-        '            configDir = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());',
-        '            String roleProfileId = intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID);\n'
-        '            configDir = Config.getAppConfigDir(workDir, appDir.getName(), roleProfileId);\n'
-        '            if (roleProfileId != null && !roleProfileId.trim().isEmpty()) {\n'
-        '                configDir.mkdirs();\n'
-        '                File sharedConfigDir = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());\n'
-        '                if (!new File(configDir, Config.MIDLET_CONFIG_FILE).isFile() && sharedConfigDir.isDirectory()) {\n'
-        '                    FileUtils.copyFiles(sharedConfigDir, configDir, null);\n'
-        '                }\n'
-        '            }',
+        '\t\t\tconfigDir = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());',
+        '\t\t\tString roleProfileId = intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID);\n'
+        '\t\t\tconfigDir = Config.getAppConfigDir(workDir, appDir.getName(), roleProfileId);\n'
+        '\t\t\tif (roleProfileId != null && !roleProfileId.trim().isEmpty()) {\n'
+        '\t\t\t\tconfigDir.mkdirs();\n'
+        '\t\t\t\tFile sharedConfigDir = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());\n'
+        '\t\t\t\tif (!new File(configDir, Config.MIDLET_CONFIG_FILE).isFile() && sharedConfigDir.isDirectory()) {\n'
+        '\t\t\t\t\tFileUtils.copyFiles(sharedConfigDir, configDir, null);\n'
+        '\t\t\t\t}\n'
+        '\t\t\t}',
         "Load and seed profile-specific graphics/key config without mutating shared defaults")
     replace_once(micro_loader,
-        '        File config = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);',
+        '\t\tFile config = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDirName);',
         '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
         "Load graphics and key settings from the active profile config directory")
 
     # Process-local network policy is installed after the profile ID is initialized and before the MIDlet loads.
     replace_once(micro_activity,
-        '    private static final int MENU_SESSION_HUB = 0x4B4F1010;\n',
-        '    private static final int MENU_SESSION_HUB = 0x4B4F1010;\n'
-        '    private static final int MENU_PROFILE_MACRO = 0x4B4F1011;\n',
+        '\tprivate static final int MENU_SESSION_HUB = 0x4B4F1010;\n',
+        '\tprivate static final int MENU_SESSION_HUB = 0x4B4F1010;\n'
+        '\tprivate static final int MENU_PROFILE_MACRO = 0x4B4F1011;\n',
         "Add the explicit profile macro menu identifier")
     replace_once(micro_activity,
-        '        RoleSessionContext.initialize(intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID), intent.getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1));\n'
-        '        if (RoleSessionContext.isRoleScoped()) {',
-        '        RoleSessionContext.initialize(intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID), intent.getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1));\n'
-        '        if (RoleSessionContext.isRoleScoped()) {\n'
-        '            ru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions\n'
-        '                .load(this, RoleSessionContext.getProfileId()).applyNetworkProxy();',
+        '\t\tRoleSessionContext.initialize(intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID), intent.getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1));\n'
+        '\t\tif (RoleSessionContext.isRoleScoped()) {',
+        '\t\tRoleSessionContext.initialize(intent.getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID), intent.getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1));\n'
+        '\t\tif (RoleSessionContext.isRoleScoped()) {\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions\n'
+        '\t\t\t\t.load(this, RoleSessionContext.getProfileId()).applyNetworkProxy();',
         "Apply per-profile proxy routing in each isolated role process")
     replace_once(micro_activity,
-        '        if (RoleSessionContext.isRoleScoped()) {\n'
-        '            menu.add(Menu.NONE, MENU_SESSION_HUB, Menu.NONE, "Session Hub");\n'
-        '        }',
-        '        if (RoleSessionContext.isRoleScoped()) {\n'
-        '            menu.add(Menu.NONE, MENU_SESSION_HUB, Menu.NONE, "Session Hub");\n'
-        '            menu.add(Menu.NONE, MENU_PROFILE_MACRO, Menu.NONE, "Play profile macro");\n'
-        '        }',
+        '\t\tif (RoleSessionContext.isRoleScoped()) {\n'
+        '\t\t\tmenu.add(Menu.NONE, MENU_SESSION_HUB, Menu.NONE, "Session Hub");\n'
+        '\t\t}',
+        '\t\tif (RoleSessionContext.isRoleScoped()) {\n'
+        '\t\t\tmenu.add(Menu.NONE, MENU_SESSION_HUB, Menu.NONE, "Session Hub");\n'
+        '\t\t\tmenu.add(Menu.NONE, MENU_PROFILE_MACRO, Menu.NONE, "Play profile macro");\n'
+        '\t\t}',
         "Expose an explicit in-game macro action")
     replace_once(micro_activity,
-        '        } else if (id == MENU_SESSION_HUB) {\n'
-        '            Intent hub = new Intent(this, ru.playsoftware.j2meloader.MainActivity.class);',
-        '        } else if (id == MENU_PROFILE_MACRO) {\n'
-        '            ru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions options =\n'
-        '                ru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions.load(\n'
-        '                    this, RoleSessionContext.getProfileId());\n'
-        '            ru.playsoftware.j2meloader.sessions.RoleDeckMacroRunner.play(\n'
-        '                this, options.macroKeys, options.macroDelayMs);\n'
-        '        } else if (id == MENU_SESSION_HUB) {\n'
-        '            Intent hub = new Intent(this, ru.playsoftware.j2meloader.MainActivity.class);',
+        '\t\t} else if (id == MENU_SESSION_HUB) {\n'
+        '\t\t\tIntent hub = new Intent(this, ru.playsoftware.j2meloader.MainActivity.class);',
+        '\t\t} else if (id == MENU_PROFILE_MACRO) {\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions options =\n'
+        '\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckProfileOptions.load(\n'
+        '\t\t\t\t\tthis, RoleSessionContext.getProfileId());\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckMacroRunner.play(\n'
+        '\t\t\t\tthis, options.macroKeys, options.macroDelayMs);\n'
+        '\t\t} else if (id == MENU_SESSION_HUB) {\n'
+        '\t\t\tIntent hub = new Intent(this, ru.playsoftware.j2meloader.MainActivity.class);',
         "Run only a user-selected, bounded profile macro")
 
     # Static source checks guard against silent partial application.
