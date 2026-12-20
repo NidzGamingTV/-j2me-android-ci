@@ -56,7 +56,7 @@ Normal Android Home/background still follows the standard J2ME pause/resume life
 
 ### Unbounded simultaneous sessions
 
-The runtime remains capped at twelve live lanes. The current architecture has one MIDlet per Android process; the app loader, resource access and runtime context contain process-wide/static state. Merely changing the lane constant or placing multiple MIDlets behind another Activity would risk cross-profile corruption of display state, MIDlet threads, RMS, resource lookup and file paths.
+The runtime now has a 32-lane technical ceiling, while Memory Guard dynamically gates launches using available RAM, measured game PSS and thermal pressure. The current architecture has one MIDlet per Android process; the app loader, resource access and runtime context contain process-wide/static state. Merely changing the lane constant or placing multiple MIDlets behind another Activity would risk cross-profile corruption of display state, MIDlet threads, RMS, resource lookup and file paths.
 
 A safe unbounded-session project requires a per-session runtime context across the class loader, resource loader, display/canvas, MIDlet thread/lifecycle, virtual keyboard, file connection and RMS services, followed by concurrency and memory-pressure tests. This branch intentionally does not remove the thirty-two-lane guard.
 
