@@ -233,7 +233,7 @@ def main() -> int:
     replace_once(
         hub,
         'import android.content.Context;\n',
-        'import android.content.ClipData;\nimport android.content.Context;\n',
+        'import android.content.ClipData;\nimport android.content.Context;\nimport android.view.DragEvent;\n',
         "Import Android drag-and-drop ClipData",
     )
     replace_once(
@@ -287,16 +287,16 @@ def main() -> int:
             });
             tab.setOnDragListener((target, event) -> {
                 switch (event.getAction()) {
-                    case View.DRAG_STARTED:
+                    case DragEvent.ACTION_DRAG_STARTED:
                         return event.getLocalState() instanceof String;
-                    case View.DRAG_ENTERED:
+                    case DragEvent.ACTION_DRAG_ENTERED:
                         target.setBackground(shape(SURFACE, profileColor, 18));
                         return true;
-                    case View.DRAG_EXITED:
+                    case DragEvent.ACTION_DRAG_EXITED:
                         target.setBackground(shape(selected ? profileColor : SURFACE_ALT,
                             profileColor, 18));
                         return true;
-                    case View.DROP:
+                    case DragEvent.ACTION_DROP:
                         Object dragged = event.getLocalState();
                         if (!(dragged instanceof String)) return false;
                         String sourceId = (String) dragged;
