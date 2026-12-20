@@ -284,15 +284,15 @@ def main() -> int:
     # SessionLaunchManager; refresh the foreground service on that user-initiated path too.
     replace_once(
         config_activity,
-        "        if (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
-        "            ru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
-        "        }\\n"
-        "        Class<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
-        "        if (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
-        "            ru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
-        "        }\\n"
-        "        if (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);\\n"
-        "        Class<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "\t\tif (profileId != null && !profileId.isEmpty() && lane > 0) {\n"
+        "\t\t\tru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\n"
+        "\t\t}\n"
+        "\t\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "\t\tif (profileId != null && !profileId.isEmpty() && lane > 0) {\n"
+        "\t\t\tru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\n"
+        "\t\t}\n"
+        "\t\tif (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);\n"
+        "\t\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
         "Keep the active-session service running when Studio uses Save & Play",
     )
 
