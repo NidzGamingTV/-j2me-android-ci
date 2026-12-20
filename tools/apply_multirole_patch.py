@@ -130,8 +130,20 @@ public final class RoleSlot2Activity extends RoleSlotActivity {
 \t\tintent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 \t\tcontext.startActivity(intent);
 \t}
+
+\t/** Open emulator settings for an account without losing its process slot. */
+\tpublic static void configureAppInRole(Context context, String name, String path, String roleId, int slot) {
+\t\tif (slot != 1 && slot != 2) throw new IllegalArgumentException("Unsupported role process slot: " + slot);
+\t\tif (!("role-" + slot).equals(roleId)) throw new IllegalArgumentException("Role ID does not match process slot");
+\t\tIntent intent = new Intent(ACTION_EDIT, Uri.parse(path), context, ConfigActivity.class);
+\t\tintent.putExtra(KEY_MIDLET_NAME, name);
+\t\tintent.putExtra(KEY_START_ARGUMENTS, (String) null);
+\t\tintent.putExtra(RoleSessionContext.EXTRA_ROLE_ID, roleId);
+\t\tintent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+\t\tcontext.startActivity(intent);
+\t}
 '''
-    append_before(config, "\n\tprivate static void initDirs(String path) {", role_method, "Add role launch method")
+    append_before(config, "\n\tprivate static void initDirs(String path) {", role_method, "Add role launch and setup methods")
 
     config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
     replace_once(config_activity,
@@ -295,6 +307,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import ru.playsoftware.j2meloader.applist.AppsListFragment;
+import ru.playsoftware.j2meloader.config.Config;
 import javax.microedition.shell.RoleSlotActivity;
 
 public final class AccountManagerFragment extends Fragment {
@@ -393,7 +406,7 @@ public final class AccountManagerFragment extends Fragment {
         boolean wide = getResources().getConfiguration().screenWidthDp >= 700;
         LinearLayout header = linear(wide);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        title = label("ACCOUNT MANAGER (1)", 19, GOLD, true);
+        title = label("KNIGHTONLINE • SESSION HUB", 18, GOLD, true);
         title.setGravity(Gravity.CENTER_VERTICAL);
         if (wide) header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
         else header.addView(title, new LinearLayout.LayoutParams(
@@ -403,11 +416,10 @@ public final class AccountManagerFragment extends Fragment {
         actionsScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout actions = linear(true);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.addView(actionButton("Setup", Color.rgb(210, 117, 0), () -> openLibrary(0)));
+        actions.addView(actionButton("Library", Color.rgb(0, 130, 190), () -> openLibrary(0)));
         actions.addView(actionButton("Memory", Color.rgb(111, 55, 226), this::showMemory));
-        actions.addView(actionButton("Proxy", Color.rgb(0, 130, 190), this::showProxyInfo));
         actions.addView(actionButton("Add", Color.rgb(20, 157, 75), this::addAccount));
-        actions.addView(actionButton("Delete", Color.rgb(205, 32, 43), this::deleteSelected));
+        actions.addView(actionButton("Remove", Color.rgb(205, 32, 43), this::deleteSelected));
         actionsScroll.addView(actions);
         header.addView(actionsScroll, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
@@ -416,10 +428,10 @@ public final class AccountManagerFragment extends Fragment {
 
         LinearLayout metrics = linear(true);
         metrics.setGravity(Gravity.CENTER_VERTICAL);
-        cpuValue = label("CPU: --", 13, Color.rgb(65, 190, 245), true);
-        ramValue = label("RAM: --", 13, Color.WHITE, true);
+        cpuValue = label("CPU MAIN: --", 13, Color.rgb(65, 190, 245), true);
+        ramValue = label("APP RAM: --", 13, Color.WHITE, true);
         javaValue = label("JAVA: --", 13, GOLD, true);
-        tabValue = label("TAB: 0/0", 13, Color.rgb(70, 220, 140), true);
+        tabValue = label("SLOTS: 0/2", 13, Color.rgb(70, 220, 140), true);
         TextView[] metricViews = {cpuValue, ramValue, javaValue, tabValue};
         for (TextView metric : metricViews) {
             metric.setGravity(Gravity.CENTER);
@@ -450,6 +462,7 @@ public final class AccountManagerFragment extends Fragment {
             if (bar != null) bar.hide();
         }
         handler.removeCallbacks(metricsTicker);
+        PreferenceManager.getDefaultSharedPreferences(requireContext()).edit().remove(PENDING_SLOT).apply();
         handler.post(metricsTicker);
         renderAccounts();
     }
@@ -477,7 +490,7 @@ public final class AccountManagerFragment extends Fragment {
         if (accountList == null || accounts == null) return;
         accountList.removeAllViews();
         int count = enabledCount();
-        if (title != null) title.setText("ACCOUNT MANAGER (" + count + ")");
+        if (title != null) title.setText("KNIGHTONLINE • SESSION HUB (" + count + "/2)");
         for (int slot = 1; slot <= MAX_SLOTS; slot++) {
             if (accounts.getBoolean("enabled_" + slot, false)) {
                 accountList.addView(buildAccountCard(slot));
@@ -517,7 +530,15 @@ public final class AccountManagerFragment extends Fragment {
         LinearLayout textBlock = linear(false);
         TextView name = label("#" + slot + "  " +
             accounts.getString("name_" + slot, "Account " + slot), 17, GOLD, true);
-        TextView status = label(isRoleRunning(slot) ? "Running in isolated process." : "Not connected.", 14, MUTED, true);
+        boolean running = isRoleRunning(slot);
+        String gameName = accounts.getString("game_name_" + slot, null);
+        String gamePath = accounts.getString("game_path_" + slot, null);
+        String statusText;
+        if (running) statusText = "RUNNING • ISOLATED ROLE " + slot;
+        else if (gamePath == null || gamePath.trim().isEmpty()) statusText = "NO GAME ASSIGNED • SELECT GAME";
+        else if (!new java.io.File(gamePath).exists()) statusText = "GAME NOT FOUND • SELECT AGAIN";
+        else statusText = "READY • " + gameName;
+        TextView status = label(statusText, 13, running ? Color.rgb(80, 224, 150) : MUTED, true);
         textBlock.addView(name);
         textBlock.addView(status);
         info.addView(textBlock, new LinearLayout.LayoutParams(0,
@@ -528,9 +549,17 @@ public final class AccountManagerFragment extends Fragment {
 
         LinearLayout controls = linear(true);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.addView(actionButton("Proxy", Color.rgb(71, 87, 108), this::showProxyInfo));
-        controls.addView(actionButton("Open", Color.rgb(24, 91, 220), () -> openLibrary(slot)));
-        controls.addView(actionButton("Closed", Color.rgb(71, 87, 108), () -> closeRole(slot)));
+        controls.addView(actionButton("Game", Color.rgb(0, 130, 190), () -> openLibrary(slot)));
+        controls.addView(actionButton("Setup", Color.rgb(111, 55, 190), () -> configureAccount(slot)));
+        if (running) {
+            controls.addView(actionButton("Open", Color.rgb(71, 87, 108), () ->
+                Toast.makeText(requireContext(), "This account is already running.", Toast.LENGTH_SHORT).show()));
+            controls.addView(actionButton("Stop", Color.rgb(205, 55, 55), () -> closeRole(slot)));
+        } else {
+            controls.addView(actionButton("Open", Color.rgb(24, 150, 78), () -> launchAccount(slot)));
+            controls.addView(actionButton("Stop", Color.rgb(71, 87, 108), () ->
+                Toast.makeText(requireContext(), "This account is not running.", Toast.LENGTH_SHORT).show()));
+        }
         if (wide) {
             card.addView(controls);
         } else {
@@ -608,13 +637,6 @@ public final class AccountManagerFragment extends Fragment {
             .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    private void showProxyInfo() {
-        new AlertDialog.Builder(requireContext())
-            .setTitle("Proxy")
-            .setMessage("Per-account proxy controls are shown here, but proxy routing is not connected to the emulator network stack yet. No proxy is being applied.")
-            .setPositiveButton(android.R.string.ok, null).show();
-    }
-
     private void addAccount() {
         int available = -1;
         for (int slot = 1; slot <= MAX_SLOTS; slot++) {
@@ -660,7 +682,10 @@ public final class AccountManagerFragment extends Fragment {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Delete", (dialog, which) -> {
                 SharedPreferences.Editor edit = accounts.edit();
-                for (int slot : selectedSlots) edit.putBoolean("enabled_" + slot, false).remove("name_" + slot);
+                for (int slot : selectedSlots) {
+                    edit.putBoolean("enabled_" + slot, false)
+                        .remove("name_" + slot).remove("game_name_" + slot).remove("game_path_" + slot);
+                }
                 edit.apply();
                 selectedSlots.clear();
                 renderAccounts();
@@ -685,9 +710,37 @@ public final class AccountManagerFragment extends Fragment {
             .addToBackStack("app-library").commit();
         if (slot > 0) {
             Toast.makeText(requireContext(),
-                "Long-press the game, then choose Start in isolated Role " + slot + ".",
+                "Tap a game to assign it to Account " + slot + ". First-time setup keeps this isolated role.",
                 Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void launchAccount(int slot) {
+        if (isRoleRunning(slot)) {
+            Toast.makeText(requireContext(), "This account is already running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String path = accounts.getString("game_path_" + slot, null);
+        String name = accounts.getString("game_name_" + slot, null);
+        if (path == null || name == null || !new java.io.File(path).exists()) {
+            openLibrary(slot);
+            return;
+        }
+        Config.startAppInRole(requireContext(), name, path, "role-" + slot, slot);
+    }
+
+    private void configureAccount(int slot) {
+        if (isRoleRunning(slot)) {
+            Toast.makeText(requireContext(), "Stop this role before changing its setup.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String path = accounts.getString("game_path_" + slot, null);
+        String name = accounts.getString("game_name_" + slot, null);
+        if (path == null || name == null || !new java.io.File(path).exists()) {
+            openLibrary(slot);
+            return;
+        }
+        Config.configureAppInRole(requireContext(), name, path, "role-" + slot, slot);
     }
 
     private void closeRole(int slot) {
