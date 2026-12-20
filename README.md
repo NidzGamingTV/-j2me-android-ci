@@ -129,3 +129,10 @@ The current candidate expands the isolated Android game-process pool from 12 to 
 RoleDeck Studio owns the configuration overflow menu and key-mapping subpage presentation. The upstream Canvas FPS overlay is forced off so only the RoleDeck per-profile monitor is shown. The upstream FPS counter implementation remains in the compatibility source tree but is not activated; it is retained to avoid unnecessary surgery in the third-party runtime.
 
 The runtime monitor now uses compact PID/lane arrays instead of boxed collections during PSS sampling. Cleanup is limited to RoleDeck's integration and UI paths; upstream J2ME compatibility code is not mass-deleted because it supports imported MIDlets and graphics/input compatibility. CI compilation and unit tests are required before this candidate is offered for device testing.
+
+
+## Game Vault and in-game Settings lifecycle fixes
+
+JAR-to-DEX conversion is owned by the MainActivity-scoped AppListModel, not by the Game Vault Fragment view. Back navigation removes only the UI observer; an import continues in the background and its status/results are restored when the Vault is reopened. Only one conversion is allowed at a time because the installer uses a shared temporary workspace.
+
+The in-game Exit confirmation's **Settings** action preserves the active profile ID and RoleSlot lane when opening RoleDeck Studio. **Save & Play** restores that lane assignment and returns to the corresponding RoleSlot process instead of falling back to the legacy unscoped MicroActivity. The same role-aware route is used when initial game setup is required.
