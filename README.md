@@ -87,6 +87,12 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
+## Pending milestone test candidate
+
+The `feature/roledeck-pending-test-build` branch adds per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session ceiling remains twelve isolated Android processes; unbounded same-process J2ME runtime isolation is not claimed.
+
+See [the pending milestone status and device test checklist](docs/ROLEDECK_PENDING_MILESTONES.md) for scope, limitations, and validation steps. CI build success does not substitute for testing on a physical Android device.
+
 ## Privacy and safety
 
 RoleDeck does not bundle game ROMs/JARs, account credentials, or personal save data. Imported local game archives are copied into the app's library; the source archive is not modified. Profile-specific RMS, private files, cache, and virtual filesystem data remain separated.
