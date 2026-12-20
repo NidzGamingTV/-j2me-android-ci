@@ -259,13 +259,16 @@ import ru.woesss.j2me.installer.AppConversionService;""",
 
     # If an earlier initialization failure finished the RoleSlot, Save & Play restores its
     # persisted lane assignment before launching the matching isolated process again.
+    tab = chr(9)
+    newline = chr(10)
+    target_line = tab * 2 + "Class<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;"
+    restored_target = (
+        tab * 2 + "if (profileId != null && !profileId.isEmpty() && lane > 0) {" + newline
+        + tab * 3 + "ru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);" + newline
+        + tab * 2 + "}" + newline + target_line
+    )
     replace_once(
-        config_activity,
-        "\\t\\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
-        "\\t\\tif (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
-        "\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
-        "\\t\\t}\\n"
-        "\\t\\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        config_activity, target_line, restored_target,
         "Restore the profile lane before Save & Play launches RoleSlot",
     )
 
