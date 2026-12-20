@@ -115,18 +115,18 @@ def main() -> int:
     )
     replace_once(
         main_activity,
-        """\t\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\n"
+        "\t\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\n"
         "\t\t\tshowScopedStorageDialog();\n"
         "\t\t\tpreferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();\n"
         "\t\t}\n"
-        "\t\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);""",
-        """\t\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\n"
+        "\t\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);",
+        "\t\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\n"
         "\t\t\tshowScopedStorageDialog();\n"
         "\t\t\tpreferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();\n"
         "\t\t} else {\n"
         "\t\t\tmaybePromptLegacyDataImport();\n"
         "\t\t}\n"
-        "\t\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);""",
+        "\t\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);",
         "Show the data migration prompt after the storage notice",
     )
     replace_once(
