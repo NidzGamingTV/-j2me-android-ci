@@ -74,6 +74,8 @@ jobs:
           gzip --decompress --stdout "$SMART_GZ" > tools/apply_roledeck_smart_controls.py
           python3 -m py_compile tools/apply_roledeck_smart_controls.py
           python3 tools/apply_roledeck_smart_controls.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_prerelease.py
+          python3 tools/apply_roledeck_prerelease.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -137,10 +139,33 @@ jobs:
         run: |
           find app/build/outputs/apk -type f -name "*.apk" -print 2>/dev/null || true
 
+      - name: Verify universal RoleDeck pre-release APK
+        working-directory: roledeck-engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/open/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ZIP_LIST="$RUNNER_TEMP/roledeck-apk-entries.txt"
+          unzip -Z1 "$APK" > "$ZIP_LIST"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            if ! grep -q "^lib/$ABI/" "$ZIP_LIST"; then
+              echo "::error::Universal APK is missing ABI $ABI"
+              exit 1
+            fi
+          done
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "minSdkVersion:'21'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
+          echo "PASS: RoleDeck branded application ID and Android 5.0/API 21 minimum"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: roledeck-multirole-role-isolation-apk
+          name: roledeck-universal-prerelease-apk
           path: roledeck-engine/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 90
@@ -179,6 +204,7 @@ jobs:
           [ ! -f tools/apply_roledeck_ram_recovery.py ] || cp tools/apply_roledeck_ram_recovery.py "$BUNDLE/config/apply_roledeck_ram_recovery.py"
           [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
           [ ! -f tools/apply_roledeck_lifecycle_fixes.py ] || cp tools/apply_roledeck_lifecycle_fixes.py "$BUNDLE/config/apply_roledeck_lifecycle_fixes.py"
+          [ ! -f tools/apply_roledeck_prerelease.py ] || cp tools/apply_roledeck_prerelease.py "$BUNDLE/config/apply_roledeck_prerelease.py"
           [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
           [ ! -f tools/patch_payload/roledeck_smart_controls.py.gz.b64 ] || cp tools/patch_payload/roledeck_smart_controls.py.gz.b64 "$BUNDLE/config/roledeck_smart_controls.py.gz.b64"
           for part in tools/patch_payload/roledeck_smart_part*.b64; do
