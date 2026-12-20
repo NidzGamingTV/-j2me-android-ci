@@ -106,3 +106,11 @@ Never use important save data as the only copy during early testing. Back up pro
 - MainActivity remains the explicit visible Recents root (alwaysRetainTaskState, excludeFromRecents=false). Active game sessions start a user-visible specialUse foreground service with an ongoing notification and an action that reopens the Session Hub. The service continues when a Recents task is removed and self-stops only after two confirmed empty process snapshots. Android/OEM force-stop and severe memory reclaim can still terminate it; no app can guarantee immunity.
 - The universal Open Debug APK must contain native libraries for arm64-v8a, armeabi-v7a, x86, and x86_64; minimum Android remains 10/API 29. The workflow validates the package ID, minimum SDK and all four ABIs.
 - This is a debug-signed pre-release. Production distribution requires a persistent release keystore and, for Play, review/approval of the Android 14+ special-use foreground-service declaration.
+
+
+## Profile 1 tab touch fix and release publishing
+
+- `SessionTabsOverlay.refresh()` no longer calls `removeAllViews()` for normal five-second process-status refreshes. Existing profile chip views/listeners stay attached when profile IDs/order are unchanged; labels, selection and running dots update in place. Rebuild is limited to profile list/order changes.
+- `SessionTaskSwitcher.bringLaneToFront()` uses `REORDER_TO_FRONT | SINGLE_TOP` in the current Activity task. `NEW_TASK` is added only for non-Activity Context callers.
+- Version code incremented to 105; version name remains 1.9.2. CI validates versionCode 105 and all four universal ABIs.
+- GitHub pre-release publishing is available after this workflow change reaches the default branch. Use Actions → Build RoleDeck Android Emulator → Run workflow, select the source branch, set publish_prerelease=true and tag `v1.9.2-preview.2`. The release job runs only after build/test/ABI verification succeeds and attaches the APK plus SHA-256 checksum. A push of a `v1.9.2-preview.*` tag uses the same automated release path.
