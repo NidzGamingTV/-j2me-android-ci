@@ -55,7 +55,7 @@ def main() -> int:
 
     # Each singleTask lane gets its own task affinity. This prevents Android from
     # reusing another profile's default-affinity task and clearing its activity stack.
-    for lane in range(1, 13):
+    for lane in range(1, 33):
         old = (
             f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
             '            android:exported="false"\n'
@@ -68,9 +68,9 @@ def main() -> int:
 
 
 
-    # Fail closed unless all twelve profile task roots are excluded from Overview.
+    # Fail closed unless all thirty-two profile task roots are excluded from Overview.
     manifest_text = manifest.read_text(encoding="utf-8")
-    for lane in range(1, 13):
+    for lane in range(1, 33):
         expected = (
             f'android:name="javax.microedition.shell.RoleSlot{lane}Activity"\n'
             '            android:exported="false"\n'
