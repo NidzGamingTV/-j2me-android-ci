@@ -30,7 +30,7 @@ def main() -> int:
     source = original.decode("utf-8")
 
     source = replace_exact(source, "lane > 8", "lane > 32", 3, "Raise supported lane validation")
-    source = replace_exact(source, "range(1, 9)", "range(1, 33)", 2, "Generate twelve manifest/activity entries")
+    source = replace_exact(source, "range(1, 9)", "range(1, 33)", 2, "Generate thirty-two manifest/activity entries")
     source = replace_exact(source, "Declare eight reusable Android session process lanes", "Declare thirty-two reusable Android session process lanes", 1, "Update manifest description")
     mapping_anchor = "case 8: return RoleSlot8Activity.class;\\n            default:"
     mapping_cases = "\\n".join(
@@ -59,7 +59,7 @@ def main() -> int:
         1,
         "Test rejection above lane cap",
     )
-    source = replace_exact(source, "public static final int PROCESS_LANES = 8;", "public static final int PROCESS_LANES = 32;", 1, "Set twelve reusable lanes")
+    source = replace_exact(source, "public static final int PROCESS_LANES = 8;", "public static final int PROCESS_LANES = 32;", 1, "Set thirty-two reusable lanes")
 
     old_budget = """final long gb = 1024L * 1024L * 1024L;
         final long mb = 1024L * 1024L;
