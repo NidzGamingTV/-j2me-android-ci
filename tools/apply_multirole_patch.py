@@ -495,8 +495,8 @@ public final class AccountManagerFragment extends Fragment {
         TextView status = label(isRoleRunning(slot) ? "Running in isolated process." : "Not connected.", 14, MUTED, true);
         textBlock.addView(name);
         textBlock.addView(status);
-        info.addView(textBlock, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        info.addView(textBlock, new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(info, new LinearLayout.LayoutParams(
             wide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, wide ? 1f : 0f));
