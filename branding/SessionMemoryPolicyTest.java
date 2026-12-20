@@ -71,8 +71,8 @@ public final class SessionMemoryPolicyTest {
     }
 
     @Test public void thirtyTwoLanesAreTheTechnicalUpperBound() {
-        assertEquals(2, SessionMemoryPolicy.activeSessionLimit(
-            16L * GB, 5L * GB, false, false,
+        assertEquals(32, SessionMemoryPolicy.activeSessionLimit(
+            16L * GB, 7L * GB, false, false,
             32, 0, 64L * 1024L, 0));
     }
 
