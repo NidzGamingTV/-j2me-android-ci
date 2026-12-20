@@ -578,7 +578,7 @@ public final class AccountManagerFragment extends Fragment {
             "javax.microedition.shell.RoleSlot2Activity";
         try {
             for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                ActivityManager.RunningTaskInfo info = task.getTaskInfo();
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
                 if (info != null && info.topActivity != null &&
                     expected.equals(info.topActivity.getClassName())) return true;
             }
