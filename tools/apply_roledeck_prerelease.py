@@ -38,6 +38,7 @@ def main() -> int:
     gradle = root / "app/build.gradle.kts"
     manifest = root / "app/src/main/AndroidManifest.xml"
     config = java / "ru/playsoftware/j2meloader/config/Config.java"
+    config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
     main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
     manager = java / "ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java"
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
@@ -279,6 +280,22 @@ def main() -> int:
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicyTest.java")
     micro_activity_path.write_text(micro_activity_source, encoding="utf-8")
 
+    # Save & Play can launch a RoleSlot directly from Studio, without passing through
+    # SessionLaunchManager; refresh the foreground service on that user-initiated path too.
+    replace_once(
+        config_activity,
+        "        if (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
+        "            ru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
+        "        }\\n"
+        "        Class<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "        if (profileId != null && !profileId.isEmpty() && lane > 0) {\\n"
+        "            ru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);\\n"
+        "        }\\n"
+        "        if (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);\\n"
+        "        Class<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;",
+        "Keep the active-session service running when Studio uses Save & Play",
+    )
+
     # The previous J2ME Loader backup file format remains readable by the new package.
     policy_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicy.java").read_text(encoding="utf-8")
     service_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAliveService.java").read_text(encoding="utf-8")
@@ -318,6 +335,10 @@ def main() -> int:
     print("PASS: package ID and storage path are branded for RoleDeck; Java engine namespace remains compatible")
     print("PASS: previous profiles and converted games can migrate through the unchanged ZIP backup format")
     print("PASS: MainActivity is retained as the Recents root and is not excluded from Recents")
+    for token in ("if (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);",
+                  "RoleSlotActivity.activityClass(lane)"):
+        if token not in config_activity.read_text(encoding="utf-8"):
+            raise RuntimeError(f"Studio Save & Play is missing foreground-service launch hook: {token}")
     print("PASS: user-started live sessions use a visible specialUse foreground notification")
     print("PASS: notification remains after task removal and reopens the RoleDeck Session Hub")
     print("PASS: RoleDeck adaptive and legacy launcher icons replace upstream JL/J2ME icons")
