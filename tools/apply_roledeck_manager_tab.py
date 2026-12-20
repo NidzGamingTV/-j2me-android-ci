@@ -97,7 +97,7 @@ def main() -> int:
     replace_once(
         role_activity,
         '    @Override protected void onDestroy() {',
-        '''    @Override protected void onResume() {
+        '''    @Override public void onResume() {
         super.onResume();
         ru.playsoftware.j2meloader.sessions.SessionTaskSwitcher
             .excludeRoleTasksFromRecents(this);
