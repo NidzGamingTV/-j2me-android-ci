@@ -1,6 +1,6 @@
 # RoleDeck pending-milestone test candidate
 
-This branch is a test candidate built on top of successful checkpoint Run #74. It preserves the twelve isolated Android process lanes while adding per-profile configuration and bounded, visible user controls.
+This branch is a test candidate built on top of successful checkpoint Run #74. It preserves the thirty-two isolated Android process lanes while adding per-profile configuration and bounded, visible user controls.
 
 ## Implemented in this branch
 
@@ -58,7 +58,7 @@ Normal Android Home/background still follows the standard J2ME pause/resume life
 
 The runtime remains capped at twelve live lanes. The current architecture has one MIDlet per Android process; the app loader, resource access and runtime context contain process-wide/static state. Merely changing the lane constant or placing multiple MIDlets behind another Activity would risk cross-profile corruption of display state, MIDlet threads, RMS, resource lookup and file paths.
 
-A safe unbounded-session project requires a per-session runtime context across the class loader, resource loader, display/canvas, MIDlet thread/lifecycle, virtual keyboard, file connection and RMS services, followed by concurrency and memory-pressure tests. This branch intentionally does not remove the twelve-lane guard.
+A safe unbounded-session project requires a per-session runtime context across the class loader, resource loader, display/canvas, MIDlet thread/lifecycle, virtual keyboard, file connection and RMS services, followed by concurrency and memory-pressure tests. This branch intentionally does not remove the thirty-two-lane guard.
 
 ### Full network isolation
 
@@ -81,3 +81,12 @@ Physical-device validation is **NOT TESTED** by this workflow. On the target pho
 6. Check Android Recents/back-stack behavior and profile switching on the actual OEM build.
 
 Never use important save data as the only copy during early testing. Back up profile saves before installing a test build.
+
+
+## Current RoleDeck Studio cleanup candidate
+
+- The isolated Android runtime pool is expanded to 32 generated RoleSlot processes. This remains a finite architecture pool; RAM/thermal-aware admission is still authoritative and can block additional launches. Saved profile tabs remain uncapped.
+- The stock J2ME Loader Canvas FPS overlay is forced off both when saving Studio settings and at MIDlet initialization. The RoleDeck per-role monitor remains the only FPS display. The upstream FPS class remains in source for compatibility but is not activated.
+- Studio's configuration overflow actions and key-mapping subpage use RoleDeck labels/theme instead of the stock configuration menu presentation.
+- The Runtime Monitor avoids boxed PID/lane collections during PSS sampling to reduce recurring allocation pressure.
+- This is a targeted integration cleanup, not destructive deletion of upstream emulator code. Unused engine paths cannot safely be removed without import-level compatibility coverage.
