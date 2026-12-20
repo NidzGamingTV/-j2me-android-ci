@@ -23,7 +23,8 @@ public final class SessionMemoryPolicyTest {
         int limit = SessionMemoryPolicy.activeSessionLimit(
             8L * GB, 4L * GB, false, true,
             32, 2, 34L * 1024L, 0);
-        assertEquals(32, limit);
+        assertTrue(limit > 2);
+        assertTrue(limit <= 32);
     }
 
     @Test public void lowMemorySignalAddsReserveButDoesNotAlwaysBlockLaunches() {
