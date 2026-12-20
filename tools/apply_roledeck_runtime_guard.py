@@ -36,6 +36,7 @@ def main() -> int:
     root = args.source_root.resolve()
     templates = Path(__file__).resolve().parent.parent / "branding"
     manager = root / "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java"
+    policy_target = root / "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionMemoryPolicy.java"
     hub = root / "app/src/main/java/ru/playsoftware/j2meloader/AccountManagerFragment.java"
 
     if not (root / "app/build.gradle.kts").is_file():
