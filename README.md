@@ -5,7 +5,7 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 ## Product experience
 
 - **RoleDeck Session Hub:** an original dark-ink and teal interface with a live Memory Guard panel, clear active-session capacity, and simple profile actions.
-- **Saved profile tabs:** create as many named profiles as needed. Each profile keeps its own game assignment, color identity, deck position, and private save/RMS namespace. Long-press and drag tabs to reorder them.
+- **Saved profile tabs:** create as many named profiles as needed—there is no fixed saved-profile/tab count cap. Every saved profile is rendered in a horizontally scrollable deck and keeps its own game assignment, color identity, deck position, and private save/RMS namespace. Long-press and drag tabs to reorder them.
 - **Game Vault:** import a local Java game archive once, convert it once, and assign the shared converted game to multiple profiles.
 - **In-game profile strip:** switch back to the Session Hub or another saved profile without losing the profile tabs.
 - **Memory Guard:** the default Low RAM Priority mode admits fewer simultaneous games on smaller devices. Balanced mode can allow more sessions when the device has enough free memory.
@@ -37,6 +37,12 @@ PSS is an estimate and can change while a game runs. It improves admission decis
 Each profile stores its session lifecycle state separately from its game data: Starting, Running, Stopped, or Interrupted. A RoleSlot process records a successful start in the existing profile database. While the Session Hub is visible, it checks whether a previously running lane is still present in Android's process list. A startup grace period and two time-separated missing observations are required before a profile is marked Interrupted, reducing false positives during launch and transient process-list gaps.
 
 When Android has reclaimed a process, the profile tab remains saved and displays **Resume**. The game is reopened using the existing profile and its last saved game/RMS data. RoleDeck does not claim to restore unsaved live RAM state; unsaved progress may be lost. The v1-to-v2 profile database migration adds only session metadata columns and leaves profile IDs, game assignments, paths and RMS/private save directories unchanged.
+
+## Unlimited saved profiles vs. live game sessions
+
+The number of saved profile records and visible Profile Deck tabs has no fixed application cap. The deck is horizontally scrollable and renders the complete profile list; adding another profile never requires closing or replacing an older tab.
+
+Running a game is a separate resource decision. This build currently has twelve predeclared isolated Android runtime lanes, and the PSS/thermal-aware Memory Guard may admit fewer live games based on available RAM, measured game memory and device heat. This is not a two-tab restriction: saved profiles remain unlimited even when only one or two games can safely run at the same time. Truly unlimited simultaneous live game processes are not technically safe or possible on finite-RAM Android devices.
 
 ## Low-memory design
 

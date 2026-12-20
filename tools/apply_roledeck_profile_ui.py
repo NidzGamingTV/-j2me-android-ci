@@ -246,8 +246,14 @@ def main() -> int:
     replace_once(
         hub,
         'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
-        'profilesHeader.addView(text("YOUR PROFILES · HOLD & DRAG TO REORDER", 11, WHITE, true),',
-        "Make tab reordering discoverable",
+        'profilesHeader.addView(text("YOUR PROFILES · NO TAB LIMIT", 11, WHITE, true),',
+        "Make the unlimited profile deck explicit",
+    )
+    replace_once(
+        hub,
+        'profileCount.setText(profiles.size() + " SAVED");',
+        'profileCount.setText(profiles.size() + " SAVED · NO TAB CAP");',
+        "Show saved-profile count without implying a maximum",
     )
 
     replace_regex_once(
@@ -393,12 +399,23 @@ def main() -> int:
         raise RuntimeError("Profile database v3 migration was not applied")
     if "PROFILE_COLOR" not in store_source or "SORT_ORDER" not in store_source:
         raise RuntimeError("Profile appearance/order storage is incomplete")
+    if "context.getContentResolver().insert(base(context), values)" not in store_source:
+        raise RuntimeError("Profile creation must insert without a fixed count cap")
+    if any(token in store_source for token in ("MAX_PROFILES", "MAX_PROFILE_COUNT", "PROFILE_LIMIT")):
+        raise RuntimeError("A fixed saved-profile count limit was detected")
+    if "tabScroll.addView(profileTabs)" not in hub_source:
+        raise RuntimeError("Profile Deck must remain horizontally scrollable for large profile counts")
+    if 'profileCount.setText(profiles.size() + " SAVED · NO TAB CAP")' not in hub_source:
+        raise RuntimeError("The Session Hub does not explicitly show the uncapped saved profile count")
+    if "for (SessionAccountStore.Profile profile : profiles)" not in hub_source:
+        raise RuntimeError("The Profile Deck must render the complete saved profile list")
     for token in ("startDragAndDrop", "SessionAccountStore.moveBefore",
                   "personalizeProfile", "moveProfile", "profile.profileColor"):
         if token not in hub_source:
             raise RuntimeError(f"Profile UI customization/reorder code missing: {token}")
 
     print("PASS: profile database v2-to-v3 migration adds color and sort metadata without dropping rows")
+    print("PASS: saved profile creation has no fixed count cap; every saved profile is rendered in a horizontal scroller")
     print("PASS: profile colors persist and new profiles receive a palette color")
     print("PASS: long-press drag-and-drop and Move earlier/later reorder the saved deck")
     print("PASS: profile ordering persists across Hub recreation; game/session/recovery fields remain unchanged")

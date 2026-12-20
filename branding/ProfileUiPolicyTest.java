@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -47,6 +48,20 @@ public final class ProfileUiPolicyTest {
         assertEquals(before, ProfileUiPolicy.moveBefore(before, "b", "b"));
         assertEquals(before, ProfileUiPolicy.moveBefore(before, "x", "b"));
         assertEquals(before, ProfileUiPolicy.moveBefore(before, "b", "x"));
+    }
+
+    @Test public void largeProfileDeckHasNoTwoOrTenTabCeiling() {
+        List<String> ids = new ArrayList<>();
+        List<Long> orders = new ArrayList<>();
+        for (int i = 0; i < 512; i++) {
+            ids.add("profile-" + i);
+            orders.add(i * 1000L);
+        }
+
+        List<String> moved = ProfileUiPolicy.moveBefore(ids, "profile-511", "profile-0");
+        assertEquals(512, moved.size());
+        assertEquals("profile-511", moved.get(0));
+        assertEquals(512000L, ProfileUiPolicy.nextSortOrder(orders));
     }
 
     @Test public void moveButtonsRespectDeckBoundaries() {
