@@ -561,60 +561,52 @@ def apply(root: Path) -> None:
     source = source.replace(old, new, 1)
     java.write_text(source, encoding="utf-8")
 
-    # Keep the upstream FPS preference dormant: RoleDeck's per-role monitor is the single overlay.
-    replace_once(
-        java,
-        "\\t\\tbinding.showFpsToggle.setChecked(params.showFps);",
-        "\\t\\tbinding.showFpsToggle.setChecked(false);\\n\\t\\tbinding.showFpsToggle.setVisibility(View.GONE);",
-        "Hide the legacy J2ME Loader FPS toggle in Studio",
-    )
-    replace_once(
-        java,
-        "\\t\\t\\tparams.showFps = binding.showFpsToggle.isChecked();",
-        "\\t\\t\\tparams.showFps = false;",
-        "Never persist the legacy FPS overlay from Studio",
-    )
+    # Keep the upstream FPS preference dormant: RoleDeck per-role monitor is the single overlay.
+    tab = chr(9)
+    newline = chr(10)
+    load_fps = tab * 2 + "binding.showFpsToggle.setChecked(params.showFps);"
+    replace_once(java, load_fps,
+        tab * 2 + "binding.showFpsToggle.setChecked(false);" + newline
+        + tab * 2 + "binding.showFpsToggle.setVisibility(View.GONE);",
+        "Hide legacy J2ME Loader FPS toggle in Studio")
+    save_fps = tab * 3 + "params.showFps = binding.showFpsToggle.isChecked();"
+    replace_once(java, save_fps, tab * 3 + "params.showFps = false;",
+        "Never persist the legacy FPS overlay from Studio")
 
-    # Replace the stock config overflow menu with Studio-labelled tools.
+    # Use a RoleDeck menu rather than the upstream J2ME Loader configuration overflow.
     source = java.read_text(encoding="utf-8")
     menu_pattern = re.compile(
-        r"\\t@Override\\n\\tpublic boolean onCreateOptionsMenu\\(Menu menu\\) \\{.*?\\n\\t\\}",
-        re.S,
-    )
-    menu_replacement = """\\t@Override
-\\tpublic boolean onCreateOptionsMenu(Menu menu) {
-\\t\\tmenu.add(Menu.NONE, R.id.action_reset_settings, 0, R.string.roledeck_studio_reset_settings);
-\\t\\tmenu.add(Menu.NONE, R.id.action_reset_layout, 1, R.string.roledeck_studio_reset_controls);
-\\t\\tmenu.add(Menu.NONE, R.id.action_load_profile, 2, R.string.roledeck_studio_load_preset);
-\\t\\tmenu.add(Menu.NONE, R.id.action_save_profile, 3, R.string.roledeck_studio_save_preset);
-\\t\\treturn true;
-\\t}"""
-    source, menu_count = menu_pattern.subn(menu_replacement, source, count=1)
+        tab + r"@Override" + newline + tab
+        + r"public boolean onCreateOptionsMenu\(Menu menu\) \{.*?"
+        + newline + tab + r"\}", re.S)
+    menu_lines = [
+        tab + "@Override",
+        tab + "public boolean onCreateOptionsMenu(Menu menu) {",
+        tab * 2 + "menu.add(Menu.NONE, R.id.action_reset_settings, 0, R.string.roledeck_studio_reset_settings);",
+        tab * 2 + "menu.add(Menu.NONE, R.id.action_reset_layout, 1, R.string.roledeck_studio_reset_controls);",
+        tab * 2 + "menu.add(Menu.NONE, R.id.action_load_profile, 2, R.string.roledeck_studio_load_preset);",
+        tab * 2 + "menu.add(Menu.NONE, R.id.action_save_profile, 3, R.string.roledeck_studio_save_preset);",
+        tab * 2 + "return true;",
+        tab + "}",
+    ]
+    source, menu_count = menu_pattern.subn(newline.join(menu_lines), source, count=1)
     if menu_count != 1:
         raise RuntimeError("Could not replace the stock J2ME Loader configuration overflow menu")
-    source = source.replace("import android.view.MenuInflater;\\n", "")
+    source = source.replace("import android.view.MenuInflater;" + newline, "")
     java.write_text(source, encoding="utf-8")
 
-    # Fail-safe at emulator startup so old profile JSON cannot reactivate the stock FPS overlay.
-    replace_once(
-        micro_loader,
-        "\\t\\t\\tCanvas.setShowFps(params.showFps);",
-        "\\t\\t\\tCanvas.setShowFps(false);",
-        "Disable legacy Canvas FPS overlay at MIDlet startup",
-    )
-    replace_once(
-        key_mapper,
-        "setTitle(R.string.pref_map_keys);",
+    # Fail-safe at emulator startup: old profile JSON cannot reactivate the stock FPS overlay.
+    replace_once(micro_loader, tab * 3 + "Canvas.setShowFps(params.showFps);",
+        tab * 3 + "Canvas.setShowFps(false);",
+        "Disable legacy Canvas FPS overlay at MIDlet startup")
+    replace_once(key_mapper, "setTitle(R.string.pref_map_keys);",
         "setTitle(R.string.roledeck_studio_key_mapping);",
-        "Brand the key-mapping subpage as RoleDeck Controls",
-    )
-    replace_once(
-        key_mapper,
-        "inflater.inflate(R.menu.keymapper, menu);",
-        "inflater.inflate(R.menu.keymapper, menu);\\n\\t\\tMenuItem reset = menu.findItem(R.id.action_reset_mapping);\\n\\t\\tif (reset != null) reset.setTitle(R.string.roledeck_studio_reset_mapping);",
-        "Brand the key-mapping overflow action",
-    )
-
+        "Brand the key-mapping subpage as RoleDeck Controls")
+    replace_once(key_mapper, "inflater.inflate(R.menu.keymapper, menu);",
+        "inflater.inflate(R.menu.keymapper, menu);" + newline
+        + tab * 2 + "MenuItem reset = menu.findItem(R.id.action_reset_mapping);" + newline
+        + tab * 2 + "if (reset != null) reset.setTitle(R.string.roledeck_studio_reset_mapping);",
+        "Brand the key-mapping overflow action")
 
     print("PASS: original RoleDeck Studio theme and branded game header applied")
     print("PASS: six category navigation shortcuts and three one-tap tool shortcuts wired")
