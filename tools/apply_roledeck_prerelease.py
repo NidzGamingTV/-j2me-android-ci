@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 
 
-def replace_once(path: Path, old: str, new: str, label: str) -> None:
+def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) -> None:
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
     value = path.read_text(encoding="utf-8")
     count = value.count(old)
-    if count != 1:
-        raise RuntimeError(f"{label}: expected one match, found {count} in {path}")
+    if count != expected:
+        raise RuntimeError(f"{label}: expected {expected} match(es), found {count} in {path}")
     path.write_text(value.replace(old, new), encoding="utf-8")
 
 
@@ -74,22 +74,26 @@ def main() -> int:
     replace_once(config, 'String appName = "J2ME-Loader";',
         'String appName = "RoleDeck";',
         "Brand the screenshots and legacy storage fallback")
-    old_storage = '''        String path = FileUtils.isExternalStorageLegacy() ?
-                preferences.getString(PREF_EMULATOR_DIR, null) :
-                context.getExternalFilesDir(null).getPath();
-        if (path == null) {
-            path = Environment.getExternalStorageDirectory() + "/" + appName;
-        }'''
-    new_storage = '''        String path;
-        if (FileUtils.isExternalStorageLegacy()) {
-            path = preferences.getString(PREF_EMULATOR_DIR, null);
-        } else {
-            File roleDeckDir = context.getExternalFilesDir("RoleDeck");
-            path = roleDeckDir == null ? null : roleDeckDir.getPath();
-        }
-        if (path == null) {
-            path = Environment.getExternalStorageDirectory() + "/" + appName;
-        }'''
+    old_storage = (
+        "\\t\\tString path = FileUtils.isExternalStorageLegacy() ?\\n"
+        "\\t\\t\\t\\tpreferences.getString(PREF_EMULATOR_DIR, null) :\\n"
+        "\\t\\t\\t\\tcontext.getExternalFilesDir(null).getPath();\\n"
+        "\\t\\tif (path == null) {\\n"
+        "\\t\\t\\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\\n"
+        "\\t\\t}"
+    )
+    new_storage = (
+        "\\t\\tString path;\\n"
+        "\\t\\tif (FileUtils.isExternalStorageLegacy()) {\\n"
+        "\\t\\t\\tpath = preferences.getString(PREF_EMULATOR_DIR, null);\\n"
+        "\\t\\t} else {\\n"
+        "\\t\\t\\tFile roleDeckDir = context.getExternalFilesDir(\"RoleDeck\");\\n"
+        "\\t\\t\\tpath = roleDeckDir == null ? null : roleDeckDir.getPath();\\n"
+        "\\t\\t}\\n"
+        "\\t\\tif (path == null) {\\n"
+        "\\t\\t\\tpath = Environment.getExternalStorageDirectory() + \"/\" + appName;\\n"
+        "\\t\\t}"
+    )
     replace_once(config, old_storage, new_storage,
         "Default user files to the RoleDeck app-specific directory")
 
@@ -111,18 +115,18 @@ def main() -> int:
     )
     replace_once(
         main_activity,
-        '''        if (!FileUtils.isExternalStorageLegacy() && !warningShown) {
-            showScopedStorageDialog();
-            preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();
-        }
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);''',
-        '''        if (!FileUtils.isExternalStorageLegacy() && !warningShown) {
-            showScopedStorageDialog();
-            preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();
-        } else {
-            maybePromptLegacyDataImport();
-        }
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);''',
+        """\\t\\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\\n"
+        "\\t\\t\\tshowScopedStorageDialog();\\n"
+        "\\t\\t\\tpreferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();\\n"
+        "\\t\\t}\\n"
+        "\\t\\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);""",
+        """\\t\\tif (!FileUtils.isExternalStorageLegacy() && !warningShown) {\\n"
+        "\\t\\t\\tshowScopedStorageDialog();\\n"
+        "\\t\\t\\tpreferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();\\n"
+        "\\t\\t} else {\\n"
+        "\\t\\t\\tmaybePromptLegacyDataImport();\\n"
+        "\\t\\t}\\n"
+        "\\t\\tsetVolumeControlStream(AudioManager.STREAM_MUSIC);""",
         "Show the data migration prompt after the storage notice",
     )
     replace_once(
@@ -239,6 +243,7 @@ def main() -> int:
         "        Config.startAppInRole(context, profile.gameName, profile.gamePath, profile.id, lane);\n"
         "        RoleDeckKeepAliveService.ensureStarted(context);",
         "Keep the RoleDeck task available after launching a live game",
+        expected=2,
     )
     replace_once(
         manager,
