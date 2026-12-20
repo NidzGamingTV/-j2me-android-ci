@@ -495,9 +495,10 @@ public final class AccountManagerFragment extends Fragment {
         TextView status = label(isRoleRunning(slot) ? "Running in isolated process." : "Not connected.", 14, MUTED, true);
         textBlock.addView(name);
         textBlock.addView(status);
-        info.addView(textBlock, new LinearLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(info, new LinearLayout.LayoutParams(0,
+        info.addView(textBlock, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(info, new LinearLayout.LayoutParams(
+            wide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, wide ? 1f : 0f));
 
         LinearLayout controls = linear(true);
@@ -577,7 +578,7 @@ public final class AccountManagerFragment extends Fragment {
         new AlertDialog.Builder(requireContext())
             .setTitle("Memory usage")
             .setMessage(String.format(Locale.US,
-                "App RAM: %.1f MB\\nJava heap: %.1f / %.0f MB\\n\\nThe current Android runtime controls the heap limit; a custom per-account memory cap is not implemented yet.",
+                "App RAM: %.1f MB\nJava heap: %.1f / %.0f MB\n\nThe current Android runtime controls the heap limit; a custom per-account memory cap is not implemented yet.",
                 ram, used, max))
             .setPositiveButton(android.R.string.ok, null).show();
     }
