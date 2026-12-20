@@ -60,6 +60,12 @@ def add_strings(path: Path) -> None:
     <string name="roledeck_studio_show_system">VIEW COMPATIBILITY PROPERTIES  +</string>
     <string name="roledeck_studio_hide_system">HIDE COMPATIBILITY PROPERTIES  −</string>
     <string name="roledeck_studio_profile_saved">Profile preset saved</string>
+    <string name="roledeck_studio_key_mapping">RoleDeck Controls</string>
+    <string name="roledeck_studio_reset_settings">Reset Studio settings</string>
+    <string name="roledeck_studio_reset_controls">Reset control layout</string>
+    <string name="roledeck_studio_load_preset">Load Studio preset</string>
+    <string name="roledeck_studio_save_preset">Save Studio preset</string>
+    <string name="roledeck_studio_reset_mapping">Reset key mappings</string>
 '''
     value = value.replace("</resources>", block + "\n</resources>")
     path.write_text(value, encoding="utf-8")
@@ -72,6 +78,8 @@ def apply(root: Path) -> None:
     styles = res / "values/styles.xml"
     strings = res / "values/strings.xml"
     layout = res / "layout/activity_config.xml"
+    micro_loader = root / "app/src/main/java/javax/microedition/shell/MicroLoader.java"
+    key_mapper = root / "app/src/main/java/ru/playsoftware/j2meloader/settings/KeyMapperActivity.java"
 
     if not (root / "app/build.gradle.kts").is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -232,6 +240,13 @@ def apply(root: Path) -> None:
         '        <activity\n            android:name=".config.ConfigActivity"\n            android:exported="true"\n            android:windowSoftInputMode="stateHidden|adjustPan" />',
         '        <activity\n            android:name=".config.ConfigActivity"\n            android:exported="true"\n            android:theme="@style/RoleDeckStudioTheme"\n            android:windowSoftInputMode="stateHidden|adjustPan" />',
         "Apply the independent RoleDeck Studio theme")
+
+    replace_once(
+        manifest,
+        '<activity android:name=".settings.KeyMapperActivity" android:exported="false" />',
+        '<activity android:name=".settings.KeyMapperActivity" android:exported="false" android:theme="@style/RoleDeckStudioTheme" />',
+        "Apply the Studio theme to the key-mapping subpage",
+    )
 
     root_open = '''<ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -546,11 +561,68 @@ def apply(root: Path) -> None:
     source = source.replace(old, new, 1)
     java.write_text(source, encoding="utf-8")
 
+    # Keep the upstream FPS preference dormant: RoleDeck's per-role monitor is the single overlay.
+    replace_once(
+        java,
+        "\\t\\tbinding.showFpsToggle.setChecked(params.showFps);",
+        "\\t\\tbinding.showFpsToggle.setChecked(false);\\n\\t\\tbinding.showFpsToggle.setVisibility(View.GONE);",
+        "Hide the legacy J2ME Loader FPS toggle in Studio",
+    )
+    replace_once(
+        java,
+        "\\t\\t\\tparams.showFps = binding.showFpsToggle.isChecked();",
+        "\\t\\t\\tparams.showFps = false;",
+        "Never persist the legacy FPS overlay from Studio",
+    )
+
+    # Replace the stock config overflow menu with Studio-labelled tools.
+    source = java.read_text(encoding="utf-8")
+    menu_pattern = re.compile(
+        r"\\t@Override\\n\\tpublic boolean onCreateOptionsMenu\\(Menu menu\\) \\{.*?\\n\\t\\}",
+        re.S,
+    )
+    menu_replacement = """\\t@Override
+\\tpublic boolean onCreateOptionsMenu(Menu menu) {
+\\t\\tmenu.add(Menu.NONE, R.id.action_reset_settings, 0, R.string.roledeck_studio_reset_settings);
+\\t\\tmenu.add(Menu.NONE, R.id.action_reset_layout, 1, R.string.roledeck_studio_reset_controls);
+\\t\\tmenu.add(Menu.NONE, R.id.action_load_profile, 2, R.string.roledeck_studio_load_preset);
+\\t\\tmenu.add(Menu.NONE, R.id.action_save_profile, 3, R.string.roledeck_studio_save_preset);
+\\t\\treturn true;
+\\t}"""
+    source, menu_count = menu_pattern.subn(menu_replacement, source, count=1)
+    if menu_count != 1:
+        raise RuntimeError("Could not replace the stock J2ME Loader configuration overflow menu")
+    source = source.replace("import android.view.MenuInflater;\\n", "")
+    java.write_text(source, encoding="utf-8")
+
+    # Fail-safe at emulator startup so old profile JSON cannot reactivate the stock FPS overlay.
+    replace_once(
+        micro_loader,
+        "\\t\\t\\tCanvas.setShowFps(params.showFps);",
+        "\\t\\t\\tCanvas.setShowFps(false);",
+        "Disable legacy Canvas FPS overlay at MIDlet startup",
+    )
+    replace_once(
+        key_mapper,
+        "setTitle(R.string.pref_map_keys);",
+        "setTitle(R.string.roledeck_studio_key_mapping);",
+        "Brand the key-mapping subpage as RoleDeck Controls",
+    )
+    replace_once(
+        key_mapper,
+        "inflater.inflate(R.menu.keymapper, menu);",
+        "inflater.inflate(R.menu.keymapper, menu);\\n\\t\\tMenuItem reset = menu.findItem(R.id.action_reset_mapping);\\n\\t\\tif (reset != null) reset.setTitle(R.string.roledeck_studio_reset_mapping);",
+        "Brand the key-mapping overflow action",
+    )
+
+
     print("PASS: original RoleDeck Studio theme and branded game header applied")
     print("PASS: six category navigation shortcuts and three one-tap tool shortcuts wired")
     print("PASS: live resolution, renderer and input summary wired")
     print("PASS: fixed Save & Play / Save Profile action dock wired")
     print("PASS: advanced compatibility properties collapsed by default")
+    print("PASS: stock Canvas FPS overlay is disabled in Studio, saved profiles and MicroLoader")
+    print("PASS: stock configuration and key-mapping menus use RoleDeck Studio labels/theme")
     print("PASS: existing emulator control IDs and configuration model preserved")
 
 
