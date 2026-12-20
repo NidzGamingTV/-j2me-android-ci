@@ -41,6 +41,7 @@ def main() -> int:
     config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
     main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
     manager = java / "ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java"
+    tab_overlay = java / "ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java"
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
 
@@ -296,6 +297,11 @@ def main() -> int:
         "Keep the active-session service running when Studio uses Save & Play",
     )
 
+    # Replace the profile strip with stable clickable chips. Status polling updates
+    # labels in-place and no longer removes all tab views every five seconds.
+    copy_template(root, templates, "SessionTabsOverlay.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
+
     # The previous J2ME Loader backup file format remains readable by the new package.
     policy_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicy.java").read_text(encoding="utf-8")
     service_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAliveService.java").read_text(encoding="utf-8")
@@ -304,6 +310,17 @@ def main() -> int:
     gradle_source = gradle.read_text(encoding="utf-8")
     config_source = config.read_text(encoding="utf-8")
     manager_source = manager.read_text(encoding="utf-8")
+
+    overlay_source = tab_overlay.read_text(encoding="utf-8")
+    refresh_start = overlay_source.index("    public void refresh() {")
+    refresh_end = overlay_source.index("    private void rebuildTabs(", refresh_start)
+    refresh_method = overlay_source[refresh_start:refresh_end]
+    if "tabs.removeAllViews()" in refresh_method:
+        raise RuntimeError("Profile status refresh must not detach live tab buttons")
+    if "updateTabStates(profiles)" not in refresh_method or "ids.equals(displayedProfileIds)" not in refresh_method:
+        raise RuntimeError("Stable profile-tab refresh is missing its in-place update path")
+    if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in (java / "ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java").read_text(encoding="utf-8"):
+        raise RuntimeError("RoleDeck profile tab switching lost shared-task reordering")
 
     for token in ("com.nidzgamingtv.roledeck", "versionCode = 104", 'versionName = "1.9.2"'):
         if token not in gradle_source:
@@ -342,6 +359,8 @@ def main() -> int:
     print("PASS: user-started live sessions use a visible specialUse foreground notification")
     print("PASS: notification remains after task removal and reopens the RoleDeck Session Hub")
     print("PASS: RoleDeck adaptive and legacy launcher icons replace upstream JL/J2ME icons")
+    print("PASS: profile tabs keep stable click targets during five-second status refreshes")
+    print("PASS: profile tab switching reorders the existing Activity in the shared task")
     print("PASS: minimum SDK and all four upstream CPU ABIs remain unchanged")
     return 0
 
