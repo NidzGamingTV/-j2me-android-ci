@@ -164,12 +164,8 @@ def main() -> int:
     # leaving its inactive renderer producing frames.
     replace_once(
         activity,
-        "\tpublic void onResume() {\n"
-        "\t\tsuper.onResume();\n"
         "\t\tvisible = true;\n"
         "\t\tif (!pauseSuppressed) {",
-        "\tpublic void onResume() {\n"
-        "\t\tsuper.onResume();\n"
         "\t\tvisible = true;\n"
         "\t\tif (current instanceof Canvas) {\n"
         "\t\t\t((Canvas) current).setRenderingEnabled(true);\n"
