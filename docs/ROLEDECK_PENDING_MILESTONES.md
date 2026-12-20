@@ -96,3 +96,13 @@ Never use important save data as the only copy during early testing. Back up pro
 
 - Game Vault conversion work is retained by the Activity-scoped AppListModel. Fragment Back/destroy-view no longer disposes the converter or invokes UI callbacks against a detached Fragment. One import runs at a time because the JAR installer shares a temporary folder; users can leave the Vault and return to see progress/results.
 - In-game Exit → Settings now uses the current profile ID and lane through Config.configureAppInRole. ConfigActivity Save & Play restores the lane assignment and launches the matching RoleSlotActivity. Initial setup fallback uses the same routing.
+
+
+## Universal RoleDeck pre-release 1.9.2
+
+- Android application ID: com.nidzgamingtv.roledeck; the Open Debug preview uses com.nidzgamingtv.roledeck.debug. The internal Java package/namespace is retained for J2ME engine compatibility.
+- Default app-specific data directory: Android/data/<RoleDeck application ID>/files/RoleDeck; screenshots are stored under Pictures/RoleDeck. Old J2ME Loader data is not silently deleted or adopted.
+- Migration: export the old app using Settings → Import/export data → Export; launch RoleDeck and choose Import backup. Keep the old package installed until profiles, converted games and saves have been verified. The ZIP backup format identifier stays backwards-compatible.
+- MainActivity remains the explicit visible Recents root (alwaysRetainTaskState, excludeFromRecents=false). Active game sessions start a user-visible specialUse foreground service with an ongoing notification and an action that reopens the Session Hub. The service continues when a Recents task is removed and self-stops only after two confirmed empty process snapshots. Android/OEM force-stop and severe memory reclaim can still terminate it; no app can guarantee immunity.
+- The universal Open Debug APK must contain native libraries for arm64-v8a, armeabi-v7a, x86, and x86_64; minimum Android remains 10/API 29. The workflow validates the package ID, minimum SDK and all four ABIs.
+- This is a debug-signed pre-release. Production distribution requires a persistent release keystore and, for Play, review/approval of the Android 14+ special-use foreground-service declaration.
