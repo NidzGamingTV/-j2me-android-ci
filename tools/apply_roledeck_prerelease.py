@@ -181,7 +181,6 @@ def main() -> int:
     )
     service_manifest = '''        <service
             android:name=".sessions.RoleDeckKeepAliveService"
-            android:description="@string/roledeck_keepalive_service_description"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
