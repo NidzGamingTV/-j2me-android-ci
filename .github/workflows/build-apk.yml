@@ -67,7 +67,7 @@ jobs:
           python3 -m py_compile tools/apply_roledeck_studio_ui.py
           python3 tools/apply_roledeck_studio_ui.py roledeck-engine
           SMART_GZ="$RUNNER_TEMP/roledeck-smart-controls.py.gz"
-          base64 --decode tools/patch_payload/roledeck_smart_controls.py.gz.b64 > "$SMART_GZ"
+          cat tools/patch_payload/roledeck_smart_part*.b64 | base64 --decode > "$SMART_GZ"
           echo "2ed8524a63842f817f723de5b9f0b193cbb07ea6a1ac590481e4880582af5586  $SMART_GZ" | sha256sum --check
           gzip --decompress --stdout "$SMART_GZ" > tools/apply_roledeck_smart_controls.py
           python3 -m py_compile tools/apply_roledeck_smart_controls.py
@@ -178,6 +178,9 @@ jobs:
           [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
           [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
           [ ! -f tools/patch_payload/roledeck_smart_controls.py.gz.b64 ] || cp tools/patch_payload/roledeck_smart_controls.py.gz.b64 "$BUNDLE/config/roledeck_smart_controls.py.gz.b64"
+          for part in tools/patch_payload/roledeck_smart_part*.b64; do
+            [ ! -f "$part" ] || cp "$part" "$BUNDLE/config/"
+          done
           [ ! -f tools/apply_roledeck_smart_controls.py ] || cp tools/apply_roledeck_smart_controls.py "$BUNDLE/config/apply_roledeck_smart_controls.py"
           [ ! -f branding/ProfileOptionsPolicy.java ] || cp branding/ProfileOptionsPolicy.java "$BUNDLE/config/ProfileOptionsPolicy.java"
           [ ! -f branding/ProfileOptionsPolicyTest.java ] || cp branding/ProfileOptionsPolicyTest.java "$BUNDLE/config/ProfileOptionsPolicyTest.java"
