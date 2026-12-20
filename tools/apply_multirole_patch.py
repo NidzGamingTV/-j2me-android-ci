@@ -214,7 +214,7 @@ public abstract class RoleSlotActivity extends MicroActivity {
     public static final String EXTRA_CLOSE_ROLE_ID = "ru.playsoftware.j2meloader.EXTRA_CLOSE_ROLE_ID";
     private BroadcastReceiver closeReceiver;
     protected abstract String getRoleId();
-    @Override protected void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         closeReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
