@@ -158,7 +158,7 @@ public final class RoleSlot2Activity extends RoleSlotActivity {
     app_adapter = java / "ru/playsoftware/j2meloader/applist/AppsListAdapter.java"
     replace_once(app_adapter,
         "import androidx.recyclerview.widget.RecyclerView;",
-        "import androidx.preference.PreferenceManager;\nimport androidx.recyclerview.widget.RecyclerView;",
+        "import android.content.Context;\nimport androidx.preference.PreferenceManager;\nimport androidx.recyclerview.widget.RecyclerView;",
         "Import account slot selection into app list")
     replace_once(app_adapter,
         "\t\t\t\t} else {\n\t\t\t\t\tAppItem item = (AppItem) entry;\n\t\t\t\t\tConfig.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);\n\t\t\t\t}",
