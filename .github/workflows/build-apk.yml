@@ -315,7 +315,7 @@ jobs:
             const tag = isTagPush
               ? context.ref.replace('refs/tags/', '')
               : (process.env.PRERELEASE_TAG || 'v1.9.2-preview.2').trim();
-            if (!/^v1\\.9\\.2-preview\\.\\d+$/.test(tag)) {
+            if (!/^v1\.9\.2-preview\.\d+$/.test(tag)) {
               core.setFailed('Invalid pre-release tag. Use v1.9.2-preview.N.');
               return;
             }
@@ -342,7 +342,7 @@ jobs:
                 '- Android foreground-service protection is user-visible; OEM force-stop and severe memory reclamation remain possible.',
                 '- Debug-signed preview. Export old J2ME Loader data and import the ZIP backup in RoleDeck before uninstalling the old app.',
                 '- Not a production-signed release.'
-              ].join('\\n'),
+              ].join('\n'),
               draft: false,
               prerelease: true,
               generate_release_notes: true,
@@ -367,7 +367,7 @@ jobs:
               }
             });
             const checksumName = apkName + '.sha256';
-            const checksumData = Buffer.from(digest + '  ' + apkName + '\\n');
+            const checksumData = Buffer.from(digest + '  ' + apkName + '\n');
             await github.rest.repos.uploadReleaseAsset({
               owner, repo, release_id: release.data.id,
               name: checksumName, data: checksumData,
