@@ -76,10 +76,10 @@ public final class RoleDeckKeepAliveService extends Service {
 
     public static void ensureStarted(Context context) {
         if (context == null) return;
-        requestNotificationPermissionOnce(context);
         Intent intent = new Intent(context, RoleDeckKeepAliveService.class);
         intent.setAction("ru.playsoftware.j2meloader.action.KEEP_SESSIONS");
         ContextCompat.startForegroundService(context, intent);
+        requestNotificationPermissionOnce(context);
     }
 
     private static void requestNotificationPermissionOnce(Context context) {
