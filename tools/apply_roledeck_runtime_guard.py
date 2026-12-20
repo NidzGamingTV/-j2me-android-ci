@@ -96,7 +96,7 @@ def main() -> int:
 
     hub_import = "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;"
     hub_import_replacement = (
-        "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n"
         "import ru.playsoftware.j2meloader.sessions.SessionRuntimeMonitor;"
     )
     replace_regex_once(
