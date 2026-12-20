@@ -26,11 +26,11 @@ public final class SessionMemoryPolicy {
         if (lowMemory || availableBytes < 220L * MB) return 0;
 
         int availableBudget;
-        if (availableBytes < 450L * MB) availableBudget = 1;
-        else if (availableBytes < 750L * MB) availableBudget = 2;
-        else if (availableBytes < 1200L * MB) availableBudget = 3;
-        else if (availableBytes < 1800L * MB) availableBudget = 4;
-        else if (availableBytes < 2500L * MB) availableBudget = 6;
+        if (availableBytes < 750L * MB) availableBudget = 1;
+        else if (availableBytes < 1200L * MB) availableBudget = 2;
+        else if (availableBytes < 1800L * MB) availableBudget = 3;
+        else if (availableBytes < 2500L * MB) availableBudget = 4;
+        else if (availableBytes < 3500L * MB) availableBudget = 6;
         else availableBudget = processLanes;
 
         return Math.max(0, Math.min(processLanes,
