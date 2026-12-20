@@ -158,7 +158,7 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
-          grep -q "minSdkVersion:'21'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "sdkVersion:'21'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
           echo "PASS: RoleDeck branded application ID and Android 5.0/API 21 minimum"
 
