@@ -8,7 +8,7 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 - **Saved profile tabs:** create as many named profiles as needed—there is no fixed saved-profile/tab count cap. Every saved profile is rendered in a horizontally scrollable deck and keeps its own game assignment, color identity, deck position, and private save/RMS namespace. Long-press and drag tabs to reorder them.
 - **Game Vault:** import a local Java game archive once, convert it once, and assign the shared converted game to multiple profiles.
 - **In-game profile strip:** switch back to the Session Hub or another saved profile without losing the profile tabs.
-- **Memory Guard:** the default Low RAM Priority mode admits fewer simultaneous games on smaller devices. Balanced mode can allow more sessions when the device has enough free memory.
+- **Memory Guard:** there is no fixed two-session ceiling. It estimates live-game capacity from current available RAM, measured per-session PSS, a protected Android memory reserve, Low RAM Priority, and thermal status. Low RAM Priority is more conservative, but still recalculates the allowance before every launch.
 - **Profile Deck:** six saved color identities, matching initials/avatar accents, native drag-and-drop tab reordering, and Move earlier/later controls for accessibility.
 - **Simple controls:** Game, Setup, Launch/Return, Stop & free RAM, Rename, Personalize color, Reorder, and Remove profile.
 
@@ -28,9 +28,9 @@ Ordinary Android backgrounding (for example, pressing Home or receiving a phone 
 
 ## Adaptive Memory Guard
 
-The Session Hub samples Android process PSS for the main app and each active `:roleN` process. The admission policy combines total/available device RAM, measured average live-session PSS, a protected system-memory reserve, Low RAM Priority, and Android thermal status. Moderate thermal pressure lowers the session ceiling; severe thermal pressure blocks new launches but does not kill already-running games. If Android does not provide a reliable process list, the governor fails closed rather than assuming that memory or lanes are free.
+The Session Hub samples Android process PSS for the main app and each active `:roleN` process. The governor no longer assigns a fixed session count based on RAM tiers (for example, two games on an 8 GB phone). Instead, it calculates remaining launch headroom from available memory, measured average game PSS, a protected Android reserve, Low RAM Priority, and thermal state. Low RAM Priority increases the reserve and projected per-game cost; it does not set a fixed two-session maximum. Android's `lowMemory` signal adds an extra reserve rather than automatically blocking every new launch. New launches are blocked when free memory falls below the hard safety floor, the calculated headroom is exhausted, process information is unavailable, or thermal pressure is severe. Existing games are never force-stopped by the governor.
 
-PSS is an estimate and can change while a game runs. It improves admission decisions but is not a guarantee against Android reclaiming a background process.
+The current runtime architecture has twelve isolated process lanes, so twelve is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
 
 ## Interrupted-session recovery
 
@@ -42,7 +42,7 @@ When Android has reclaimed a process, the profile tab remains saved and displays
 
 The number of saved profile records and visible Profile Deck tabs has no fixed application cap. The deck is horizontally scrollable and renders the complete profile list; adding another profile never requires closing or replacing an older tab.
 
-Running a game is a separate resource decision. This build currently has twelve predeclared isolated Android runtime lanes, and the PSS/thermal-aware Memory Guard may admit fewer live games based on available RAM, measured game memory and device heat. This is not a two-tab restriction: saved profiles remain unlimited even when only one or two games can safely run at the same time. Truly unlimited simultaneous live game processes are not technically safe or possible on finite-RAM Android devices.
+Running a game is a separate resource decision. This build currently has twelve predeclared isolated Android runtime lanes; the Memory Guard dynamically admits anywhere from zero to twelve live games depending on fresh RAM, per-game PSS, pressure reserve, and heat. There is no fixed two-session ceiling. The 12-lane ceiling is an implementation limit of the current runtime architecture, not a saved-tab limit; additional lanes require corresponding Android activities/process mappings and device validation.
 
 ## Low-memory design
 
@@ -50,9 +50,9 @@ RoleDeck separates **saved profiles** from **running game sessions**.
 
 A saved profile is a lightweight record and remains in the Session Hub even when its game is stopped. A running game uses an isolated Android process lane and consumes memory. The current build provides twelve reusable lanes, but the RAM governor decides how many can be active at once.
 
-- Around 2 GB of device RAM: Low RAM Priority permits one active game at a time.
-- Larger devices may be allowed more active games, depending on total and currently available RAM.
-- When Android reports critical memory pressure, RoleDeck blocks new launches instead of blindly starting another process.
+- Low RAM Priority protects a larger Android reserve and uses a higher per-game memory estimate; it does not impose a fixed number of active sessions.
+- Larger available headroom and lighter measured games allow more sessions; heavy games, low free memory, or thermal pressure reduce the number automatically.
+- An Android low-memory signal adds extra reserve. New launches stop only when the hard free-memory floor or calculated headroom is exhausted, or thermal pressure is severe.
 - Stop & free RAM closes a running game process but keeps the saved profile. Any progress the game has not written to its own save storage may be lost.
 
 **Important:** many saved tabs do not mean every game is running at the same time. Truly unbounded simultaneous live sessions are not claimed. The longer-term runtime milestone is deeper per-profile classloader/runtime isolation and extensive real-device validation.
@@ -60,7 +60,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Device target
 
 - Minimum target: Android 10 / API 29.
-- Low-RAM target: 2 GB devices, with one active game at a time.
+- Low-RAM target: 2 GB devices; active-game count is dynamically estimated and may remain one when free memory is tight.
 - Recommended: more available RAM for multiple simultaneous game processes.
 - Build: Java 21, Android Platform 37.2, Build Tools 36.0.0, NDK 29.0.14206865, Gradle wrapper 9.6.0.
 
