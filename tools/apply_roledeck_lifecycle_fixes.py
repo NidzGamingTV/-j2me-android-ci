@@ -149,9 +149,15 @@ import ru.woesss.j2me.installer.AppConversionService;""",
     )
     replace_once(
         library,
-        "        repository.observeErrors(this, error -> {\n            if (error != null && status != null) status.setText(\"Library error: \" + error.getMessage());\n        });",
-        "        repository.observeErrors(this, error -> {\n            if (error != null && status != null) status.setText(\"Library error: \" + error.getMessage());\n        });\n        appListModel.getImportState().observe(getViewLifecycleOwner(), this::renderImportState);",
-        "Observe import state only while the Vault view is alive",
+        "    private void renderApps(List<AppItem> apps) {",
+        """    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        appListModel.getImportState().observe(getViewLifecycleOwner(), this::renderImportState);
+    }
+
+    private void renderApps(List<AppItem> apps) {""",
+        "Observe conversion state only after the Fragment view lifecycle owner exists",
     )
 
     import_pattern = re.compile(
