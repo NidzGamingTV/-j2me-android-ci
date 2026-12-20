@@ -36,6 +36,18 @@ The Session Hub samples Android process PSS for the main app and each active `:r
 
 The current runtime architecture has twelve isolated process lanes, so twelve is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
 
+## RAM Recovery
+
+RoleDeck has a pressure-aware RAM Recovery control inspired by the idea of an explicit Java runtime recovery command:
+
+- **Recover RAM** sends a package-scoped request to every currently-live RoleDeck process, including the isolated `:roleN` game processes. Each process makes a rate-limited request to its own Java VM.
+- **Automatic recovery** is enabled by default but runs only when Android reports critical foreground memory pressure or more severe background pressure. A normal `TRIM_MEMORY_UI_HIDDEN` event (for example, switching away from a game) does not trigger GC.
+- **Recovery cooldown** can be set from 1 to 30 minutes; the default is 5 minutes. Manual requests also have a 15-second per-process minimum gap to prevent rapid repeated collections.
+- The recovery request uses the Java runtime's garbage collector. It can reclaim only objects that are no longer reachable. A running MIDlet's live images, Canvas, session state and other referenced game objects are intentionally not cleared. RMS, private save folders, imported game archives and profile records are never deleted.
+- Garbage collection can briefly pause threads. For that reason RoleDeck does not run periodic GC during normal gameplay, and it does not run just because a user changes tabs. The heap-used delta written to Logcat is an estimate, not a guarantee of device RAM returned to Android.
+
+This is a best-effort heap-recovery tool, not a RAM booster. If a game retains large objects, only the game or its MIDlet lifecycle can safely release those references.
+
 ## Interrupted-session recovery
 
 Each profile stores its session lifecycle state separately from its game data: Starting, Running, Stopped, or Interrupted. A RoleSlot process records a successful start in the existing profile database. While the Session Hub is visible, it checks whether a previously running lane is still present in Android's process list. A startup grace period and two time-separated missing observations are required before a profile is marked Interrupted, reducing false positives during launch and transient process-list gaps.
@@ -71,7 +83,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Build and recovery
 
 - Workflow: [Build RoleDeck Android Emulator](.github/workflows/build-apk.yml)
-- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, one-shot tab-switch lifecycle tests, profile color validation, profile tab reordering, and source-patch verification for the pinned Manager tab and Recent Apps task cleanup.
+- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, one-shot tab-switch lifecycle tests, profile color validation, profile tab reordering, RAM Recovery pressure/cooldown policy tests, and source-patch verification for task routing and per-process recovery callbacks.
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
