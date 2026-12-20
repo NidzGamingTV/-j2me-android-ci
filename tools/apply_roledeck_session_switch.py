@@ -144,23 +144,15 @@ def main() -> int:
     )
     replace_once(
         activity,
-        '''    public void onPause() {
-        hideSoftInput();
-        if (!pauseSuppressed && !pauseDisabled) {
-            visible = false;
-            MidletThread.pauseApp();
-        }
-        super.onPause();
-    }''',
-        '''    public void onPause() {
-        hideSoftInput();
-        visible = false;
-        boolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();
-        if (!tabSwitch && !pauseSuppressed && !pauseDisabled) {
-            MidletThread.pauseApp();
-        }
-        super.onPause();
-    }''',
+        '\\t\\tif (!pauseSuppressed && !pauseDisabled) {\\n'
+        '\\t\\t\\tvisible = false;\\n'
+        '\\t\\t\\tMidletThread.pauseApp();\\n'
+        '\\t\\t}',
+        '\\t\\tvisible = false;\\n'
+        '\\t\\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\\n'
+        '\\t\\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\\n'
+        '\\t\\t\\tMidletThread.pauseApp();\\n'
+        '\\t\\t}',
         "Keep the MIDlet lifecycle running while switching between profile tabs",
     )
 
