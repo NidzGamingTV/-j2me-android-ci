@@ -33,7 +33,7 @@ def main() -> int:
     source = replace_exact(source, "range(1, 9)", "range(1, 33)", 2, "Generate thirty-two manifest/activity entries")
     source = replace_exact(source, "Declare eight reusable Android session process lanes", "Declare thirty-two reusable Android session process lanes", 1, "Update manifest description")
     mapping_anchor = "case 8: return RoleSlot8Activity.class;\n            default:"
-    mapping_cases = "\n".join
+    mapping_cases = "\n".join(
         f"            case {lane}: return RoleSlot{lane}Activity.class;"
         for lane in range(9, 33)
     )
