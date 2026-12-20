@@ -21,6 +21,12 @@ Ordinary Android backgrounding (for example, pressing Home or receiving a phone 
 
 **Android memory limitation:** Android can still reclaim a background process under severe system-wide memory pressure. No application can guarantee that every heavy game process stays alive indefinitely on a low-RAM device. If Android kills a process, RoleDeck must start that profile again from the game's last saved data; unsaved live progress may be lost. Memory Guard limits how many live sessions may be started, and Stop & free RAM remains an explicit user action.
 
+## Adaptive Memory Guard
+
+The Session Hub samples Android process PSS for the main app and each active `:roleN` process. The admission policy combines total/available device RAM, measured average live-session PSS, a protected system-memory reserve, Low RAM Priority, and Android thermal status. Moderate thermal pressure lowers the session ceiling; severe thermal pressure blocks new launches but does not kill already-running games. If Android does not provide a reliable process list, the governor fails closed rather than assuming that memory or lanes are free.
+
+PSS is an estimate and can change while a game runs. It improves admission decisions but is not a guarantee against Android reclaiming a background process.
+
 ## Low-memory design
 
 RoleDeck separates **saved profiles** from **running game sessions**.
@@ -44,7 +50,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Build and recovery
 
 - Workflow: [Build RoleDeck Android Emulator](.github/workflows/build-apk.yml)
-- Unit tests include profile isolation, deterministic RAM-admission policy, and one-shot tab-switch lifecycle tests.
+- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, and one-shot tab-switch lifecycle tests.
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 

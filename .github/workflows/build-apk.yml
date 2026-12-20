@@ -50,6 +50,8 @@ jobs:
           python3 tools/apply_roledeck_branding.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_session_switch.py
           python3 tools/apply_roledeck_session_switch.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_runtime_guard.py
+          python3 tools/apply_roledeck_runtime_guard.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -147,6 +149,8 @@ jobs:
           [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
           [ ! -f tools/apply_roledeck_branding.py ] || cp tools/apply_roledeck_branding.py "$BUNDLE/config/apply_roledeck_branding.py"
           [ ! -f tools/apply_roledeck_session_switch.py ] || cp tools/apply_roledeck_session_switch.py "$BUNDLE/config/apply_roledeck_session_switch.py"
+          [ ! -f tools/apply_roledeck_runtime_guard.py ] || cp tools/apply_roledeck_runtime_guard.py "$BUNDLE/config/apply_roledeck_runtime_guard.py"
+          [ ! -f branding/SessionRuntimeMonitor.java ] || cp branding/SessionRuntimeMonitor.java "$BUNDLE/config/SessionRuntimeMonitor.java"
           [ ! -f branding/SessionTaskSwitcher.java ] || cp branding/SessionTaskSwitcher.java "$BUNDLE/config/SessionTaskSwitcher.java"
           [ ! -f branding/RoleSessionContextTest.java ] || cp branding/RoleSessionContextTest.java "$BUNDLE/config/RoleSessionContextTest.java"
           mkdir -p "$BUNDLE/config/branding"
@@ -242,7 +246,7 @@ jobs:
               artifactLine,
               '- Upstream source: `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`',
               '- Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865.',
-              '- Current milestone: unlimited saved profile records, shared converted Game Library with internal JAR-to-DEX import/conversion, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with RAM-aware admission for up to ten active sessions.',
+              '- Current milestone: unlimited saved profile records, shared converted Game Library with internal JAR-to-DEX import/conversion, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with PSS-aware and thermal-aware RAM admission and per-lane live memory telemetry.',
               '- Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate graphics/key profiles; advanced macros; low-RAM/background tuning; and target-device validation.',
               '- Original game JAR, credentials, and personal saves are excluded.',
               '',
