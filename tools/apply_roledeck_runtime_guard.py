@@ -80,6 +80,19 @@ def main() -> int:
         "Integrate PSS and thermal-aware launch admission",
     )
 
+
+    replace_regex_once(
+        manager,
+        r'Toast\.makeText\(context, "Active-session capacity is " \+ sessionBudget \+'
+        r'\s*" for the current RAM budget\. Your saved account tabs remain available; stop a session or free RAM to continue\.", Toast\.LENGTH_LONG\)\.show\(\);',
+        '''Toast.makeText(context,
+                "Memory Guard currently allows " + sessionBudget +
+                " live game session(s) based on available RAM, measured game PSS and thermal state. "
+                + "Saved profile tabs are unlimited; free resources and try again.",
+                Toast.LENGTH_LONG).show();''',
+        "Explain the dynamic RAM/PSS capacity when admission is full",
+    )
+
     # Avoid repeatedly enumerating all twelve lane processes for the Hub count.
     replace_regex_once(
         manager,
@@ -134,23 +147,30 @@ def main() -> int:
             memoryBar.setProgress(0);
         }
 
+        int additional = Math.max(0, limit - active);
         String sessionPss = active > 0
             ? String.format(Locale.US, "Average game PSS %.0f MB. ", snapshot.averageSessionPssMb())
             : "No live game PSS sample yet. ";
         String thermal = "Thermal: " + snapshot.thermalLabel() + ". ";
         if (snapshot.thermalStatus >= 3) {
-            memoryHint.setText(thermal + "New sessions are blocked while the device is very hot. Existing games are left running.");
-        } else if (snapshot.thermalStatus == 2) {
-            memoryHint.setText(thermal + sessionPss + "Memory Guard has reduced the active-session limit.");
-        } else if (snapshot.lowMemory || limit <= active && active > 0) {
-            memoryHint.setText("Android reports memory pressure. " + sessionPss +
-                "Saved profiles remain available; stop a game to release its process memory.");
-        } else if (lowRam) {
-            memoryHint.setText(thermal + sessionPss +
-                "Low RAM Priority is on. Limits use available RAM and measured game-process PSS.");
+            memoryHint.setText(thermal + "New sessions are paused while the device is very hot. Existing games are left running.");
+        } else if (additional > 0 && snapshot.lowMemory) {
+            memoryHint.setText("Android reports memory pressure, so Memory Guard protects a larger system reserve. "
+                + sessionPss + "Current PSS/RAM estimate still allows up to " + additional
+                + " more game session(s). The budget is checked again before every launch.");
+        } else if (additional > 0 && lowRam) {
+            memoryHint.setText(thermal + sessionPss + "Low RAM Priority keeps a larger Android reserve; "
+                + "it does not impose a fixed two-session cap. Up to " + additional
+                + " more game session(s) fit the current estimate.");
+        } else if (additional > 0) {
+            memoryHint.setText(thermal + sessionPss + "Balanced mode currently allows up to "
+                + additional + " more game session(s), subject to fresh RAM/PSS checks at launch.");
+        } else if (snapshot.lowMemory || limit <= active) {
+            memoryHint.setText("Memory Guard has no spare live-session budget right now. Existing games are not stopped. "
+                + "Close other apps or stop a game to free RAM; saved profile tabs remain unlimited.");
         } else {
-            memoryHint.setText(thermal + sessionPss +
-                "Balanced mode adapts to free RAM and measured game-process PSS. Android may still reclaim background processes.");
+            memoryHint.setText(thermal + sessionPss
+                + "Memory Guard adapts the live-game budget to available RAM, measured PSS and device temperature.");
         }
 
         if (lowRamSwitch != null && lowRamSwitch.isChecked() != lowRam) {
@@ -216,12 +236,20 @@ def main() -> int:
         raise RuntimeError("PSS-based admission was not injected into SessionLaunchManager")
     if "snapshot.thermalStatus" not in manager_source:
         raise RuntimeError("Thermal-aware admission was not injected into SessionLaunchManager")
+    if "Memory Guard currently allows " not in manager_source:
+        raise RuntimeError("The launch rejection message still describes a fixed capacity")
+    if "hardwareBudget(" in policy_target.read_text(encoding="utf-8"):
+        raise RuntimeError("A fixed hardware-tier session ceiling is still present")
     if "snapshot.lanePssKb(profile.lane)" not in hub_source:
         raise RuntimeError("Per-profile PSS details were not injected into the Session Hub")
+    if "Current PSS/RAM estimate still allows up to " not in hub_source:
+        raise RuntimeError("Memory Guard does not explain additional sessions under soft memory pressure")
 
     print("PASS: RoleDeck process PSS is sampled per runtime lane")
     print("PASS: session admission includes measured average PSS and Android thermal status")
-    print("PASS: Memory Guard displays device RAM, RoleDeck PSS, average game PSS and thermal state")
+    print("PASS: Android low-memory signal adds a reserve instead of imposing a fixed two-session stop")
+    print("PASS: fixed RAM-tier session ceiling removed; available session count is calculated dynamically")
+    print("PASS: Memory Guard shows the remaining session allowance and explains the active constraint")
     print("PASS: unknown process enumeration fails closed; saves and existing profile schema are unchanged")
     return 0
 

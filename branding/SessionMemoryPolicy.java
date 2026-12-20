@@ -1,91 +1,109 @@
 package ru.playsoftware.j2meloader.sessions;
 
 /**
- * RAM and thermal admission policy. PSS is an estimate, not a guarantee against OS reclamation.
+ * Adaptive admission policy for live game processes.
+ *
+ * Saved profile records are never limited here. The only hard upper bound is
+ * the number of independently declared Android runtime lanes. Memory and heat
+ * are evaluated again before every new process is launched.
  */
 public final class SessionMemoryPolicy {
     private static final long MB = 1024L * 1024L;
     private static final long GB = 1024L * MB;
+
+    private static final long ABSOLUTE_LAUNCH_FLOOR_MB = 320L;
+    private static final long LOW_MEMORY_RESERVE_MB = 320L;
+    private static final long MIN_PROJECTED_SESSION_MB = 160L;
+    private static final long MAX_PROJECTED_SESSION_MB = 768L;
+
+    private static final int THERMAL_LIGHT = 1;
     private static final int THERMAL_MODERATE = 2;
     private static final int THERMAL_SEVERE = 3;
 
     private SessionMemoryPolicy() { }
 
-    /** Compatibility policy retained for callers/tests without live process telemetry. */
+    /** Compatibility overload for callers without process PSS; uses a conservative 128 MiB estimate. */
     public static int activeSessionLimit(long totalBytes, long availableBytes,
                                          boolean lowMemory, boolean lowRamPriority,
                                          int processLanes) {
-        if (processLanes < 1 || totalBytes <= 0 || availableBytes < 0) return 0;
-
-        int budget = hardwareBudget(totalBytes, lowRamPriority);
-        if (lowMemory || availableBytes < 220L * MB) return 0;
-        int availableBudget;
-        if (availableBytes < 750L * MB) availableBudget = 1;
-        else if (availableBytes < 1200L * MB) availableBudget = 2;
-        else if (availableBytes < 1800L * MB) availableBudget = 3;
-        else if (availableBytes < 2500L * MB) availableBudget = 4;
-        else if (availableBytes < 3500L * MB) availableBudget = 6;
-        else availableBudget = processLanes;
-        return Math.max(0, Math.min(processLanes, Math.min(budget, availableBudget)));
+        return activeSessionLimit(totalBytes, availableBytes, lowMemory, lowRamPriority,
+            processLanes, 0, 128L * 1024L, 0);
     }
 
     /**
-     * Dynamic policy. The available-memory reserve is protected first, then measured
-     * average session PSS estimates how many additional game processes can fit.
-     * Existing sessions are not forcibly killed by this calculation.
+     * Returns the maximum number of live sessions supported by the current
+     * memory/thermal snapshot. Existing sessions are never counted as closed
+     * just because the current budget has fallen below their count.
+     *
+     * Android's lowMemory signal is a soft pressure input, not an automatic
+     * zero-session gate. It increases the protected reserve. A new launch is
+     * blocked only when the hard free-memory floor is reached, projected
+     * headroom is exhausted, or thermal pressure is severe.
      */
     public static int activeSessionLimit(long totalBytes, long availableBytes,
                                          boolean lowMemory, boolean lowRamPriority,
                                          int processLanes, int activeSessions,
                                          long averageSessionPssKb, int thermalStatus) {
-        if (processLanes < 1 || totalBytes <= 0 || availableBytes < 0) return 0;
+        if (processLanes < 1) return 0;
 
-        int hardwareBudget = hardwareBudget(totalBytes, lowRamPriority);
         int active = Math.max(0, Math.min(activeSessions, processLanes));
+        // Unknown device-memory data must not erase/under-report already-live sessions.
+        if (totalBytes <= 0L || availableBytes < 0L) return active;
 
-        // Severe heat: keep existing sessions, but do not admit another game.
-        if (thermalStatus >= THERMAL_SEVERE) return Math.min(hardwareBudget, active);
+        // Severe thermal pressure blocks new launches but never kills existing games.
+        if (thermalStatus >= THERMAL_SEVERE) return active;
 
-        // Moderate heat lowers the capacity ceiling by one where possible.
-        if (thermalStatus == THERMAL_MODERATE) {
-            hardwareBudget = Math.max(1, hardwareBudget - 1);
-        }
-
-        // A low-memory signal blocks new launches without pretending live tasks vanished.
-        if (lowMemory || availableBytes < 220L * MB) {
-            return Math.min(hardwareBudget, active);
-        }
-
-        long totalGb = totalBytes / GB;
-        long reserveMb;
-        if (lowRamPriority) {
-            reserveMb = totalGb <= 4 ? 400L : 480L;
-        } else {
-            reserveMb = totalGb <= 4 ? 520L : 650L;
-        }
-        if (thermalStatus == 1) reserveMb += 96L;
-
-        long sessionPssMb = averageSessionPssKb > 0
-            ? Math.max(96L, Math.min(384L, averageSessionPssKb / 1024L))
-            : 180L;
         long availableMb = availableBytes / MB;
-        long headroomMb = Math.max(0L, availableMb - reserveMb);
-        int additionalSlots = (int) Math.min(processLanes,
-            headroomMb / Math.max(1L, sessionPssMb));
-        int memoryBudget = active + additionalSlots;
+        if (availableMb < ABSOLUTE_LAUNCH_FLOOR_MB) return active;
 
-        return Math.max(0, Math.min(processLanes,
-            Math.min(hardwareBudget, memoryBudget)));
+        long reserveMb = protectedSystemReserveMb(totalBytes, lowRamPriority);
+        if (lowMemory) reserveMb += LOW_MEMORY_RESERVE_MB;
+
+        if (thermalStatus == THERMAL_LIGHT) {
+            reserveMb += 96L;
+        } else if (thermalStatus == THERMAL_MODERATE) {
+            reserveMb += 256L;
+        }
+
+        long projectedSessionMb = projectedSessionCostMb(
+            averageSessionPssKb, lowRamPriority);
+        long headroomMb = Math.max(0L, availableMb - reserveMb);
+        int additionalSlots = (int) Math.min(
+            Math.max(0, processLanes - active),
+            headroomMb / Math.max(1L, projectedSessionMb));
+
+        // Low RAM Priority changes the reserve/estimate only; there is no
+        // fixed two-, three-, or other hardware-tier session ceiling.
+        return Math.min(processLanes, active + additionalSlots);
     }
 
-    private static int hardwareBudget(long totalBytes, boolean lowRamPriority) {
+    public static long projectedSessionCostMb(long averageSessionPssKb,
+                                                boolean lowRamPriority) {
+        if (averageSessionPssKb <= 0L) return 256L;
+
+        long measuredMb = Math.max(1L, (averageSessionPssKb + 1023L) / 1024L);
+        long multiplier = lowRamPriority ? 3L : 2L;
+        long projected = measuredMb * multiplier;
+        return Math.max(MIN_PROJECTED_SESSION_MB,
+            Math.min(MAX_PROJECTED_SESSION_MB, projected));
+    }
+
+    public static long protectedSystemReserveMb(long totalBytes, boolean lowRamPriority) {
         long gb = totalBytes / GB;
-        if (gb <= 3) return 1;
-        if (gb <= 4) return 1;
-        if (gb <= 6) return lowRamPriority ? 1 : 2;
-        if (gb <= 8) return lowRamPriority ? 2 : 3;
-        if (gb <= 12) return lowRamPriority ? 3 : 4;
-        if (gb <= 16) return lowRamPriority ? 4 : 6;
-        return lowRamPriority ? 6 : 10;
+        if (lowRamPriority) {
+            if (gb <= 3L) return 520L;
+            if (gb <= 4L) return 560L;
+            if (gb <= 6L) return 640L;
+            if (gb <= 8L) return 720L;
+            if (gb <= 12L) return 800L;
+            return 880L;
+        }
+
+        if (gb <= 3L) return 420L;
+        if (gb <= 4L) return 460L;
+        if (gb <= 6L) return 500L;
+        if (gb <= 8L) return 560L;
+        if (gb <= 12L) return 640L;
+        return 720L;
     }
 }
