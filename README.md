@@ -34,7 +34,7 @@ Ordinary Android backgrounding (for example, pressing Home or receiving a phone 
 
 The Session Hub samples Android process PSS for the main app and each active `:roleN` process. The governor no longer assigns a fixed session count based on RAM tiers (for example, two games on an 8 GB phone). Instead, it calculates remaining launch headroom from available memory, measured average game PSS, a protected Android reserve, Low RAM Priority, and thermal state. Low RAM Priority increases the reserve and projected per-game cost; it does not set a fixed two-session maximum. Android's `lowMemory` signal adds an extra reserve rather than automatically blocking every new launch. New launches are blocked when free memory falls below the hard safety floor, the calculated headroom is exhausted, process information is unavailable, or thermal pressure is severe. Existing games are never force-stopped by the governor.
 
-The current runtime architecture has twelve isolated process lanes, so twelve is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
+The current runtime architecture has thirty-two isolated process lanes, so twelve is the present technical ceiling for simultaneously live games. The number of saved profiles/tabs is separate and remains uncapped. Every launch recalculates the budget using a fresh process/RAM snapshot. PSS is an estimate and can change while a game runs; Android may still reclaim background processes.
 
 ## RAM Recovery
 
@@ -120,3 +120,12 @@ Macros, if added in a later milestone, must be visible and user-configured input
 ## Licensing
 
 RoleDeck's Session Hub, profile-management experience, visual system, Game Vault workflow, and RAM policy are maintained as RoleDeck project work. The underlying Java ME compatibility/conversion runtime includes third-party open-source code; its provenance and required license notices are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Do not remove upstream copyright or license notices from source files.
+
+
+## Runtime pool expansion and Studio cleanup
+
+The current candidate expands the isolated Android game-process pool from 12 to 32 lanes. This is a technical ceiling, not an unlimited-concurrency claim: Memory Guard still admits new live games from available RAM, measured process PSS and thermal pressure. Saved profile records remain uncapped. Under memory pressure, new launches can be blocked while already-running games are left alone.
+
+RoleDeck Studio owns the configuration overflow menu and key-mapping subpage presentation. The upstream Canvas FPS overlay is forced off so only the RoleDeck per-profile monitor is shown. The upstream FPS counter implementation remains in the compatibility source tree but is not activated; it is retained to avoid unnecessary surgery in the third-party runtime.
+
+The runtime monitor now uses compact PID/lane arrays instead of boxed collections during PSS sampling. Cleanup is limited to RoleDeck's integration and UI paths; upstream J2ME compatibility code is not mass-deleted because it supports imported MIDlets and graphics/input compatibility. CI compilation and unit tests are required before this candidate is offered for device testing.
