@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       prerelease_tag:
-        description: "Version tag, for example v1.9.2-preview.2"
+        description: "Version tag, for example v1.9.2-preview.3"
         required: false
         type: string
         default: "v1.9.2-preview.2"
@@ -88,6 +88,8 @@ jobs:
           python3 tools/apply_roledeck_smart_controls.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_prerelease.py
           python3 tools/apply_roledeck_prerelease.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_render_focus.py
+          python3 tools/apply_roledeck_render_focus.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -170,10 +172,10 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
-          grep -q "versionCode='105'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "versionCode='106'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "sdkVersion:'29'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
-          echo "PASS: RoleDeck package, version code 105 and Android 10/API 29 minimum"
+          echo "PASS: RoleDeck package, version code 106 and Android 10/API 29 minimum"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -218,6 +220,7 @@ jobs:
           [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
           [ ! -f tools/apply_roledeck_lifecycle_fixes.py ] || cp tools/apply_roledeck_lifecycle_fixes.py "$BUNDLE/config/apply_roledeck_lifecycle_fixes.py"
           [ ! -f tools/apply_roledeck_prerelease.py ] || cp tools/apply_roledeck_prerelease.py "$BUNDLE/config/apply_roledeck_prerelease.py"
+          [ ! -f tools/apply_roledeck_render_focus.py ] || cp tools/apply_roledeck_render_focus.py "$BUNDLE/config/apply_roledeck_render_focus.py"
           [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
           [ ! -f tools/patch_payload/roledeck_smart_controls.py.gz.b64 ] || cp tools/patch_payload/roledeck_smart_controls.py.gz.b64 "$BUNDLE/config/roledeck_smart_controls.py.gz.b64"
           for part in tools/patch_payload/roledeck_smart_part*.b64; do
@@ -262,7 +265,7 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, background-safe Game Vault conversion, role-aware in-game Settings/Save & Play routing, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Built-in in-game Session Hub navigation now reorders the existing Hub activity rather than CLEAR_TOP-destroying live RoleSlot activities; the existing role tasks/processes are preserved for tab switching and returning from the Hub.
+          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, background-safe Game Vault conversion, role-aware in-game Settings/Save & Play routing, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Profile tabs keep stable click targets during status refresh, use shared-task Activity reordering, and disable hidden Canvas/GL rendering while retaining the background MIDlet process; rendering resumes on return without restarting the profile.
           - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation. Normal Android Home/background lifecycle still uses J2ME pauseApp/resumeApp; Android may reclaim background processes under severe memory pressure, so uninterrupted execution after OS reclamation is not promised.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
@@ -338,7 +341,7 @@ jobs:
                 '- Package: com.nidzgamingtv.roledeck',
                 '- Universal ABIs: arm64-v8a, armeabi-v7a, x86, x86_64',
                 '- Minimum Android: 10 / API 29',
-                '- Profile tab click-target stability and shared-task switching fix included.',
+                '- Profile tab click-target stability, shared-task switching, and inactive-profile Canvas/GL render suppression included.',
                 '- Android foreground-service protection is user-visible; OEM force-stop and severe memory reclamation remain possible.',
                 '- Debug-signed preview. Export old J2ME Loader data and import the ZIP backup in RoleDeck before uninstalling the old app.',
                 '- Not a production-signed release.'
