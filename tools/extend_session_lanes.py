@@ -32,14 +32,14 @@ def main() -> int:
     source = replace_exact(source, "lane > 8", "lane > 32", 3, "Raise supported lane validation")
     source = replace_exact(source, "range(1, 9)", "range(1, 33)", 2, "Generate thirty-two manifest/activity entries")
     source = replace_exact(source, "Declare eight reusable Android session process lanes", "Declare thirty-two reusable Android session process lanes", 1, "Update manifest description")
-    mapping_anchor = "case 8: return RoleSlot8Activity.class;\\n            default:"
-    mapping_cases = "\\n".join(
+    mapping_anchor = "case 8: return RoleSlot8Activity.class;\n            default:"
+    mapping_cases = "\n".join
         f"            case {lane}: return RoleSlot{lane}Activity.class;"
         for lane in range(9, 33)
     )
     expanded_mapping = (
-        "case 8: return RoleSlot8Activity.class;\\n"
-        + mapping_cases + "\\n            default:"
+        "case 8: return RoleSlot8Activity.class;\n"
+        + mapping_cases + "\n            default:"
     )
     source = replace_exact(
         source, mapping_anchor, expanded_mapping, 1,
@@ -91,8 +91,8 @@ def main() -> int:
     source = replace_exact(source, "All 8 session processes are in use.", "All 32 session processes are in use.", 2, "Update process-pool messages")
     source = replace_exact(
         source,
+        "and eight isolated runtime process lanes with per-profile storage.",
         "and thirty-two isolated runtime process lanes with PSS/thermal-aware admission and per-profile storage.",
-        "and twelve reusable runtime process lanes (up to ten active sessions when RAM permits) with per-profile storage.",
         1,
         "Update patch result summary",
     )
