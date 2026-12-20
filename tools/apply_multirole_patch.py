@@ -578,7 +578,7 @@ public final class AccountManagerFragment extends Fragment {
         new AlertDialog.Builder(requireContext())
             .setTitle("Memory usage")
             .setMessage(String.format(Locale.US,
-                "App RAM: %.1f MB\nJava heap: %.1f / %.0f MB\n\nThe current Android runtime controls the heap limit; a custom per-account memory cap is not implemented yet.",
+                "App RAM: %.1f MB\\nJava heap: %.1f / %.0f MB\\n\\nThe current Android runtime controls the heap limit; a custom per-account memory cap is not implemented yet.",
                 ram, used, max))
             .setPositiveButton(android.R.string.ok, null).show();
     }
