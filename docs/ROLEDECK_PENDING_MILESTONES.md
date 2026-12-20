@@ -22,6 +22,18 @@ Scope limitation: this controls Java networking APIs that consult \`ProxySelecto
 
 The Session Hub stores a comma-separated sequence of supported key presses for each profile. The in-game menu exposes **Play profile macro**. Playback requires an explicit user action, is limited to 16 key presses and an 80–500 ms inter-press delay, and stops issuing input when the activity is finishing. It does not run in the background, loop unattended or automate network actions. Supported tokens are \`UP\`, \`DOWN\`, \`LEFT\`, \`RIGHT\`, \`FIRE\`, \`A\`, \`B\`, \`SOFT_LEFT\`, \`SOFT_RIGHT\` and \`0\`–\`9\`.
 
+## Original RoleDeck Studio interface
+
+The settings experience has been redesigned as a RoleDeck-owned workspace:
+- Distinct graphite/orchid/citrus theme and game identity header.
+- Live resolution, renderer and control summary.
+- Horizontal jumps for Display, Type, Controls, Sound, Performance and System.
+- One-tap access to resolution presets, font presets and key mappings.
+- Fixed Save & Play / Save Profile Preset action dock.
+- Advanced system-property editor collapsed by default and opened only on demand.
+
+The settings model and existing engine controls are preserved; this is a presentation and navigation redesign, not a replacement emulator implementation.
+
 ## Not claimed as completed
 
 ### Unbounded simultaneous sessions
