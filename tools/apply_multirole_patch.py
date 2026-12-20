@@ -323,6 +323,9 @@ public final class AccountManagerFragment extends Fragment {
     private final Set<Integer> selectedSlots = new HashSet<>();
     private SharedPreferences accounts;
     private LinearLayout accountList;
+    private LinearLayout roleTabs;
+    private int selectedSlot = 1;
+    private int lastRoleStateMask = -1;
     private TextView title;
     private TextView cpuValue;
     private TextView ramValue;
@@ -443,6 +446,15 @@ public final class AccountManagerFragment extends Fragment {
         page.addView(metrics);
         line(page);
 
+        HorizontalScrollView tabsScroll = new HorizontalScrollView(requireContext());
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        roleTabs = linear(true);
+        roleTabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabsScroll.addView(roleTabs);
+        page.addView(tabsScroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        line(page);
+
         ScrollView listScroll = new ScrollView(requireContext());
         listScroll.setFillViewport(true);
         accountList = linear(false);
@@ -476,6 +488,7 @@ public final class AccountManagerFragment extends Fragment {
     @Override public void onDestroyView() {
         handler.removeCallbacks(metricsTicker);
         accountList = null;
+        roleTabs = null;
         root = null;
         super.onDestroyView();
     }
@@ -488,20 +501,41 @@ public final class AccountManagerFragment extends Fragment {
     }
 
     private void renderAccounts() {
-        if (accountList == null || accounts == null) return;
+        if (accountList == null || roleTabs == null || accounts == null) return;
         accountList.removeAllViews();
+        roleTabs.removeAllViews();
         int count = enabledCount();
+        if (!accounts.getBoolean("enabled_" + selectedSlot, false)) {
+            selectedSlot = 0;
+            for (int slot = 1; slot <= MAX_SLOTS; slot++) {
+                if (accounts.getBoolean("enabled_" + slot, false)) {
+                    selectedSlot = slot;
+                    break;
+                }
+            }
+        }
         if (title != null) title.setText("KNIGHTONLINE • SESSION HUB (" + count + "/2)");
         for (int slot = 1; slot <= MAX_SLOTS; slot++) {
             if (accounts.getBoolean("enabled_" + slot, false)) {
-                accountList.addView(buildAccountCard(slot));
+                final int targetSlot = slot;
+                String accountName = accounts.getString("name_" + slot, "Account " + slot);
+                boolean selected = slot == selectedSlot;
+                roleTabs.addView(actionButton(
+                    (selected ? "●  " : "○  ") + "SLOT " + slot + "  " + accountName,
+                    selected ? Color.rgb(145, 105, 24) : Color.rgb(36, 54, 78),
+                    () -> {
+                        selectedSlot = targetSlot;
+                        renderAccounts();
+                    }));
             }
         }
         if (count == 0) {
-            TextView empty = label("No accounts yet. Tap Add to create one.", 15, MUTED, false);
+            TextView empty = label("No accounts yet. Add a slot, then choose the KnightOnline game for it.", 15, MUTED, false);
             empty.setGravity(Gravity.CENTER);
             accountList.addView(empty, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(100)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
+        } else {
+            accountList.addView(buildAccountCard(selectedSlot));
         }
     }
 
@@ -639,8 +673,12 @@ public final class AccountManagerFragment extends Fragment {
         cpuValue.setText(String.format(Locale.US, "CPU: %.1f%%", cpu));
         ramValue.setText(String.format(Locale.US, "RAM: %.1f MB", ramMb));
         javaValue.setText(String.format(Locale.US, "JAVA: %.1f/%.0f MB", javaUsed, javaMax));
-        tabValue.setText("SLOTS: " + activeCount() + "/" + MAX_SLOTS);
-        if (accountList != null) renderAccounts();
+        int roleStateMask = (isRoleRunning(1) ? 1 : 0) | (isRoleRunning(2) ? 2 : 0);
+        tabValue.setText("RUNNING: " + Integer.bitCount(roleStateMask) + "/" + MAX_SLOTS);
+        if (roleStateMask != lastRoleStateMask) {
+            lastRoleStateMask = roleStateMask;
+            if (accountList != null) renderAccounts();
+        }
     }
 
     private void showMemory() {
@@ -679,6 +717,7 @@ public final class AccountManagerFragment extends Fragment {
                 if (name.isEmpty()) name = "Account " + slot;
                 accounts.edit().putString("name_" + slot, name)
                     .putBoolean("enabled_" + slot, true).apply();
+                selectedSlot = slot;
                 renderAccounts();
                 updateMetrics();
             }).show();
