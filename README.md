@@ -11,6 +11,16 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 - **Memory Guard:** the default Low RAM Priority mode admits fewer simultaneous games on smaller devices. Balanced mode can allow more sessions when the device has enough free memory.
 - **Simple controls:** Game, Setup, Launch/Return, Stop & free RAM, Rename, and Remove profile.
 
+## Live profile switching
+
+Each of the twelve runtime lanes has its **own Android task affinity** as well as its isolated process. This prevents Android from reusing one profile's single-task activity stack and clearing another profile when a tab is opened.
+
+When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles.
+
+Ordinary Android backgrounding (for example, pressing Home or receiving a phone call) still follows the normal pause lifecycle. The tab-switch suppression is one-shot and expires quickly so it cannot accidentally disable normal pausing.
+
+**Android memory limitation:** Android can still reclaim a background process under severe system-wide memory pressure. No application can guarantee that every heavy game process stays alive indefinitely on a low-RAM device. If Android kills a process, RoleDeck must start that profile again from the game's last saved data; unsaved live progress may be lost. Memory Guard limits how many live sessions may be started, and Stop & free RAM remains an explicit user action.
+
 ## Low-memory design
 
 RoleDeck separates **saved profiles** from **running game sessions**.
@@ -34,7 +44,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Build and recovery
 
 - Workflow: [Build RoleDeck Android Emulator](.github/workflows/build-apk.yml)
-- Unit tests include profile isolation and deterministic RAM-admission policy tests.
+- Unit tests include profile isolation, deterministic RAM-admission policy, and one-shot tab-switch lifecycle tests.
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
