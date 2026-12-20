@@ -7,7 +7,7 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 - **RoleDeck Session Hub:** an original dark-ink and teal interface with a live Memory Guard panel, clear active-session capacity, and simple profile actions.
 - **Saved profile tabs:** create as many named profiles as needed—there is no fixed saved-profile/tab count cap. Every saved profile is rendered in a horizontally scrollable deck and keeps its own game assignment, color identity, deck position, and private save/RMS namespace. Long-press and drag tabs to reorder them.
 - **Game Vault:** import a local Java game archive once, convert it once, and assign the shared converted game to multiple profiles.
-- **In-game profile strip:** switch back to the Session Hub or another saved profile without losing the profile tabs.
+- **In-game profile strip:** a pinned **Manager** tab appears before Profile 1 and returns directly to the main RoleDeck Session Hub. The current game process is preserved while the manager opens; saved profile tabs follow it.
 - **Memory Guard:** there is no fixed two-session ceiling. It estimates live-game capacity from current available RAM, measured per-session PSS, a protected Android memory reserve, Low RAM Priority, and thermal status. Low RAM Priority is more conservative, but still recalculates the allowance before every launch.
 - **Profile Deck:** six saved color identities, matching initials/avatar accents, native drag-and-drop tab reordering, and Move earlier/later controls for accessibility.
 - **Simple controls:** Game, Setup, Launch/Return, Stop & free RAM, Rename, Personalize color, Reorder, and Remove profile.
@@ -16,11 +16,15 @@ RoleDeck is an Android environment for organizing and running multiple Java game
 
 Each saved profile has its own accent color and persistent position in the tab strip. Long-press a tab and drag it before another profile to change the order; Move earlier and Move later controls provide an accessible alternative. New profiles receive a palette color automatically, and users can choose Teal, Blue, Amber, Violet, Rose, or Mint. The v2-to-v3 SQLite migration adds only color and order columns to the existing profile table; it does not reset or recreate profile rows, change IDs, or move game/RMS/private save data.
 
+## Single Recent Apps entry and Manager navigation
+
+Every RoleSlot task is excluded from Android Recents in the manifest and re-applies exclusion when its game Activity resumes. The main `MainActivity` also scans and excludes RoleSlot tasks on every resume—not only when the Session Hub fragment is visible—so this cleanup still runs while the manager is showing Game Vault or an import screen. The in-game **Manager** tab returns to the existing MainActivity Session Hub with the current profile selected. This avoids requiring the user to find a second card to get back to the manager. OEM Recent Apps implementations may still need physical-device validation.
+
 ## Live profile switching
 
 Each of the twelve runtime lanes has its **own Android task affinity** as well as its isolated process. This prevents Android from reusing one profile's single-task activity stack and clearing another profile when a tab is opened.
 
-When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles.
+When a saved profile is already running, RoleDeck now brings that exact Android task to the foreground. It does not send another MIDlet launch intent. During an intentional profile-tab or Session Hub switch, RoleDeck also skips the outgoing MIDlet's `pauseApp()` callback; some older games treat the following `startApp()` as a fresh login/start screen even though the process still exists. The session therefore stays loaded while the user moves between RoleDeck profiles. The first chip in the in-game strip is **Manager**. It sends the existing `ACTION_SHOW_HUB` navigation to the app's single MainActivity task with the current profile selected, so users can return to Game Vault/profile management directly instead of manually switching Recent Apps cards. The pause-preservation marker is set before navigation, and the game process is not finished.
 
 Ordinary Android backgrounding (for example, pressing Home or receiving a phone call) still follows the normal pause lifecycle. The tab-switch suppression is one-shot and expires quickly so it cannot accidentally disable normal pausing.
 
@@ -67,7 +71,7 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 ## Build and recovery
 
 - Workflow: [Build RoleDeck Android Emulator](.github/workflows/build-apk.yml)
-- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, one-shot tab-switch lifecycle tests, profile color validation, and profile tab reordering.
+- Unit tests include profile isolation, deterministic RAM-admission policy, PSS-aware capacity calculations, thermal throttling, one-shot tab-switch lifecycle tests, profile color validation, profile tab reordering, and source-patch verification for the pinned Manager tab and Recent Apps task cleanup.
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
