@@ -1,5 +1,7 @@
 package javax.microedition.shell;
 
+import android.content.Context;
+import android.content.Intent;
 import android.view.View;
 
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
