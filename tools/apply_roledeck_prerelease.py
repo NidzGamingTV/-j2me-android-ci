@@ -501,7 +501,13 @@ def main() -> int:
         '\t\tthis.mainClass = mainClass;\n'
         '\t\tthis.runtimeContext = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
         '\t\tif (SessionWorkerLifecycle.isWorkerMode()) {\n'
-        '\t\t\tsetUncaughtExceptionHandler((thread, error) -> SessionWorkerLifecycle.notifyWorkerFailed(error));\n'
+        '\t\t\tsetUncaughtExceptionHandler((thread, error) -> {\n'
+        '\t\t\t\tMidletThread failed = instance;\n'
+        '\t\t\t\tinstance = null;\n'
+        '\t\t\t\tstartAfterDestroy = null;\n'
+        '\t\t\t\tif (failed != null) failed.state = DESTROYED;\n'
+        '\t\t\t\tSessionWorkerLifecycle.notifyWorkerFailed(error);\n'
+        '\t\t\t});\n'
         '\t\t}\n'
         '\t\tstart();',
         "Capture worker context and worker-local failure handler before the MIDlet thread starts",
@@ -863,8 +869,13 @@ def main() -> int:
         raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
     if 'SessionWorkerLifecycle.notifyWorkerDestroyed()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown does not report worker completion to the host")
-    if 'setUncaughtExceptionHandler((thread, error) -> SessionWorkerLifecycle.notifyWorkerFailed(error))' not in midlet_thread.read_text(encoding="utf-8"):
-        raise RuntimeError("MIDlet thread does not route worker crashes to its host callback")
+    midlet_thread_after = midlet_thread.read_text(encoding="utf-8")
+    for token in ("setUncaughtExceptionHandler((thread, error) -> {",
+                  "instance = null;",
+                  "startAfterDestroy = null;",
+                  "SessionWorkerLifecycle.notifyWorkerFailed(error);"):
+        if token not in midlet_thread_after:
+            raise RuntimeError(f"MIDlet thread worker crash cleanup is missing: {token}")
     for token in (
         "SessionRuntimeScope.run(runtimeContext",
         "SessionRuntimeScope.call(runtimeContext",
