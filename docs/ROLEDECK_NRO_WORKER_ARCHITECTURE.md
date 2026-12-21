@@ -175,7 +175,17 @@ The following executable foundation is added to the RoleDeck source tree:
 - `SessionWorker`: parent-loaded contract for a profile worker and its host-visible render surface.
 - `SessionWorkerManager`: persistent worker registry; tab selection changes render focus only; adding a worker does not disturb the active worker; inactive workers can receive explicit bounded update ticks; explicit Stop is scoped to the requested worker.
 - `SessionWorkerClassLoader`: Android DexClassLoader wrapper that searches the selected game's DEX before the installed engine APK. Android/AndroidX/host application classes remain parent-loaded; mutable MIDP/J2ME and known vendor APIs are child-first.
-- Seven manager unit tests and four class-loading policy tests.
+- Seven manager unit tests and **five** class-loading policy tests.
 - The existing RoleSlot launch path is deliberately unchanged. The new worker primitives are not yet connected to MIDlet creation, the Android host Activity, display/input routing or RMS.
 
 This checkpoint proves the manager contract and class-loading namespace policy compile and pass local JVM tests. It does **not** yet prove two live MIDlets can run concurrently in one process. A real loader proof must next load the same runtime class through two worker loaders and confirm distinct Class identities and isolated static state on Android ART.
+
+## Class-loading boundary correction — Phase-1 follow-up
+
+The first policy draft treated unknown application classes as parent-first. That would prevent games whose converted DEX uses ordinary packages such as `com.example.game`, `net.vendor.game`, `org.example.game` or the default package from being discovered by the worker loader. The policy now tries the worker path first for every non-platform, non-host class; the path order remains game DEX first, then the installed engine APK, with parent fallback when the class is absent.
+
+Manifest-declared host components remain parent-loaded, including `MicroActivity` and `NotificationBroadcastReceiver`. Android/AndroidX, Java/Kotlin platform APIs, Google/Android libraries and the RoleDeck host application remain parent-loaded.
+
+**Known isolation blocker:** `ru.playsoftware.j2meloader.*` is still parent-loaded to preserve host Activities, services, resources and the `SessionWorker` bridge identity. This also leaves mutable engine state such as `config.Config` shared in the parent loader. Do not enable worker-mode MIDlet creation until host components are separated from session-owned engine configuration and that configuration is passed explicitly per worker.
+
+The five class-loading policy tests cover arbitrary game package names, known child-first MIDP/vendor namespaces, parent-loaded platform/host types and the explicit Config blocker. They validate the policy contract only; they are not an Android ART two-loader identity test and do not demonstrate concurrent live MIDlets.
