@@ -939,7 +939,11 @@ def main() -> int:
         "worker.onHostVisibilityChanged(hostVisible)",
         "worker.initialize()",
         "manager.forgetTerminatedWorker(id)",
-        "router.setInputFocus(manager.activeProfileId())",
+        "router.setInputFocus(hostVisible ? active : null)",
+        "router.setInputFocus(active)",
+        "renderActiveWorker(active)",
+        "host.onRenderSurfaceChanged(id, surface)",
+        "host.onRenderSurfaceChanged(id, null)",
         "manager.onHostPaused()",
         "manager.onHostResumed()",
         "manager.profileIds()",
@@ -951,6 +955,15 @@ def main() -> int:
     ):
         if token not in worker_controller_source:
             raise RuntimeError(f"Worker host controller is missing coordinated behavior: {token}")
+    for token in (
+        "workerTitles.put(id, title)",
+        "manager.renderSurface(id)",
+        "View surface = candidate instanceof View",
+        "displayedProfileId = id",
+        "hostVisible && profileId.equals(manager.activeProfileId())",
+    ):
+        if token not in worker_controller_source:
+            raise RuntimeError(f"Worker host controller UI routing is missing: {token}")
     if "import javax.microedition." in worker_controller_source:
         raise RuntimeError("Parent-loaded worker controller must not import child-loaded J2ME types")
     if "implements SessionWorker, SessionWorkerHostRouter.WorkerResultTarget" not in worker_handle_source:
