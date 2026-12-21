@@ -883,6 +883,8 @@ def main() -> int:
         raise RuntimeError("Parent-loaded worker router must not import child-loaded J2ME types")
     for token in (
         "implements SessionWorkerHostRouter.PlatformCallbacks",
+        "createAndRegisterWorker(",
+        "SessionWorkerBridge.createWorker(",
         "registerAndInitialize(SessionWorkerHandle worker)",
         "manager.register(worker)",
         "worker.onHostVisibilityChanged(hostVisible)",
@@ -950,7 +952,8 @@ def main() -> int:
             or not controller_test_path.is_file()):
         raise RuntimeError("NRO worker manager/loader/bridge/lifecycle regression tests were not copied into the runtime")
     controller_test_source = controller_test_path.read_text(encoding="utf-8")
-    for token in ("controllerCoordinatesInitializationFocusInputAndHostLifecycle",
+    for token in ("createRegisteredWorker(",
+                  "controllerCoordinatesInitializationFocusInputAndHostLifecycle",
                   "stopAllCleansRouterAndManagerRegistrations",
                   "failedInitializationCleansOnlyThePartialWorker"):
         if token not in controller_test_source:
