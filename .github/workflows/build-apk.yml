@@ -51,7 +51,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/audit_runtime_isolation.py
+          python3 -m py_compile tools/audit_runtime_isolation.py tools/test_audit_runtime_isolation.py
+          python3 tools/test_audit_runtime_isolation.py
           python3 tools/audit_runtime_isolation.py roledeck-engine --report "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json"
 
       - name: Apply RoleDeck runtime extension and branding
@@ -214,6 +215,7 @@ jobs:
           mkdir -p "$BUNDLE/config" "$BUNDLE/apk"
           [ ! -f README.md ] || cp README.md "$BUNDLE/config/README.md"
           [ ! -f tools/audit_runtime_isolation.py ] || cp tools/audit_runtime_isolation.py "$BUNDLE/config/audit_runtime_isolation.py"
+          [ ! -f tools/test_audit_runtime_isolation.py ] || cp tools/test_audit_runtime_isolation.py "$BUNDLE/config/test_audit_runtime_isolation.py"
           [ ! -f "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" ] || cp "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" "$BUNDLE/config/"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
