@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import javax.microedition.shell.RoleSessionContext;
+import javax.microedition.shell.MicroActivity;
 
 /**
  * Stable, accessible in-game tab strip for switching between saved RoleDeck profiles.
@@ -134,7 +135,7 @@ public final class SessionTabsOverlay {
     }
 
     private void updateTabStates(List<SessionAccountStore.Profile> profiles) {
-        String selectedId = RoleSessionContext.getProfileId();
+        String selectedId = selectedProfileId();
         for (SessionAccountStore.Profile profile : profiles) {
             TextView tab = profileTabs.get(profile.id);
             if (tab == null) continue;
@@ -149,6 +150,17 @@ public final class SessionTabsOverlay {
                 "Switch to profile " + profile.name + (selected ? ", current profile" : ""));
             if (selected) keepSelectedTabVisible(tab);
         }
+    }
+
+    private String selectedProfileId() {
+        if (context instanceof MicroActivity) {
+            SessionWorkerHostController controller =
+                ((MicroActivity) context).getWorkerHostController();
+            if (controller != null && controller.activeProfileId() != null) {
+                return controller.activeProfileId();
+            }
+        }
+        return RoleSessionContext.getProfileId();
     }
 
     /** Keep the active profile tab in view when the deck contains more tabs than fit. */
