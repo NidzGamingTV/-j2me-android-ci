@@ -56,44 +56,72 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
 
     @Override
     public void initialize() throws Exception {
-        if (!(host.androidContext() instanceof MicroActivity)) {
-            throw new IllegalStateException("worker host must be the parent MicroActivity");
+        String stage = "validate host context";
+        try {
+            if (!(host.androidContext() instanceof MicroActivity)) {
+                throw new IllegalStateException("worker host must be the parent MicroActivity");
+            }
+            stage = "bind worker Activity context";
+            activity = (MicroActivity) host.androidContext();
+            if (activity == null) throw new IllegalStateException("worker Activity context is null");
+            ContextHolder.setCurrentActivity(activity);
+
+            stage = "create worker render surface";
+            root = new FrameLayout(activity);
+            root.setFocusable(true);
+            root.setFocusableInTouchMode(true);
+            root.setClipChildren(true);
+            overlay = new OverlayView(activity, null);
+            overlay.setVisibility(true);
+
+            stage = "validate converted game directory";
+            File gameDirectory = new File(spec.gameDexPath()).getParentFile();
+            if (gameDirectory == null || !gameDirectory.isDirectory()) {
+                throw new IllegalStateException("profile converted-game directory is missing");
+            }
+
+            stage = "construct MicroLoader";
+            loader = new MicroLoader(activity, gameDirectory.getAbsolutePath());
+
+            stage = "load profile configuration";
+            if (!loader.init()) {
+                throw new IllegalStateException("could not initialize the selected game's configuration");
+            }
+
+            stage = "apply profile configuration";
+            loader.applyConfiguration();
+
+            stage = "attach virtual keyboard and overlay";
+            keyboard = ContextHolder.getVk();
+            if (keyboard != null) {
+                keyboard.setView(overlay);
+                overlay.addLayer(keyboard);
+            }
+            SessionWorkerLifecycle.setOverlayView(overlay);
+            instance = this;
+
+            stage = "read converted MIDlet descriptor";
+            LinkedHashMap<String, String> midlets = loader.loadMIDletList();
+            if (midlets.isEmpty()) {
+                throw new IllegalStateException("the selected game contains no MIDlet entry");
+            }
+
+            stage = "select MIDlet entry point";
+            String mainClass = chooseMainClass(midlets, spec.mainClassName());
+
+            stage = "create MIDlet thread";
+            MidletThread.create(loader, mainClass);
+            MidletThread.resumeApp();
+
+            // The child MIDlet thread posts INIT asynchronously. The host's onResume
+            // will deliver the first START signal after this worker has registered.
+            stage = "publish MIDlet title";
+            SessionWorkerLifecycle.updateTitle(midlets.get(mainClass));
+        } catch (Exception failure) {
+            throw new IllegalStateException(
+                "worker initialization stage '" + stage + "' failed: " + failure,
+                failure);
         }
-        activity = (MicroActivity) host.androidContext();
-        ContextHolder.setCurrentActivity(activity);
-
-        root = new FrameLayout(activity);
-        root.setFocusable(true);
-        root.setFocusableInTouchMode(true);
-        root.setClipChildren(true);
-        overlay = new OverlayView(activity, null);
-        overlay.setVisibility(true);
-
-        File gameDirectory = new File(spec.gameDexPath()).getParentFile();
-        if (gameDirectory == null || !gameDirectory.isDirectory()) {
-            throw new IllegalStateException("profile converted-game directory is missing");
-        }
-        loader = new MicroLoader(activity, gameDirectory.getAbsolutePath());
-        if (!loader.init()) throw new IllegalStateException("could not initialize the selected game's configuration");
-        loader.applyConfiguration();
-
-        keyboard = ContextHolder.getVk();
-        if (keyboard != null) {
-            keyboard.setView(overlay);
-            overlay.addLayer(keyboard);
-        }
-        SessionWorkerLifecycle.setOverlayView(overlay);
-        instance = this;
-
-        LinkedHashMap<String, String> midlets = loader.loadMIDletList();
-        if (midlets.isEmpty()) throw new IllegalStateException("the selected game contains no MIDlet entry");
-        String mainClass = chooseMainClass(midlets, spec.mainClassName());
-        MidletThread.create(loader, mainClass);
-        MidletThread.resumeApp();
-
-        // The child MIDlet thread posts INIT asynchronously. The host's onResume
-        // will deliver the first START signal after this worker has registered.
-        SessionWorkerLifecycle.updateTitle(midlets.get(mainClass));
     }
 
     private static String chooseMainClass(Map<String, String> entries, String requested) {
