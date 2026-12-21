@@ -880,6 +880,7 @@ def main() -> int:
         "implements SessionWorkerHostRouter.PlatformCallbacks",
         "registerAndInitialize(SessionWorkerHandle worker)",
         "manager.register(worker)",
+        "worker.onHostVisibilityChanged(hostVisible)",
         "worker.initialize()",
         "manager.forgetTerminatedWorker(id)",
         "router.setInputFocus(manager.activeProfileId())",
