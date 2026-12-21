@@ -404,6 +404,14 @@ def main() -> int:
     )
     replace_once(
         micro_loader,
+        '            final String[] propLines = params.systemProperties.split("\\n");',
+        '            String configuredProperties = params.systemProperties == null ? "" : params.systemProperties;\\n'
+        '            final String[] propLines = configuredProperties.split("\\n");',
+        "Allow older profile configs that do not contain SystemProperties",
+    )
+
+    replace_once(
+        micro_loader,
         '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
         '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
         '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
