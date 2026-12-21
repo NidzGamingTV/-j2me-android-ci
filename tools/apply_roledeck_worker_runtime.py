@@ -83,6 +83,7 @@ def main() -> int:
         "SessionWorkerHostController.java",
         "SessionTabsOverlay.java",
         "SessionWorkerCommandReceiver.java",
+        "SessionWorkerDiagnostics.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
@@ -351,6 +352,7 @@ def main() -> int:
                 for (java.util.Map.Entry<String, String> failure : queue.failureDetails().entrySet()) {
                     android.util.Log.e("RoleDeckWorkerRestore",
                         "Worker startup failed for profile " + failure.getKey() + ":\n" + failure.getValue());
+                    SessionWorkerDiagnostics.append(this, failure.getKey(), failure.getValue());
                 }
                 String failedId = queue.failedProfileIds().get(0);
                 String detail = queue.failureDetail(failedId);
@@ -618,11 +620,49 @@ def main() -> int:
     hub = java / "ru/playsoftware/j2meloader/AccountManagerFragment.java"
     replace_once(
         hub,
+        "        page.addView(actions);\n        space(page, 8);",
+        "        page.addView(actions);\n"
+        "        LinearLayout diagnosticsActions = row();\n"
+        "        diagnosticsActions.addView(action(\"Copy launch diagnostics\", SURFACE_ALT, this::copyWorkerDiagnostics));\n"
+        "        page.addView(diagnosticsActions);\n"
+        "        space(page, 8);",
+        "Add a one-tap Session Hub action to copy saved worker startup diagnostics",
+    )
+    replace_once(
+        hub,
         "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n",
         "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n"
         "import ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher;\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\n",
-        "Import the shared worker session registry into the Manager UI",
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerDiagnostics;\n"
+        "import android.content.ClipData;\n"
+        "import android.content.ClipboardManager;\n",
+        "Import the shared worker session registry and diagnostics clipboard API",
+    )
+    replace_once(
+        hub,
+        "    private void renderProfiles() {",
+        """    private void copyWorkerDiagnostics() {
+        String diagnostics = SessionWorkerDiagnostics.read(requireContext());
+        if (diagnostics == null || diagnostics.trim().isEmpty()) {
+            Toast.makeText(requireContext(), "No worker startup diagnostics have been saved yet.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager)
+            requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(requireContext(), "Clipboard is unavailable.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("RoleDeck launch diagnostics", diagnostics));
+        Toast.makeText(requireContext(), "Launch diagnostics copied. Paste them into ChatGPT.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void renderProfiles() {""",
+        "Add a Session Hub diagnostics clipboard action",
     )
     replace_once(
         hub,
@@ -898,6 +938,10 @@ def main() -> int:
     activity_source = activity.read_text(encoding="utf-8")
     if 'Log.e("RoleDeckWorkerRestore"' not in activity_source:
         raise RuntimeError("Worker startup failures are not written to logcat")
+    if "SessionWorkerDiagnostics.append(this, failure.getKey(), failure.getValue())" not in activity_source:
+        raise RuntimeError("Worker startup failures are not persisted to app-private diagnostics")
+    if "copyWorkerDiagnostics()" not in hub.read_text(encoding="utf-8"):
+        raise RuntimeError("Session Hub is missing the diagnostics clipboard action")
 
     print("PASS: MainActivity/Manager and one MicroActivity host share the default Android application process")
     print("PASS: each worker owns MIDlet lifecycle, Display/Canvas, EventQueue, overlay and isolated ClassLoader")
