@@ -24,6 +24,7 @@ public final class SessionWorkerBridgeTest {
     @Before public void resetLifecycleBeforeTest() {
         SessionWorkerLifecycle.resetForTests();
         FakeFactory.lastWorker = null;
+        FakeFactory.nextWorkerProfileId = null;
     }
 
     @After public void resetLifecycleAfterTest() {
@@ -71,10 +72,13 @@ public final class SessionWorkerBridgeTest {
 
     public static final class FakeFactory implements SessionWorkerBridge.Factory {
         static FakeWorker lastWorker;
+        static String nextWorkerProfileId;
 
         @Override public SessionWorkerBridge.Worker create(
                 SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
-            lastWorker = new FakeWorker(spec.profileId());
+            String workerId = nextWorkerProfileId == null
+                ? spec.profileId() : nextWorkerProfileId;
+            lastWorker = new FakeWorker(workerId);
             return lastWorker;
         }
     }
@@ -225,8 +229,10 @@ public final class SessionWorkerBridgeTest {
     }
 
     @Test public void workerProfileMustMatchTheLaunchContext() {
-        assertThrows(IllegalArgumentException.class,
-            () -> new SessionWorkerHandle(context("profile-a"), new FakeWorker("profile-b")));
+        FakeFactory.nextWorkerProfileId = "profile-b";
+        assertThrows(IllegalStateException.class, () ->
+            SessionWorkerBridge.createWorker(
+                FakeFactory.class.getClassLoader(), spec("profile-a"), new FakeHost()));
     }
 
 }
