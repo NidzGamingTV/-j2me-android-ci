@@ -101,6 +101,8 @@ jobs:
           python3 tools/apply_roledeck_prerelease.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_render_focus.py
           python3 tools/apply_roledeck_render_focus.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_worker_runtime.py
+          python3 tools/apply_roledeck_worker_runtime.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
