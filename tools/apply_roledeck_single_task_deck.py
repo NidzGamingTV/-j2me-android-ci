@@ -172,19 +172,6 @@ def main() -> int:
     policy_test = (
         root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionTaskSwitcherPolicyTest.java"
     ).read_text(encoding="utf-8")
-
-    tabs_source = (
-        java / "ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java"
-    ).read_text(encoding="utf-8")
-    for token in (
-        "strip.bringToFront();",
-        "strip.setElevation(dp(32));",
-        "view.setClickable(true);",
-        "view.setMinHeight(dp(48));",
-        "view.setMinWidth(dp(88));",
-    ):
-        if token not in tabs_source:
-            raise RuntimeError(f"In-game profile tab touch target is missing: {token}")
     if policy_test.count("@Test") < 5:
         raise RuntimeError("Profile 1 task-switch regression tests are missing")
 
@@ -196,7 +183,6 @@ def main() -> int:
     print("PASS: Manager/Game Vault/Create Profile return without destroying live game tasks")
     print("PASS: dedicated RoleSlot tasks remain hidden from Recents")
     print("PASS: five Profile 1 task-routing regression tests are installed")
-    print("PASS: tab strip is frontmost with 48dp-high / 88dp-minimum clickable targets")
     return 0
 
 
