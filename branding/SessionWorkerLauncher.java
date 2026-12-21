@@ -7,7 +7,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.lang.ref.WeakReference;
 
 import javax.microedition.shell.MicroActivity;
@@ -21,7 +20,6 @@ public final class SessionWorkerLauncher {
     public static final String ACTION_STOP_WORKER =
         "com.nidzgamingtv.roledeck.action.STOP_WORKER";
 
-    private static final AtomicBoolean RESTORE_REQUESTED = new AtomicBoolean();
     private static volatile WeakReference<MicroActivity> activeHost =
         new WeakReference<>(null);
 
@@ -70,7 +68,6 @@ public final class SessionWorkerLauncher {
             }
         }
         if (!isProfileWorkerRunning(context, profileId)) return;
-        SessionRestoreStore.markStopped(context, profileId);
         Intent stop = new Intent(ACTION_STOP_WORKER);
         stop.setPackage(context.getPackageName());
         stop.putExtra(EXTRA_ACTIVE_PROFILE_ID, profileId);
@@ -111,7 +108,7 @@ public final class SessionWorkerLauncher {
 
     /** Called by MainActivity once per process resume cycle; a Manager navigation consumes a one-shot suppression marker. */
     public static void restorePreviousSessions(Context context) {
-        if (context == null || !RESTORE_REQUESTED.compareAndSet(false, true)) return;
+        if (context == null) return;
         if (SessionRestoreStore.consumeManagerNavigation(context)) return;
 
         SessionRestoreStore.Snapshot snapshot = SessionRestoreStore.snapshot(context);
