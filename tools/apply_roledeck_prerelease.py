@@ -450,50 +450,50 @@ def main() -> int:
     # the parent Activity, relaunching another MIDlet or killing the Android process.
     replace_once(
         midlet_thread,
-        '\\tpublic static void notifyDestroyed() {\\n\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n',
-        '\\tpublic static void notifyDestroyed() {\\n'
-        '\\t\\tif (SessionWorkerLifecycle.isWorkerMode()) {\\n'
-        '\\t\\t\\tMidletThread completed = instance;\\n'
-        '\\t\\t\\tinstance = null;\\n'
-        '\\t\\t\\tstartAfterDestroy = null;\\n'
-        '\\t\\t\\tif (completed != null) {\\n'
-        '\\t\\t\\t\\tcompleted.state = DESTROYED;\\n'
-        '\\t\\t\\t\\tcompleted.quitSafely();\\n'
-        '\\t\\t\\t}\\n'
-        '\\t\\t\\tSessionWorkerLifecycle.notifyWorkerDestroyed();\\n'
-        '\\t\\t\\treturn;\\n'
-        '\\t\\t}\\n'
-        '\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n',
+        '\tpublic static void notifyDestroyed() {\n\t\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\n',
+        '\tpublic static void notifyDestroyed() {\n'
+        '\t\tif (SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tMidletThread completed = instance;\n'
+        '\t\t\tinstance = null;\n'
+        '\t\t\tstartAfterDestroy = null;\n'
+        '\t\t\tif (completed != null) {\n'
+        '\t\t\t\tcompleted.state = DESTROYED;\n'
+        '\t\t\t\tcompleted.quitSafely();\n'
+        '\t\t\t}\n'
+        '\t\t\tSessionWorkerLifecycle.notifyWorkerDestroyed();\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\n',
         "Keep MIDlet notifyDestroyed worker-local and report completion to the host",
     )
     replace_once(
         midlet_thread,
-        '\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n'
-        '\\t\\tnew Thread(() -> {\\n'
-        '\\t\\t\\ttry {\\n'
-        '\\t\\t\\t\\tThread.sleep(1000);\\n'
-        '\\t\\t\\t} catch (InterruptedException e) {\\n'
-        '\\t\\t\\t\\te.printStackTrace();\\n'
-        '\\t\\t\\t}\\n'
-        '\\t\\t\\tProcess.killProcess(Process.myPid());\\n'
-        '\\t\\t}, "ForceDestroyTimer").start();\\n'
-        '\\t\\tMicroActivity activity = ContextHolder.getActivity();\\n'
-        '\\t\\tif (activity != null) {\\n'
-        '\\t\\t\\tDisplayable current = activity.getCurrent();\\n',
-        '\\t\\tif (!SessionWorkerLifecycle.isWorkerMode()) {\\n'
-        '\\t\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n'
-        '\\t\\t\\tnew Thread(() -> {\\n'
-        '\\t\\t\\t\\ttry {\\n'
-        '\\t\\t\\t\\t\\tThread.sleep(1000);\\n'
-        '\\t\\t\\t\\t} catch (InterruptedException e) {\\n'
-        '\\t\\t\\t\\t\\te.printStackTrace();\\n'
-        '\\t\\t\\t\\t}\\n'
-        '\\t\\t\\t\\tProcess.killProcess(Process.myPid());\\n'
-        '\\t\\t\\t}, "ForceDestroyTimer").start();\\n'
-        '\\t\\t}\\n'
-        '\\t\\tjavax.microedition.lcdui.Display display = javax.microedition.lcdui.Display.getDisplay(null);\\n'
-        '\\t\\tif (display != null) {\\n'
-        '\\t\\t\\tDisplayable current = display.getCurrent();\\n',
+        '\t\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\n'
+        '\t\tnew Thread(() -> {\n'
+        '\t\t\ttry {\n'
+        '\t\t\t\tThread.sleep(1000);\n'
+        '\t\t\t} catch (InterruptedException e) {\n'
+        '\t\t\t\te.printStackTrace();\n'
+        '\t\t\t}\n'
+        '\t\t\tProcess.killProcess(Process.myPid());\n'
+        '\t\t}, "ForceDestroyTimer").start();\n'
+        '\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\tif (activity != null) {\n'
+        '\t\t\tDisplayable current = activity.getCurrent();\n',
+        '\t\tif (!SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\n'
+        '\t\t\tnew Thread(() -> {\n'
+        '\t\t\t\ttry {\n'
+        '\t\t\t\t\tThread.sleep(1000);\n'
+        '\t\t\t\t} catch (InterruptedException e) {\n'
+        '\t\t\t\t\te.printStackTrace();\n'
+        '\t\t\t\t}\n'
+        '\t\t\t\tProcess.killProcess(Process.myPid());\n'
+        '\t\t\t}, "ForceDestroyTimer").start();\n'
+        '\t\t}\n'
+        '\t\tjavax.microedition.lcdui.Display display = javax.microedition.lcdui.Display.getDisplay(null);\n'
+        '\t\tif (display != null) {\n'
+        '\t\t\tDisplayable current = display.getCurrent();\n',
         "Avoid process-wide kill timer and parent Displayable access in worker mode",
     )
 
