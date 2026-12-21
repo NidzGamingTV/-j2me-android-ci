@@ -35,6 +35,7 @@ public final class SessionWorkerHostController
     private final Map<String, String> workerTitles = new LinkedHashMap<>();
     private boolean hostVisible = true;
     private String displayedProfileId;
+    private boolean preservingShutdown;
 
     public SessionWorkerHostController(
             SessionWorkerManager manager, HostCallbacks host, Executor hostExecutor) {
@@ -81,6 +82,9 @@ public final class SessionWorkerHostController
             router.attachWorker(worker);
             worker.onHostVisibilityChanged(hostVisible);
             worker.initialize();
+            if (manager.worker(id) != null) {
+                SessionRestoreStore.markRunning(host.androidContext(), id);
+            }
         } catch (Exception failure) {
             cleanupFailedInitialization(id, failure);
             throw failure;
@@ -106,6 +110,7 @@ public final class SessionWorkerHostController
         String active = manager.activeProfileId();
         router.setInputFocus(hostVisible ? active : null);
         if (hostVisible && active != null) renderActiveWorker(active);
+        if (active != null) SessionRestoreStore.setActive(host.androidContext(), active);
         return changed;
     }
 
@@ -131,6 +136,9 @@ public final class SessionWorkerHostController
         boolean stopped;
         try {
             stopped = manager.stop(id);
+            if (stopped && !preservingShutdown) {
+                SessionRestoreStore.markStopped(host.androidContext(), id);
+            }
         } finally {
             router.detachWorker(id);
             router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
@@ -139,6 +147,23 @@ public final class SessionWorkerHostController
     }
 
     public synchronized void stopAll() {
+        stopAllInternal(true);
+    }
+
+    /** Stop every worker as the :midlet host is being destroyed, preserving the last live-tab snapshot. */
+    public synchronized void shutdownHostPreservingSnapshot() {
+        preservingShutdown = true;
+        stopAllInternal(false);
+    }
+
+    /** Close only the selected tab; other live workers remain registered. */
+    public synchronized boolean closeActiveWorker() {
+        String active = manager.activeProfileId();
+        if (active == null) return false;
+        return stop(active);
+    }
+
+    private synchronized void stopAllInternal(boolean clearRestoreSnapshot) {
         List<String> beforeStop = manager.profileIds();
         try {
             manager.stopAll();
@@ -148,6 +173,9 @@ public final class SessionWorkerHostController
                 router.detachWorker(id);
             }
             router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
+            if (clearRestoreSnapshot && !preservingShutdown) {
+                SessionRestoreStore.clearAll(host.androidContext());
+            }
         }
     }
 
@@ -256,6 +284,7 @@ public final class SessionWorkerHostController
     @Override public void onWorkerDestroyed(String profileId) {
         String id = normalize(profileId);
         manager.forgetTerminatedWorker(id);
+        if (!preservingShutdown) SessionRestoreStore.markStopped(host.androidContext(), id);
         synchronized (this) {
             workerTitles.remove(id);
         }
