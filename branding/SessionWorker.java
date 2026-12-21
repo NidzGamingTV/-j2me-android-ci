@@ -25,6 +25,12 @@ public interface SessionWorker {
      */
     void setRenderEnabled(boolean enabled);
 
+    /**
+     * Notifies this worker that the single Android host Activity is pausing
+     * or resuming. This is not a tab-switch signal; all live workers receive it.
+     */
+    default void onHostVisibilityChanged(boolean visible) { }
+
     /** Whether this MIDlet/runtime supports bounded inactive background ticks. */
     boolean supportsBackgroundUpdates();
 
