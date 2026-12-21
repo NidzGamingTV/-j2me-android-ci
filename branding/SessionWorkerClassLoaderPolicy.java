@@ -38,6 +38,9 @@ public final class SessionWorkerClassLoaderPolicy {
 
     private static final String[] CHILD_FIRST_RUNTIME = {
         "javax.microedition.",
+        "javax.bluetooth.",
+        "javax.obex.",
+        "javax.wireless.messaging.",
         "org.microemu.",
         "com.nokia.",
         "com.siemens.",
@@ -76,12 +79,9 @@ public final class SessionWorkerClassLoaderPolicy {
             return true;
         }
 
-        // The platform javax APIs are parent-owned; only the MIDP namespace is
-        // worker-owned. This avoids duplicating crypto, networking and SQL APIs.
-        if (className.startsWith("javax.")
-            && !className.startsWith("javax.microedition.")) {
-            return true;
-        }
+        // Java SE javax APIs stay parent-loaded through the explicit prefixes
+        // in PARENT_FIRST. J2ME optional APIs (Bluetooth, OBEX, WMA, MIDP) are
+        // worker-loaded so their static state is not shared across profiles.
 
         for (String prefix : PARENT_FIRST) {
             if (className.startsWith(prefix)) return true;
