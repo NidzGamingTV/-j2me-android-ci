@@ -460,8 +460,12 @@ def main() -> int:
         '\tprivate void showCurrent() {\n\t\tContextHolder.getActivity().setCurrent(current);\n\t}',
         '\tprivate void showCurrent() {\n'
         '\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
-        '\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
-        '\t\t\t\tcurrent == null ? null : current.getDisplayableView());\n'
+        '\t\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\t\tif (activity != null) {\n'
+        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(() ->\n'
+        '\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
+        '\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView())));\n'
+        '\t\t\t}\n'
         '\t\t\treturn;\n'
         '\t\t}\n'
         '\t\tContextHolder.getActivity().setCurrent(current);\n'
@@ -1082,7 +1086,9 @@ def main() -> int:
     display_source = display.read_text(encoding="utf-8")
     displayable_source = displayable.read_text(encoding="utf-8")
     for token in ("SessionWorkerLifecycle.publishRenderSurface(",
-                  "current.getDisplayableView()"):
+                  "current.getDisplayableView()",
+                  "activity.runOnUiThread(",
+                  "SessionRuntimeScope.wrapIfBound"):
         if token not in display_source:
             raise RuntimeError(f"Child Display surface bridge is missing: {token}")
     for token in ("SessionWorkerLifecycle.updateTitle(title)",
