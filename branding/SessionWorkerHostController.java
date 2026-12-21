@@ -159,8 +159,10 @@ public final class SessionWorkerHostController
     /** Close only the selected tab; other live workers remain registered. */
     public synchronized boolean closeActiveWorker() {
         String active = manager.activeProfileId();
-        if (active == null) return false;
-        return stop(active);
+        if (active == null || !stop(active)) return false;
+        List<String> remaining = manager.profileIds();
+        if (!remaining.isEmpty()) select(remaining.get(0));
+        return true;
     }
 
     private synchronized void stopAllInternal(boolean clearRestoreSnapshot) {
