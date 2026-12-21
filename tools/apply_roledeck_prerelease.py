@@ -19,25 +19,27 @@ def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) 
 
 
 def set_gradle_property(path: Path, key: str, desired: str | int, accepted: set[str | int], label: str) -> None:
-    """Set one Kotlin-DSL property and accept its already-patched target value."""
+    """Set the matching Kotlin-DSL property, ignoring unrelated assignments with the same name."""
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
     lines = path.read_text(encoding="utf-8").splitlines()
+    accepted_values = {str(value) for value in accepted}
     matches = []
     for index, line in enumerate(lines):
         stripped = line.strip()
         if "=" not in stripped:
             continue
         left, right = stripped.split("=", 1)
-        if left.strip() == key:
-            matches.append((index, right.strip()))
+        if left.strip() != key:
+            continue
+        current = right.strip()
+        if current.startswith('"') and current.endswith('"'):
+            current = current[1:-1]
+        if current in accepted_values:
+            matches.append((index, current))
     if len(matches) != 1:
-        raise RuntimeError(f"{label}: expected exactly one {key} assignment, found {len(matches)} in {path}")
+        raise RuntimeError(f"{label}: expected exactly one recognized {key} assignment, found {len(matches)} in {path}")
     index, current = matches[0]
-    if current.startswith('"') and current.endswith('"'):
-        current = current[1:-1]
-    if current not in {str(value) for value in accepted}:
-        raise RuntimeError(f"{label}: unexpected {key} value {current!r} in {path}")
     if current == str(desired):
         return
     indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
