@@ -809,11 +809,16 @@ def main() -> int:
         if token not in worker_context_source:
             raise RuntimeError(f"Per-worker runtime context is missing path field: {token}")
     for token in ("ThreadLocal<SessionRuntimeContext>", "try (Scope ignored = enter(context))",
-                  "Runnable wrap(", "Callable<T> wrap(", "CURRENT.remove()"):
+                  "Runnable wrap(", "Callable<T> wrap(", "Runnable wrapIfBound(",
+                  "TimerTask wrapIfBound(", "CURRENT.remove()"):
         if token not in worker_scope_source:
             raise RuntimeError(f"Per-worker runtime scope is missing propagation behavior: {token}")
     if not context_test_path.is_file() or not scope_test_path.is_file():
         raise RuntimeError("Per-worker runtime context/scope tests were not copied into the runtime")
+    scope_test_source = scope_test_path.read_text(encoding="utf-8")
+    for token in ("wrapIfBound(context", "TimerTask wrapped", "withoutContext"):
+        if token not in scope_test_source:
+            raise RuntimeError(f"Scoped executor/timer regression test is missing: {token}")
     for token in ("activeSessionContext()", "scoped == null ? dataDir : scoped.dataDir()",
                   "scoped.fsInternalDir()", "scoped.fsExternalDir()", "scoped.appConfigDir()"):
         if token not in config_source:
