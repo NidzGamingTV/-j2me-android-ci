@@ -35,6 +35,19 @@ public final class SessionRestoreQueueTest {
         assertEquals("profile-a", queue.pendingProfileIds().get(0));
     }
 
+    @Test public void failedRestoreRetainsOriginalExceptionAndStackTrace() {
+        SessionRestoreQueue queue = new SessionRestoreQueue(Arrays.asList("profile-bad"));
+        assertEquals(SessionRestoreQueue.Result.FAILED,
+            queue.launchNext(true, id -> {
+                throw new IllegalStateException("missing converted game config");
+            }));
+        String detail = queue.failureDetail("profile-bad");
+        assertTrue(detail.contains("IllegalStateException"));
+        assertTrue(detail.contains("missing converted game config"));
+        assertTrue(detail.contains("SessionRestoreQueueTest"));
+        assertEquals(1, queue.failureDetails().size());
+    }
+
     @Test public void oneWorkerFailureDoesNotBlockLaterTabs() {
         SessionRestoreQueue queue = new SessionRestoreQueue(Arrays.asList("profile-a", "profile-b"));
         assertEquals(SessionRestoreQueue.Result.FAILED,
