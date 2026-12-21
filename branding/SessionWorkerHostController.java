@@ -134,6 +134,7 @@ public final class SessionWorkerHostController
     public synchronized boolean stop(String profileId) {
         String id = normalize(profileId);
         boolean stopped;
+        boolean wasActive = id.equals(manager.activeProfileId());
         try {
             stopped = manager.stop(id);
             if (stopped && !preservingShutdown) {
@@ -141,7 +142,19 @@ public final class SessionWorkerHostController
             }
         } finally {
             router.detachWorker(id);
-            router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
+            if (wasActive && !preservingShutdown) {
+                List<String> remaining = manager.profileIds();
+                if (!remaining.isEmpty()) {
+                    try { select(remaining.get(0)); }
+                    catch (RuntimeException ignored) {
+                        router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
+                    }
+                } else {
+                    router.setInputFocus(null);
+                }
+            } else {
+                router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
+            }
         }
         return stopped;
     }
