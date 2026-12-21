@@ -14,6 +14,14 @@ import java.util.Map;
  * PlatformCallbacks and remains the only Android Activity in the process.
  */
 public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
+    /** Parent-visible callback target; implementations must not expose J2ME classes. */
+    public interface WorkerResultTarget {
+        String profileId();
+        void onActivityResult(int requestCode, int resultCode, Intent data);
+        void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults);
+    }
+
     private static final int FIRST_ROUTED_REQUEST_CODE = 0x4000;
     private static final int LAST_ROUTED_REQUEST_CODE = 0x7fff;
     private static final int ROUTED_REQUEST_CODE_COUNT =
@@ -42,7 +50,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     }
 
     private final PlatformCallbacks platform;
-    private final Map<String, SessionWorkerHandle> workers = new LinkedHashMap<>();
+    private final Map<String, WorkerResultTarget> workers = new LinkedHashMap<>();
     private final Map<Integer, PendingRequest> pending = new LinkedHashMap<>();
     private int nextHostRequestCode = FIRST_ROUTED_REQUEST_CODE;
 
@@ -52,13 +60,19 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     }
 
     /** Attach before Worker.initialize() so callbacks always resolve to a handle. */
-    public synchronized void attachWorker(SessionWorkerHandle handle) {
+    public void attachWorker(SessionWorkerHandle handle) {
         if (handle == null) throw new IllegalArgumentException("worker handle is null");
-        String id = normalize(handle.profileId());
+        attachWorkerTarget(handle);
+    }
+
+    /** Attach a parent-safe result target for a registered profile. */
+    public synchronized void attachWorkerTarget(WorkerResultTarget target) {
+        if (target == null) throw new IllegalArgumentException("worker result target is null");
+        String id = normalize(target.profileId());
         if (workers.containsKey(id)) {
             throw new IllegalStateException("worker already attached: " + id);
         }
-        workers.put(id, handle);
+        workers.put(id, target);
     }
 
     /** Detach routing only; lifecycle/teardown remains an explicit owner action. */
@@ -114,8 +128,8 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     public boolean onActivityResult(int hostRequestCode, int resultCode, Intent data) {
         PendingRequest request = takePending(hostRequestCode, RequestKind.ACTIVITY);
         if (request == null) return false;
-        SessionWorkerHandle handle = attached(request.profileId);
-        if (handle != null) handle.onActivityResult(request.workerRequestCode, resultCode, data);
+        WorkerResultTarget target = attached(request.profileId);
+        if (target != null) target.onActivityResult(request.workerRequestCode, resultCode, data);
         return true;
     }
 
@@ -127,9 +141,9 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
             int hostRequestCode, String[] permissions, int[] grantResults) {
         PendingRequest request = takePending(hostRequestCode, RequestKind.PERMISSION);
         if (request == null) return false;
-        SessionWorkerHandle handle = attached(request.profileId);
-        if (handle != null) {
-            handle.onRequestPermissionsResult(
+        WorkerResultTarget target = attached(request.profileId);
+        if (target != null) {
+            target.onRequestPermissionsResult(
                 request.workerRequestCode,
                 permissions == null ? null : permissions.clone(),
                 grantResults == null ? null : grantResults.clone());
@@ -191,7 +205,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
         }
     }
 
-    private synchronized SessionWorkerHandle attached(String profileId) {
+    private synchronized WorkerResultTarget attached(String profileId) {
         return workers.get(profileId);
     }
 
