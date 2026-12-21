@@ -725,9 +725,10 @@ def main() -> int:
     ):
         if token not in controller_source:
             raise RuntimeError(f"Worker controller persistence integration missing: {token}")
-    for token in ("SessionWorkerLauncher.openProfile", "ACTION_RESTORE_WORKERS"):
-        if token not in launcher_source:
-            raise RuntimeError(f"Worker launcher integration missing: {token}")
+    if "SessionWorkerLauncher.openProfile" not in manager_source:
+        raise RuntimeError("SessionLaunchManager is not routed to the shared worker launcher")
+    if "ACTION_RESTORE_WORKERS" not in launcher_source:
+        raise RuntimeError("Worker launcher restore action is missing")
     if "setOverlayView(OverlayView view)" not in lifecycle_source:
         raise RuntimeError("Child worker overlay ownership is missing")
     if "RoleDeckMidletWorker.onDisplayChanged(current)" not in display.read_text(encoding="utf-8"):
