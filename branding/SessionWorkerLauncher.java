@@ -40,14 +40,32 @@ public final class SessionWorkerLauncher {
 
     public static boolean isProfileWorkerRunning(Context context, String profileId) {
         if (context == null || !isValidId(profileId)) return false;
-        return SessionRestoreStore.snapshot(context).profileIds.contains(profileId);
+        MicroActivity host = activeHost.get();
+        if (host == null || host.getWorkerHostController() == null) return false;
+        for (ru.playsoftware.j2meloader.sessions.SessionWorkerManager.Snapshot item
+                : host.getWorkerHostController().snapshot()) {
+            if (profileId.equals(item.profileId)) return true;
+        }
+        return false;
+    }
+
+    /** Saved game tabs are restored on every app start, even when stopped to free RAM. */
+    public static boolean isProfileAutoRestoreEligible(Context context, String profileId) {
+        SessionAccountStore.Profile profile = findProfile(context, profileId);
+        return profile != null && profile.hasGame() && profile.gamePath != null
+            && new File(profile.gamePath).isDirectory()
+            && new File(profile.gamePath, "converted.dex").isFile();
     }
 
     /** Count each unique live worker or legacy process lane once for the Manager display. */
     public static int liveSessionCount(Context context) {
         if (context == null) return 0;
-        SessionRestoreStore.Snapshot snapshot = SessionRestoreStore.snapshot(context);
-        java.util.LinkedHashSet<String> running = new java.util.LinkedHashSet<>(snapshot.profileIds);
+        java.util.LinkedHashSet<String> running = new java.util.LinkedHashSet<>();
+        MicroActivity host = activeHost.get();
+        if (host != null && host.getWorkerHostController() != null) {
+            running.addAll(host.getWorkerHostController().snapshot().stream()
+                .map(item -> item.profileId).collect(java.util.stream.Collectors.toList()));
+        }
         for (SessionAccountStore.Profile profile : SessionAccountStore.list(context)) {
             if (!running.contains(profile.id) && profile.lane > 0
                     && SessionLaunchManager.isLaneRunning(context, profile.lane)) {
@@ -103,6 +121,7 @@ public final class SessionWorkerLauncher {
         SessionRestoreStore.Snapshot snapshot = SessionRestoreStore.snapshot(context);
         LinkedHashSet<String> ids = validProfiles(context, snapshot.profileIds);
         ids.add(profileId);
+        SessionRestoreStore.setActive(context, profileId);
         launchHost(context, new ArrayList<>(ids), profileId);
     }
 
@@ -112,8 +131,7 @@ public final class SessionWorkerLauncher {
         if (SessionRestoreStore.consumeManagerNavigation(context)) return;
 
         SessionRestoreStore.Snapshot snapshot = SessionRestoreStore.snapshot(context);
-        if (snapshot.isEmpty()) return;
-        LinkedHashSet<String> ids = validProfiles(context, snapshot.profileIds);
+        LinkedHashSet<String> ids = allAssignedProfileIds(context);
         if (ids.isEmpty()) return;
 
         String active = snapshot.activeProfileId;
@@ -128,6 +146,20 @@ public final class SessionWorkerLauncher {
             if (profileId.equals(profile.id)) return profile;
         }
         return null;
+    }
+
+    private static LinkedHashSet<String> allAssignedProfileIds(Context context) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        if (context == null) return result;
+        for (SessionAccountStore.Profile profile : SessionAccountStore.list(context)) {
+            if (profile != null && profile.hasGame() && profile.gamePath != null
+                    && new File(profile.gamePath).isDirectory()
+                    && new File(profile.gamePath, "converted.dex").isFile()
+                    && isValidId(profile.id)) {
+                result.add(profile.id);
+            }
+        }
+        return result;
     }
 
     private static LinkedHashSet<String> validProfiles(Context context, Iterable<String> source) {
