@@ -21,6 +21,10 @@ class WorkerHostBoundaryAuditTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("package fixture;\nclass Empty {}\n", encoding="utf-8")
             paths.append(path)
+        native = root / audit.NATIVE_ROOT / audit.REQUIRED_NATIVE_FILES[0]
+        native.parent.mkdir(parents=True, exist_ok=True)
+        native.write_text("void callback() {}\\n", encoding="utf-8")
+        paths.append(native)
         return paths
 
     def run_audit(self, root: Path) -> dict[str, object]:
@@ -82,6 +86,22 @@ class WorkerHostBoundaryAuditTest(unittest.TestCase):
             self.assertEqual("Game.java", Path(
                 result["findings"]["global_java_property_write"][0]["path"]
             ).name)
+
+    def test_inventories_native_thread_and_jni_callbacks(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = self.make_fixture(root)
+            native = paths[-1]
+            native.write_text(
+                "void callback() { std::thread worker; env->AttachCurrentThread(&env, nullptr); "
+                "env->CallVoidMethod(listener, method); }\\n",
+                encoding="utf-8",
+            )
+            result = self.run_audit(root)
+            self.assertEqual(1, result["native_files_inspected"])
+            self.assertEqual(1, result["counts"]["native_detached_thread_creation"])
+            self.assertEqual(1, result["counts"]["native_jni_thread_attach"])
+            self.assertEqual(1, result["counts"]["native_java_callback_invocation"])
 
     def test_source_files_are_not_modified(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
