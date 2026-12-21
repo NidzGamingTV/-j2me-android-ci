@@ -73,6 +73,7 @@ def main() -> int:
     manager = java / "ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java"
     tab_overlay = java / "ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java"
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
+    micro_loader = java / "javax/microedition/shell/MicroLoader.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
 
     if not gradle.is_file() or not manifest.is_file():
@@ -354,6 +355,15 @@ def main() -> int:
         "app/src/test/java/javax/microedition/shell/SessionWorkerLifecycleTest.java")
     copy_template(root, templates, "SessionWorkerHostControllerTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerHostControllerTest.java")
+
+    # The nested game AppClassLoader must inherit from the worker runtime loader.
+    # The legacy RoleSlot path keeps the parent Activity loader unchanged.
+    replace_once(
+        micro_loader,
+        "\t\t\tClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),\n\t\t\t\t\tdexOptDir.getAbsolutePath(), context.getClassLoader(), appDir);",
+        "\t\t\tClassLoader appParent =\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.SessionWorkerClassLoaderPolicy\n\t\t\t\t\t\t.nestedAppClassLoaderParent(\n\t\t\t\t\t\t\tSessionWorkerLifecycle.isWorkerMode(),\n\t\t\t\t\t\t\tcontext.getClassLoader(),\n\t\t\t\t\t\t\tMicroLoader.class.getClassLoader());\n\t\t\tClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),\n\t\t\t\t\tdexOptDir.getAbsolutePath(), appParent, appDir);",
+        "Route nested AppClassLoader through the worker runtime loader",
+    )
 
     # Explicit per-profile runtime paths and thread scope. These helpers do not
     # start MIDlets or change the current RoleSlot fallback architecture.
@@ -1164,6 +1174,7 @@ def main() -> int:
     worker_router_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostRouter.java").read_text(encoding="utf-8")
     worker_controller_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostController.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    micro_loader_source = micro_loader.read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
     bridge_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java"
@@ -1220,6 +1231,15 @@ def main() -> int:
                   '"javax.wireless.messaging.Message"', '"javax.net.ssl.SSLSocket"'):
         if token not in loader_test_source:
             raise RuntimeError(f"Optional Java ME namespace test is missing: {token}")
+    for token in ("nestedAppClassLoaderUsesWorkerRuntimeLoaderInWorkerMode",
+                  "nestedAppClassLoaderPreservesLegacyParentOutsideWorkerMode",
+                  "nestedAppClassLoaderRejectsMissingWorkerParent"):
+        if token not in loader_test_source:
+            raise RuntimeError(f"Nested AppClassLoader parent regression test is missing: {token}")
+    for token in ("nestedAppClassLoaderParent(", "SessionWorkerLifecycle.isWorkerMode()",
+                  "MicroLoader.class.getClassLoader()", "dexOptDir.getAbsolutePath(), appParent, appDir"):
+        if token not in micro_loader_source:
+            raise RuntimeError(f"Nested AppClassLoader worker parent route is missing: {token}")
     for token in (
         "interface Host",
         "interface Worker",

@@ -322,3 +322,10 @@ Before creating a production MIDlet worker factory, the pinned runtime needs two
 Also required: initialize the worker's profile/config/RMS path from `SessionRuntimeContext` rather than relying on the parent Activity's `RoleSessionContext`; classify the M3G/JNI and native-thread state before claiming multi-worker compatibility.
 
 **CI and device status:** host adapter source/build validation is pending the next CI run. Android ART tests, two-concurrent-MIDlet tests, and physical-device validation remain **NOT TESTED**. RoleSlot stays the supported live-session path.
+
+## Armageddon tab persistence audit + nested loader fix — 2026-12-21
+
+- Static inspection of the supplied Armageddon APK found its key tab pattern: each tab owns a `J2meContext`, `MidletThread`, `EventQueue` and `Display`; a normal tab switch changes current context and render surface without calling `pauseApp()` or destroying the outgoing MIDlet.
+- Inactive tabs suppress Canvas rendering and use a low FPS cap. This keeps game logic running while reducing drawing cost; it does not mean unlimited memory or process immortality. The reference app also destroys all contexts from `onDestroy()` and retains process-global property/static-state risks.
+- RoleDeck now selects the nested game `AppClassLoader` parent explicitly: worker mode inherits from the exact `SessionWorkerClassLoader` that defined `MicroLoader`; legacy RoleSlot mode still inherits from the Activity context loader. Added three regression tests and patch-pipeline assertions.
+- This closes one known factory blocker only. Production worker creation, Java System-property isolation, RoleSessionContext/AppClassLoader data-root isolation, native/JNI concurrency audit and Android ART/device tests remain BLOCKED or NOT TESTED. Keep worker tabs disabled and preserve RoleSlot fallback.

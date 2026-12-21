@@ -91,6 +91,32 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("javax.sql.DataSource"));
     }
 
+    @Test public void nestedAppClassLoaderUsesWorkerRuntimeLoaderInWorkerMode() {
+        ClassLoader host = new ClassLoader() { };
+        ClassLoader worker = new ClassLoader(host) { };
+        ClassLoader selected = SessionWorkerClassLoaderPolicy.nestedAppClassLoaderParent(
+            true, host, worker);
+        assertTrue(selected == worker);
+    }
+
+    @Test public void nestedAppClassLoaderPreservesLegacyParentOutsideWorkerMode() {
+        ClassLoader host = new ClassLoader() { };
+        ClassLoader unusedWorker = new ClassLoader(host) { };
+        ClassLoader selected = SessionWorkerClassLoaderPolicy.nestedAppClassLoaderParent(
+            false, host, unusedWorker);
+        assertTrue(selected == host);
+    }
+
+    @Test public void nestedAppClassLoaderRejectsMissingWorkerParent() {
+        boolean rejected = false;
+        try {
+            SessionWorkerClassLoaderPolicy.nestedAppClassLoaderParent(true, new ClassLoader() { }, null);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        assertTrue(rejected);
+    }
+
     @Test public void mutableHostEngineConfigRemainsParentLoadedUntilRefactored() {
         // Config contains mutable process-global paths and is intentionally
         // not duplicated while it still owns Android/host Activity references.

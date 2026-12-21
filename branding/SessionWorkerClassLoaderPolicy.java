@@ -89,6 +89,22 @@ public final class SessionWorkerClassLoaderPolicy {
         return false;
     }
 
+    /**
+     * Selects the parent for the per-game AppClassLoader created inside MicroLoader.
+     * In worker mode it must delegate to the exact profile SessionWorkerClassLoader;
+     * in the legacy RoleSlot mode it preserves the Activity's original loader.
+     */
+    public static ClassLoader nestedAppClassLoaderParent(
+            boolean workerMode, ClassLoader legacyParent, ClassLoader workerRuntimeLoader) {
+        ClassLoader selected = workerMode ? workerRuntimeLoader : legacyParent;
+        if (selected == null) {
+            throw new IllegalArgumentException(workerMode
+                ? "worker runtime ClassLoader is required"
+                : "legacy Activity ClassLoader is required");
+        }
+        return selected;
+    }
+
     private static boolean isExactOrNested(String className, String hostType) {
         return className.equals(hostType) || className.startsWith(hostType + "$");
     }
