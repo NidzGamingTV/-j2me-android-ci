@@ -648,7 +648,7 @@ def main() -> int:
             raise RuntimeError(f"MIDlet HandlerThread is missing context propagation: {token}")
     if "SessionRuntimeScope.wrap(context, this)" not in event_queue_source:
         raise RuntimeError("MIDlet EventQueue thread is not bound to its creating worker")
-    for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event)"):
+    for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event, delayMillis)"):
         if token not in view_handler_source:
             raise RuntimeError(f"Android view callback is missing worker context propagation: {token}")
     worker_context_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeContext.java").read_text(encoding="utf-8")
