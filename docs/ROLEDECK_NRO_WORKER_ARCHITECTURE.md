@@ -308,3 +308,17 @@ The router and cleanup methods are JVM/build-tested only after the current CI ru
 The parent-loaded `SessionWorkerHostRouter` now tracks one focused profile. The host Activity (through its future manager adapter) must update `setInputFocus(manager.activeProfileId())` whenever a tab changes. Key and pointer callbacks are delivered only to that target; with no focus they return unhandled. Detaching or destroying the focused worker clears input focus so no stale worker receives later input. The bridge tests cover two profiles, focus switching and focused-worker destruction.
 
 This remains a router primitive. The manifest Activity still needs to forward real Android key/touch events and update router focus when `SessionWorkerManager.select(...)` changes active profile; that wiring has not been performed.
+
+
+
+## Verified profile-path resolver checkpoint — 2026-12-21
+
+The Run #278 recovery bundle's source snapshot was checksum-verified before inspection. The RoleDeck profile path resolver now follows the source-backed layout rather than inventing a second storage convention:
+
+- `converted/` remains the shared converted-game root; the selected profile's game directory must be its direct child and contain `converted.dex`.
+- `configs/roles/<profileId>/<gameDirectoryName>/` is the profile-specific graphics/key configuration directory.
+- The shared `data/` URI root resolves to the existing per-game/profile RMS directory `data/<gameDirectoryName>/roles/<profileId>/`, matching child `AppClassLoader.setDataDir()` and the MIDlet `file:///sys/...` convention.
+- `fs/c/roles/<profileId>/` and `fs/e/roles/<profileId>/` remain independent roots for the profile's internal and external file-connection drives.
+- Existing emulator root and templates remain shared. Resolution validates canonical paths and does not create or migrate any user directories.
+
+`SessionWorkerProfilePaths` can prepare a validated `LaunchSpec` once a MIDlet class is selected. It is installed by the patch pipeline with seven JVM regression tests. This remains a launch-input foundation only: no production worker factory exists yet, and the manifest `MicroActivity` still uses the legacy typed J2ME path. Keep worker launch disabled and RoleSlot as the fallback until the Activity bridge, worker lifecycle, RMS/JNI isolation and Android ART concurrency gates are complete.
