@@ -50,6 +50,11 @@ public final class SessionPropertyBytecodeRewriteTest {
                 "(Ljava/lang/String;)Ljava/lang/String;", false);
         method.visitInsn(Opcodes.POP);
         method.visitLdcInsn("sample.key");
+        method.visitLdcInsn("sample.default");
+        method.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperty",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", false);
+        method.visitInsn(Opcodes.POP);
+        method.visitLdcInsn("sample.key");
         method.visitLdcInsn("sample.value");
         method.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "setProperty",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", false);
