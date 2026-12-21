@@ -8,13 +8,13 @@ import shutil
 import sys
 
 
-def replace_once(path: Path, old: str, new: str, label: str) -> None:
+def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) -> None:
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
     value = path.read_text(encoding="utf-8")
     count = value.count(old)
-    if count != 1:
-        raise RuntimeError(f"{label}: expected exactly one match, found {count} in {path}")
+    if count != expected:
+        raise RuntimeError(f"{label}: expected {expected} match(es), found {count} in {path}")
     path.write_text(value.replace(old, new), encoding="utf-8")
 
 
