@@ -74,3 +74,13 @@ Expected behavior: each profile has its own `singleTask` affinity (`<application
 - Tap Profile 1 → Profile 2 → Profile 1 repeatedly. Confirm each existing game returns immediately without relaunching or resetting its screen.
 - Scroll the rail to profiles beyond the visible width and verify all tabs remain reachable without changing the game viewport.
 - Confirm the add-profile and Manager actions remain reachable and do not change existing profile/save assignments.
+
+
+## Manager navigation and unified MIDlet toolbar regression tests
+
+- Start two profiles with different games. From Profile 1 tap **+ Add**, create a profile, then return to Profile 1. Confirm Profile 1 remains Running and the game returns to its exact screen without a fresh launch.
+- Repeat through **Manager** and **Game Vault / Select Game**. Confirm neither route invokes the MIDlet pause lifecycle for an intentional in-app navigation.
+- Switch Profile 1 → Profile 2 → Profile 1 after adding a profile. Verify that no profile becomes Interrupted unless Android actually reclaims its process.
+- Confirm the game toolbar presents the MIDlet title, compact FPS/RAM/Thermal readout, keyboard action, screenshot action and overflow menu on one row.
+- Confirm the FPS/RAM/Thermal chip updates while the game is visible, pauses while hidden, and no longer appears as a floating pill over the game canvas.
+- Test both a long MIDlet title and a narrow portrait display to check title ellipsis and that the monitor does not overlap keyboard/screenshot controls.

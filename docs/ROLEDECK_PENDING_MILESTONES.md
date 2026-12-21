@@ -187,3 +187,10 @@ Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks r
 | Java HTTP/SOCKS profile proxy | Implemented within documented Java ProxySelector scope |
 | Low-RAM policy automated coverage | Implemented; device tuning pending |
 | Physical-device validation | NOT TESTED |
+
+
+## In-game navigation lifecycle and performance toolbar hotfix — 2026-12-21
+
+Source inspection of CI run #153's hash-verified recovery bundle found that profile-to-profile and Manager navigation set the one-shot pause-preservation marker, but `requestNewProfile()` and `requestGameLibrary()` did not. Those two in-game routes now set the same marker before opening MainActivity, so adding a tab or selecting a game from a running profile does not deliberately call the outgoing MIDlet's normal `pauseApp()` callback.
+
+The FPS/process-PSS/thermal monitor is moved from the bottom-right of the MIDlet frame into a redesigned custom Toolbar row beside the MIDlet title. Existing keyboard, screenshot and overflow actions remain the Toolbar action items. The previous floating canvas overlay is removed. CI compilation and policy/source checks are required; physical-device confirmation remains pending.

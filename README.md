@@ -171,3 +171,10 @@ RoleDeck keeps stronger process isolation for unrelated MIDlets: each game profi
 Not copied from NRO: its custom classloader/ThreadLocal worker architecture, LibGDX UI hit-testing, game-specific setup/RMS copying, and aggressive WakeLock/WifiLock service behavior. Those are tied to NRO's engine/game assumptions and would weaken or complicate RoleDeck's existing Android process isolation. Any future setup-only sync must use an explicit allowlist and never copy RMS, credentials, account/session tokens or private game saves by default.
 
 Version code is incremented to **106** for this pre-release candidate. The universal build still checks all four ABIs and Android 10/API 29.
+
+
+## In-game session preservation and unified toolbar
+
+In-game **Add Profile**, **Manager**, and **Game Vault** navigation all set the one-shot profile pause-preservation marker before opening MainActivity. This prevents navigation actions from sending a live MIDlet through its normal `pauseApp()` callback when the user is only moving to another RoleDeck screen. Explicit Stop and normal Android Home/background behavior retain their existing lifecycle semantics.
+
+The in-game title row is now a single RoleDeck toolbar: the MIDlet name, compact FPS/process-PSS/thermal chip and the existing keyboard/screenshot/menu actions share one line. Telemetry no longer floats over the game's drawable area and sleeps while the profile is hidden.

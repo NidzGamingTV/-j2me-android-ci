@@ -327,6 +327,55 @@ def main() -> int:
     copy_template(root, templates, "SessionTabsOverlay.java",
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
 
+    # Keep every user-initiated trip from a live game to a manager screen from
+    # invoking the MIDlet pause lifecycle. The profile process remains alive while
+    # Manager, Add Profile, or Game Vault is in front.
+    replace_once(
+        manager,
+        "    public static void requestGameLibrary(Context context, String profileId) {\\n",
+        "    public static void requestGameLibrary(Context context, String profileId) {\\n"
+        "        if (RoleSessionContext.isRoleScoped()) {\\n"
+        "            RoleSessionContext.preserveNextPauseForTabSwitch();\\n"
+        "        }\\n",
+        "Preserve live MIDlets when a game is selected from the in-game deck",
+    )
+    replace_once(
+        manager,
+        "    public static void requestNewProfile(Context context) {\\n",
+        "    public static void requestNewProfile(Context context) {\\n"
+        "        if (RoleSessionContext.isRoleScoped()) {\\n"
+        "            RoleSessionContext.preserveNextPauseForTabSwitch();\\n"
+        "        }\\n",
+        "Preserve live MIDlets when Add Profile is opened from the in-game deck",
+    )
+
+    # Rebuild the MIDlet title/actions into one custom toolbar row and move live
+    # FPS/RAM/thermal telemetry from the game canvas corner into that row.
+    copy_template(root, templates, "RoleDeckPerformanceMonitor.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/RoleDeckPerformanceMonitor.java")
+    replace_once(
+        micro_activity,
+        "ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.attach(this, binding.midletFrame);",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.attach(this, binding.toolbar, appName);",
+        "Attach the compact performance chip to the game toolbar",
+    )
+    replace_once(
+        micro_activity,
+        "actionBar.setTitle(title == null ? appName : title);",
+        "String resolvedTitle = title == null ? appName : title;\\n"
+        "                    ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.setTitle(resolvedTitle);\\n"
+        "                    actionBar.setTitle(resolvedTitle);",
+        "Keep the custom MIDlet title synchronized with displayable changes",
+        expected=2,
+    )
+    replace_once(
+        micro_activity,
+        "toolbarHeight = (int) (getToolBarHeight() / 1.5);",
+        "toolbarHeight = Math.max((int) (50f * getResources().getDisplayMetrics().density),\\n"
+        "                        (int) (getToolBarHeight() / 1.5));",
+        "Give the redesigned game toolbar enough height for title and telemetry",
+    )
+
     # The previous J2ME Loader backup file format remains readable by the new package.
     policy_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAlivePolicy.java").read_text(encoding="utf-8")
     service_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckKeepAliveService.java").read_text(encoding="utf-8")
@@ -335,6 +384,38 @@ def main() -> int:
     gradle_source = gradle.read_text(encoding="utf-8")
     config_source = config.read_text(encoding="utf-8")
     manager_source = manager.read_text(encoding="utf-8")
+    for method_signature in (
+        "public static void requestGameLibrary(Context context, String profileId) {",
+        "public static void requestNewProfile(Context context) {",
+    ):
+        method_start = manager_source.index(method_signature)
+        next_method = manager_source.find("\\n    public static void ", method_start + len(method_signature))
+        if next_method < 0:
+            next_method = len(manager_source)
+        method_body = manager_source[method_start:next_method]
+        if "RoleSessionContext.preserveNextPauseForTabSwitch();" not in method_body:
+            raise RuntimeError(f"In-game manager navigation is missing pause preservation: {method_signature}")
+
+    monitor_source = (java / "ru/playsoftware/j2meloader/sessions/RoleDeckPerformanceMonitor.java").read_text(encoding="utf-8")
+    micro_activity_source = micro_activity.read_text(encoding="utf-8")
+    for token in (
+        "attach(this, binding.toolbar, appName)",
+        "RoleDeckPerformanceMonitor.setTitle(resolvedTitle)",
+    ):
+        if token not in micro_activity_source:
+            raise RuntimeError(f"Unified MIDlet toolbar is missing MicroActivity integration: {token}")
+    for token in (
+        "toolbar.setBackground(toolbarBackground(owner))",
+        "actionBar.setCustomView(header",
+        "Gravity.CENTER_VERTICAL",
+        "FPS · ",
+    ):
+        if token not in monitor_source:
+            raise RuntimeError(f"Unified MIDlet toolbar is missing monitor layout behavior: {token}")
+    if "Gravity.BOTTOM | Gravity.END" in monitor_source:
+        raise RuntimeError("Performance telemetry is still attached as a floating canvas overlay")
+    if micro_activity_source.count("RoleDeckPerformanceMonitor.setTitle(resolvedTitle)") != 2:
+        raise RuntimeError("Custom MIDlet title is not synchronized for both Canvas and Form displayables")
 
     overlay_source = tab_overlay.read_text(encoding="utf-8")
     refresh_start = overlay_source.index("    public void refresh() {")
@@ -403,6 +484,9 @@ def main() -> int:
     print("PASS: RoleDeck adaptive and legacy launcher icons replace upstream JL/J2ME icons")
     print("PASS: profile tabs use the compact NRO-style horizontal tab rail with a green active tab")
     print("PASS: profile switching raises the exact dedicated RoleSlot task without relaunching the MIDlet")
+    print("PASS: Add Profile and Game Vault navigation preserve live MIDlets without pauseApp")
+    print("PASS: MIDlet title, FPS, RAM and thermal telemetry share one redesigned toolbar row")
+    print("PASS: the floating performance overlay is removed from the game canvas")
     print("PASS: minimum SDK and all four upstream CPU ABIs remain unchanged")
     return 0
 
