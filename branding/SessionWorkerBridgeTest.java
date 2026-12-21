@@ -1,4 +1,9 @@
-package ru.playsoftware.j2meloader.sessions;
+package javax.microedition.shell;
+
+import ru.playsoftware.j2meloader.sessions.SessionRuntimeContext;
+import ru.playsoftware.j2meloader.sessions.SessionRuntimeScope;
+import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
+import ru.playsoftware.j2meloader.sessions.SessionWorkerHandle;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -9,11 +14,22 @@ import static org.junit.Assert.assertTrue;
 import android.content.Intent;
 import android.view.View;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.io.File;
 
 public final class SessionWorkerBridgeTest {
+    @Before public void resetLifecycleBeforeTest() {
+        SessionWorkerLifecycle.resetForTests();
+        FakeFactory.lastWorker = null;
+    }
+
+    @After public void resetLifecycleAfterTest() {
+        SessionWorkerLifecycle.resetForTests();
+    }
+
     private static SessionRuntimeContext context(String profileId) {
         return new SessionRuntimeContext(
             profileId,
@@ -38,12 +54,19 @@ public final class SessionWorkerBridgeTest {
     }
 
     private static final class FakeHost implements SessionWorkerBridge.Host {
+        String destroyedProfileId;
+        int destroyedCallbacks;
+
         @Override public void updateTitle(String profileId, String title) { }
         @Override public void reportFailure(String profileId, String message) { }
         @Override public void launchActivityForResult(
                 String profileId, int requestCode, Intent intent) { }
         @Override public void requestPermissions(
                 String profileId, int requestCode, String[] permissions) { }
+        @Override public void onWorkerDestroyed(String profileId) {
+            destroyedProfileId = profileId;
+            destroyedCallbacks++;
+        }
     }
 
     public static final class FakeFactory implements SessionWorkerBridge.Factory {
@@ -123,6 +146,7 @@ public final class SessionWorkerBridgeTest {
         @Override public void stop() {
             checkScope();
             stopCalls++;
+            SessionWorkerLifecycle.notifyWorkerDestroyed();
         }
     }
 
@@ -148,22 +172,30 @@ public final class SessionWorkerBridgeTest {
 
     @Test public void factoryCreatesAProfileBoundHandleAndInitializesInsideItsScope()
             throws Exception {
+        FakeHost host = new FakeHost();
         SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
-            FakeFactory.class.getClassLoader(), spec("profile-a"), new FakeHost());
+            FakeFactory.class.getClassLoader(), spec("profile-a"), host);
 
         assertEquals("profile-a", handle.profileId());
         assertEquals(context("profile-a").profileId(), handle.runtimeContext().profileId());
+        assertTrue(SessionWorkerLifecycle.isWorkerMode());
+        assertEquals("profile-a", SessionWorkerLifecycle.profileId());
         handle.initialize();
+        handle.stop();
 
         FakeWorker worker = FakeFactory.lastWorker;
         assertEquals(1, worker.initializeCalls);
+        assertEquals(1, worker.stopCalls);
         assertTrue(worker.scopedCallbacks);
+        assertEquals("profile-a", host.destroyedProfileId);
+        assertEquals(1, host.destroyedCallbacks);
         assertNull(SessionRuntimeScope.current());
     }
 
     @Test public void everyHostCallbackIsScopedAndStopIsWorkerLocal() throws Exception {
+        FakeHost host = new FakeHost();
         SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
-            FakeFactory.class.getClassLoader(), spec("profile-b"), new FakeHost());
+            FakeFactory.class.getClassLoader(), spec("profile-b"), host);
 
         handle.setRenderEnabled(true);
         handle.onHostVisibilityChanged(false);
@@ -187,6 +219,8 @@ public final class SessionWorkerBridgeTest {
         assertEquals(1, worker.backgroundCalls);
         assertEquals(1, worker.stopCalls);
         assertTrue(worker.scopedCallbacks);
+        assertEquals("profile-b", host.destroyedProfileId);
+        assertEquals(1, host.destroyedCallbacks);
         assertNull(SessionRuntimeScope.current());
     }
 
