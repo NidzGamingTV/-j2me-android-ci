@@ -53,7 +53,7 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
     }
 
     @Override public String profileId() { return spec.profileId(); }
-    @Override public SessionRuntimeContext runtimeContext() { return runtimeContext; }
+    public SessionRuntimeContext runtimeContext() { return runtimeContext; }
 
     @Override
     public void initialize() throws Exception {
