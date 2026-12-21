@@ -502,9 +502,20 @@ def main() -> int:
     if count_running < 1:
         raise RuntimeError("Manager UI has no legacy running-state checks to migrate")
     hub_source = hub_source.replace(old_running, "isProfileActiveOrRestorable(profile)")
+    # Restore the legacy-lane fallback inside the helper itself; do not recurse.
+    hub_source = hub_source.replace(
+        "|| isProfileActiveOrRestorable(profile));",
+        "|| SessionLaunchManager.isProfileRunning(requireContext(), profile));")
     hub_source = hub_source.replace(
         "SessionLaunchManager.stopProfile(requireContext(), profile.id);",
         "stopProfileFromManager(profile);")
+    # Preserve the direct legacy stop call inside the dispatch helper itself.
+    hub_source = hub_source.replace(
+        "        } else {\n            stopProfileFromManager(profile);\n        }\n    }\n\n    private void renderProfiles()",
+        "        } else {\n            SessionLaunchManager.stopProfile(requireContext(), profile.id);\n        }\n    }\n\n    private void renderProfiles()")
+    hub_source = hub_source.replace(
+        "int active = SessionLaunchManager.runningCount(requireContext());",
+        "int active = SessionWorkerLauncher.liveSessionCount(requireContext());")
     hub.write_text(hub_source, encoding="utf-8")
 
     replace_once(
