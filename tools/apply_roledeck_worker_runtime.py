@@ -537,43 +537,88 @@ def main() -> int:
         "Distinguish persisted worker sessions from legacy process lanes",
     )
 
-    replace_once(
-        hub,
-        """        int active = SessionLaunchManager.runningCount(requireContext());
-        int limit = SessionLaunchManager.maxConcurrentSessions(requireContext());
-        boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(requireContext());
-        activeValue.setText(active + " / " + limit + " active sessions");""",
-        """        int active = SessionWorkerLauncher.liveSessionCount(requireContext());
-        boolean canStartNext = SessionWorkerRestorePolicy.canLaunch(requireContext(), active);
-        boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(requireContext());
-        activeValue.setText(active + " saved/live worker sessions");""",
-        "Show unified single-process worker session counts and admission",
-    )
-    replace_once(
-        hub,
-        """        if (info.lowMemory || limit == 0) {
-            memoryHint.setText("Android is reporting memory pressure. Stop a running game before opening another.");
-        } else if (active > limit) {
-            memoryHint.setText("You are above the current memory target. Saved profiles remain safe; stop a session to reduce RAM use.");
-        } else if (lowRam) {
-            memoryHint.setText("Low RAM priority is on. Saved tabs stay open while inactive games release their process memory when stopped.");
+    # The earlier RAM/thermal patcher adds a lane-oriented metrics method.
+    # Replace that generated method in one pass so the worker UI no longer
+    # treats the legacy :roleN lanes as the live-session source of truth.
+    hub_source = hub.read_text(encoding="utf-8")
+    method_start = hub_source.find("    private void updateMetrics() {")
+    method_end = hub_source.find("\n    private void addAccount()", method_start)
+    if method_start < 0 or method_end < 0:
+        raise RuntimeError("Could not locate the generated Session Hub updateMetrics method")
+    worker_metrics = """    private void updateMetrics() {
+        if (activeValue == null || getContext() == null) return;
+        Context context = requireContext();
+        int newlyInterrupted = SessionRecoveryTracker.refresh(context);
+        if (newlyInterrupted > 0) renderProfiles();
+        SessionRuntimeMonitor.Snapshot snapshot = SessionRuntimeMonitor.capture(context);
+        int active = SessionWorkerLauncher.liveSessionCount(context);
+        boolean canStartNext = SessionWorkerRestorePolicy.canLaunch(context, active);
+        boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(context);
+        activeValue.setText(active + " saved/live worker sessions");
+
+        if (snapshot.totalMemBytes > 0) {
+            memoryValue.setText(String.format(Locale.US,
+                "Available %.1f / %.1f GB · RoleDeck %.0f MB",
+                snapshot.availableMemBytes / 1073741824f,
+                snapshot.totalMemBytes / 1073741824f,
+                snapshot.roleDeckPssMb()));
+            memoryBar.setProgress((int) Math.max(0, Math.min(100,
+                snapshot.availableMemBytes * 100L / snapshot.totalMemBytes)));
         } else {
-            memoryHint.setText("Balanced mode allows more active sessions when device memory permits. Android may still reclaim background processes.");
-        }""",
-        """        if (info.lowMemory || !canStartNext) {
-            memoryHint.setText("Some saved tabs may wait until RAM and thermal headroom are safe. Existing profile data remains saved.");
+            memoryValue.setText("Device memory information unavailable");
+            memoryBar.setProgress(0);
+        }
+
+        String thermal = "Thermal: " + snapshot.thermalLabel() + ". ";
+        if (snapshot.thermalStatus >= 3 || !canStartNext) {
+            memoryHint.setText(thermal
+                + "Saved tabs are preserved. New workers will wait until RAM and thermal headroom are safe.");
         } else if (lowRam) {
-            memoryHint.setText("Low RAM priority is on. Saved game tabs restore sequentially and inactive workers stop rendering.");
+            memoryHint.setText(thermal
+                + "Low RAM priority is on. Saved tabs restore sequentially and inactive workers do not render.");
         } else {
-            memoryHint.setText("Single-process worker mode restores saved tabs in sequence and admits new games only when memory permits.");
-        }""",
-        "Explain worker restore queue and the single-process resource guard",
-    )
+            memoryHint.setText(thermal
+                + "Single-process worker mode restores tabs in sequence and rechecks available resources before each launch.");
+        }
+
+        refreshRecoveryControls();
+
+        if (lowRamSwitch != null && lowRamSwitch.isChecked() != lowRam) {
+            lowRamSwitch.setOnCheckedChangeListener(null);
+            lowRamSwitch.setChecked(lowRam);
+            lowRamSwitch.setOnCheckedChangeListener((button, checked) -> {
+                SessionLaunchManager.setLowRamModeEnabled(context, checked);
+                updateMetrics();
+            });
+        }
+    }
+"""
+    hub_source = hub_source[:method_start] + worker_metrics + hub_source[method_end:]
+    hub.write_text(hub_source, encoding="utf-8")
+
+    # Stop All counts the worker registry, not only legacy process lanes.
     replace_once(
         hub,
         "int active = SessionLaunchManager.runningCount(requireContext());",
         "int active = SessionWorkerLauncher.liveSessionCount(requireContext());",
-        "Count worker sessions in the Stop All confirmation",
+        "Count worker tabs in Stop All",
+    )
+
+    # Resource details should report worker tabs rather than a false per-lane ceiling.
+    replace_once(
+        hub,
+        '"Active games: %d / %d\\nMemory mode: %s\\n\\n",',
+        '"Saved/live worker tabs: %d\\nMemory mode: %s\\n\\n",',
+        "Rename the resource details counter for the single-process worker model",
+    )
+    replace_once(
+        hub,
+        '            SessionLaunchManager.runningCount(requireContext()),\n'
+        '            SessionLaunchManager.maxConcurrentSessions(requireContext(), snapshot),\n'
+        '            SessionLaunchManager.isLowRamModeEnabled(requireContext()) ? "Low RAM priority" : "Balanced"));',
+        '            SessionWorkerLauncher.liveSessionCount(requireContext()),\n'
+        '            SessionLaunchManager.isLowRamModeEnabled(requireContext()) ? "Low RAM priority" : "Balanced"));',
+        "Report saved/live worker tab count without the legacy 32-lane limit",
     )
 
     replace_once(
