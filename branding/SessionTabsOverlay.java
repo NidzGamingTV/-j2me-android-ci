@@ -90,8 +90,8 @@ public final class SessionTabsOverlay {
             ids.add(profile.id);
         }
 
-        // Rebuild only when the actual profile list/order changes. A five-second
-        // running-status refresh must never detach a tab during ACTION_DOWN/UP.
+        // ContentObserver updates rebuild only when profile IDs/order actually change.
+        // Existing chips stay attached for ordinary selection-state refreshes.
         if (!ids.equals(displayedProfileIds) || managerTab == null || addTab == null) {
             rebuildTabs(profiles, ids);
         }
@@ -122,7 +122,7 @@ public final class SessionTabsOverlay {
             tabs.addView(tab);
         }
 
-        addTab = chip("+ Add", false, Color.rgb(25, 105, 93));
+        addTab = chip("+ Add", false, Color.rgb(23, 37, 59));
         addTab.setContentDescription("Create a new RoleDeck profile");
         addTab.setOnClickListener(v -> SessionLaunchManager.requestNewProfile(context));
         tabs.addView(addTab);
@@ -147,7 +147,25 @@ public final class SessionTabsOverlay {
                 selected ? Color.rgb(61, 211, 139) : Color.rgb(39, 59, 86)));
             tab.setContentDescription(
                 "Switch to profile " + profile.name + (selected ? ", current profile" : ""));
+            if (selected) keepSelectedTabVisible(tab);
         }
+    }
+
+    /** Keep the active profile tab in view when the deck contains more tabs than fit. */
+    private void keepSelectedTabVisible(TextView tab) {
+        if (tab == null || strip == null) return;
+        tab.post(() -> {
+            if (strip == null) return;
+            int scrollX = strip.getScrollX();
+            int viewportRight = scrollX + strip.getWidth();
+            int tabLeft = tab.getLeft();
+            int tabRight = tab.getRight();
+            if (tabLeft < scrollX) {
+                strip.scrollTo(Math.max(0, tabLeft - dp(4)), 0);
+            } else if (tabRight > viewportRight) {
+                strip.scrollTo(Math.max(0, tabRight - strip.getWidth() + dp(4)), 0);
+            }
+        });
     }
 
     private TextView chip(String value, boolean selected, int color) {

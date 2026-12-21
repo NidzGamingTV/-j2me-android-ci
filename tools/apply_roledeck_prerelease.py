@@ -322,8 +322,8 @@ def main() -> int:
         "Keep the active-session service running when Studio uses Save & Play",
     )
 
-    # Replace the profile strip with stable clickable chips. Status polling updates
-    # labels in-place and no longer removes all tab views every five seconds.
+    # Install the compact NRO-style horizontal profile rail. ContentObserver updates
+    # real profile-list changes without a periodic status-polling timer.
     copy_template(root, templates, "SessionTabsOverlay.java",
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
 
@@ -355,6 +355,8 @@ def main() -> int:
         "tab.setText(profile.name);",
         "Color.rgb(12, 145, 89)",
         "Color.rgb(23, 37, 59)",
+        "keepSelectedTabVisible(tab);",
+        "strip.scrollTo(Math.max(0, tabRight - strip.getWidth() + dp(4)), 0);",
     ):
         if token not in overlay_source:
             raise RuntimeError(f"In-game profile tab touch target is missing: {token}")
