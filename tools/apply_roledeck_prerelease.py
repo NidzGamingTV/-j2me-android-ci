@@ -451,6 +451,7 @@ def main() -> int:
     view_handler = java / "javax/microedition/lcdui/ViewHandler.java"
     display = java / "javax/microedition/lcdui/Display.java"
     displayable = java / "javax/microedition/lcdui/Displayable.java"
+    context_holder = java / "javax/microedition/util/ContextHolder.java"
 
     # Child Displayables never cross the parent Activity's typed MIDP API.
     # The only value crossing this boundary is the Android View they own.
@@ -497,6 +498,80 @@ def main() -> int:
         '\t\treturn activity != null && activity.isVisible() && activity.getCurrent() == this;\n'
         '\t}',
         "Keep child Displayable visibility checks within the child runtime",
+    )
+
+    # ContextHolder's static state is child-local; seed its weak Activity
+    # reference with the parent-loaded manifest MicroActivity through the shared
+    # Android type and route request/result APIs through the worker Host SPI.
+    replace_once(
+        context_holder,
+        '\tpublic static void notifyOnActivityResult(int requestCode, int resultCode, Intent data) {\n'
+        '\t\tMicroActivity context = currentActivity.get();\n'
+        '\t\tcontext.setPauseSuppressed(false);\n'
+        '\t\tfor (ActivityResultListener listener : resultListeners) {\n'
+        '\t\t\tlistener.onActivityResult(requestCode, resultCode, data);\n'
+        '\t\t}\n'
+        '\t}',
+        '\tpublic static void notifyOnActivityResult(int requestCode, int resultCode, Intent data) {\n'
+        '\t\tMicroActivity context = currentActivity.get();\n'
+        '\t\tif (!javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode() && context != null) {\n'
+        '\t\t\tcontext.setPauseSuppressed(false);\n'
+        '\t\t}\n'
+        '\t\tfor (ActivityResultListener listener : resultListeners) {\n'
+        '\t\t\tlistener.onActivityResult(requestCode, resultCode, data);\n'
+        '\t\t}\n'
+        '\t}',
+        "Keep Activity result pause suppression process-local in worker mode",
+    )
+    replace_once(
+        context_holder,
+        '\t\tif (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {\n'
+        '\t\t\tActivityCompat.requestPermissions(context, new String[]{permission}, 0);\n'
+        '\t\t\treturn false;\n'
+        '\t\t} else {\n',
+        '\t\tif (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {\n'
+        '\t\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.requestPermissions(new String[]{permission}, 0);\n'
+        '\t\t\t} else {\n'
+        '\t\t\t\tActivityCompat.requestPermissions(context, new String[]{permission}, 0);\n'
+        '\t\t\t}\n'
+        '\t\t\treturn false;\n'
+        '\t\t} else {\n',
+        "Route single worker permission requests through the parent host router",
+    )
+    replace_once(
+        context_holder,
+        '\t\tif (!hasPermissions(context, permissions)) {\n'
+        '\t\t\tActivityCompat.requestPermissions(context, permissions, 0);\n'
+        '\t\t\treturn false;\n'
+        '\t\t} else {\n',
+        '\t\tif (!hasPermissions(context, permissions)) {\n'
+        '\t\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.requestPermissions(permissions, 0);\n'
+        '\t\t\t} else {\n'
+        '\t\t\t\tActivityCompat.requestPermissions(context, permissions, 0);\n'
+        '\t\t\t}\n'
+        '\t\t\treturn false;\n'
+        '\t\t} else {\n',
+        "Route worker batch permission requests through the parent host router",
+    )
+    replace_once(
+        context_holder,
+        '\tpublic static void startActivityForResult(Intent intent, int requestCode) {\n'
+        '\t\tMicroActivity context = currentActivity.get();\n'
+        '\t\tcontext.setPauseSuppressed(true);\n'
+        '\t\tcontext.startActivityForResult(intent, requestCode);\n'
+        '\t}',
+        '\tpublic static void startActivityForResult(Intent intent, int requestCode) {\n'
+        '\t\tMicroActivity context = currentActivity.get();\n'
+        '\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.startActivityForResult(intent, requestCode);\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tcontext.setPauseSuppressed(true);\n'
+        '\t\tcontext.startActivityForResult(intent, requestCode);\n'
+        '\t}',
+        "Route worker Activity requests through the host router without pausing the parent process",
     )
 
     # Child-loaded workers must never finish the manifest Activity or kill
@@ -990,6 +1065,20 @@ def main() -> int:
             raise RuntimeError(f"Child worker lifecycle is missing behavior: {token}")
     if 'SessionWorkerLifecycle.isWorkerMode()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
+    context_holder_source = context_holder.read_text(encoding="utf-8")
+    for token in ("SessionWorkerLifecycle.isWorkerMode() && context != null",
+                  "SessionWorkerLifecycle.requestPermissions(",
+                  "SessionWorkerLifecycle.startActivityForResult("):
+        if token not in context_holder_source:
+            raise RuntimeError(f"Child ContextHolder host routing is missing: {token}")
+    lifecycle_helper_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    for token in ("bindContextHolder(callbackHost.androidContext())",
+                  'getMethod("setCurrentActivity", activityType)',
+                  "callback.androidContext()",
+                  "callback.launchActivityForResult(id, requestCode, intent)",
+                  "callback.requestPermissions(id, requestCode, permissions.clone())"):
+        if token not in lifecycle_helper_source:
+            raise RuntimeError(f"Child worker Android Context/request bridge is missing: {token}")
     display_source = display.read_text(encoding="utf-8")
     displayable_source = displayable.read_text(encoding="utf-8")
     for token in ("SessionWorkerLifecycle.publishRenderSurface(",
