@@ -64,7 +64,10 @@ public final class SessionWorkerBridgeTest {
         int surfaceCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
-        @Override public void onRenderSurfaceChanged(String profileId, View surface) { }
+        @Override public void onRenderSurfaceChanged(String profileId, View surface) {
+            lastSurfaceProfileId = profileId;
+            surfaceCallbacks++;
+        }
         @Override public void reportFailure(String profileId, String message) { }
         @Override public void launchActivityForResult(
                 String profileId, int requestCode, Intent intent) { }
@@ -290,6 +293,19 @@ public final class SessionWorkerBridgeTest {
         assertEquals("profile-b", host.destroyedProfileId);
         assertEquals(1, host.destroyedCallbacks);
         assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void lifecycleRenderSurfaceNotificationRoutesToAttachedHostWorker() throws Exception {
+        FakePlatform platform = new FakePlatform();
+        SessionWorkerHostRouter router = new SessionWorkerHostRouter(platform);
+        SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
+            FakeFactory.class.getClassLoader(), spec("profile-surface"), router);
+        router.attachWorker(handle);
+
+        SessionWorkerLifecycle.publishRenderSurface(null);
+
+        assertEquals("profile-surface", platform.lastSurfaceProfileId);
+        assertEquals(1, platform.surfaceCallbacks);
     }
 
     @Test public void hostRouterRemapsAndReturnsActivityAndPermissionResults() throws Exception {
