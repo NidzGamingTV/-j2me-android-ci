@@ -55,11 +55,13 @@ def main() -> int:
         "SessionWorkerRestorePolicy.java",
         "SessionWorkerLauncher.java",
         "SessionWorkerHostController.java",
-        "SessionWorkerLifecycle.java",
         "SessionTabsOverlay.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
+
+    copy_template(root, templates, "SessionWorkerLifecycle.java",
+        "app/src/main/java/javax/microedition/shell/SessionWorkerLifecycle.java")
 
     for name in ("RoleDeckMidletWorker.java", "RoleDeckMidletWorkerFactory.java"):
         copy_template(root, templates, name,
@@ -86,6 +88,25 @@ def main() -> int:
         "\t\t\t\t? javax.microedition.shell.SessionWorkerLifecycle.getOverlayView()\n"
         "\t\t\t\t: activity.binding.overlayView;",
         "Route Canvas soft-key drawing through the worker-owned OverlayView",
+    )
+
+    replace_once(
+        display,
+        "\tpublic static void initDisplay() {\n\t\tinstance = null;\n\t}",
+        "\tpublic static void initDisplay() {\n\t\tinstance = null;\n\t}\n\n"
+        "\t/** Stop this child-loader's event loop when its MIDlet worker ends. */\n"
+        "\tpublic static void shutdownWorkerRuntime() {\n"
+        "\t\tEventQueue oldQueue = queue;\n"
+        "\t\tif (oldQueue != null) {\n"
+        "\t\t\toldQueue.clear();\n"
+        "\t\t\toldQueue.stopProcessing();\n"
+        "\t\t}\n"
+        "\t\tqueue = new EventQueue();\n"
+        "\t\tinstance = null;\n"
+        "\t\tpointerNumber = null;\n"
+        "\t\tmultiTouchSupported = false;\n"
+        "\t}",
+        "Add worker-local Display/EventQueue shutdown",
     )
 
     # Display.showCurrent is patched in the preceding prerelease step to avoid
@@ -163,13 +184,13 @@ def main() -> int:
     # Add the parent-loaded restore/loader API imports required by the Activity host methods.
     replace_once(
         activity,
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\\n",
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionRestoreQueue;\\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader;\\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerProfilePaths;\\n"
-        "import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;\\n",
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\n",
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionRestoreQueue;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerProfilePaths;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;\n",
         "Import worker restore, class-loader and launch-spec types",
     )
 
