@@ -60,17 +60,25 @@ public final class SessionTabsOverlay {
         strip.setFillViewport(false);
         strip.setClipToPadding(false);
         strip.setBackground(background(Color.argb(242, 7, 19, 29), Color.rgb(44, 214, 184)));
-        strip.setElevation(dp(14));
+        strip.setClickable(true);
+        strip.setFocusable(false);
+        strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        strip.setElevation(dp(32));
         tabs = new LinearLayout(context);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabs.setClipChildren(false);
+        tabs.setClipToPadding(false);
         tabs.setPadding(dp(5), dp(3), dp(5), dp(3));
         strip.addView(tabs, new HorizontalScrollView.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(44), Gravity.TOP);
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(56), Gravity.TOP);
         params.setMargins(dp(4), dp(3), dp(4), 0);
         root.addView(strip, params);
+        strip.bringToFront();
+        root.requestLayout();
+        root.invalidate();
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean selfChange) {
                 refresh();
@@ -166,7 +174,7 @@ public final class SessionTabsOverlay {
         view.setBackground(background(
             color, selected ? Color.rgb(44, 214, 184) : Color.rgb(47, 83, 100)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
         lp.setMargins(dp(3), 0, dp(3), 0);
         view.setLayoutParams(lp);
         return view;
