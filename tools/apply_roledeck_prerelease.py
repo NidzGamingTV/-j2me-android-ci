@@ -352,6 +352,8 @@ def main() -> int:
         "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java")
     copy_template(root, templates, "SessionWorkerLifecycleTest.java",
         "app/src/test/java/javax/microedition/shell/SessionWorkerLifecycleTest.java")
+    copy_template(root, templates, "SessionWorkerHostControllerTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerHostControllerTest.java")
 
     # Explicit per-profile runtime paths and thread scope. These helpers do not
     # start MIDlets or change the current RoleSlot fallback architecture.
