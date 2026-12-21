@@ -3,6 +3,8 @@ package ru.playsoftware.j2meloader.sessions;
 import android.content.Context;
 import android.content.Intent;
 
+import ru.playsoftware.j2meloader.config.Config;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -49,12 +51,30 @@ public final class SessionWorkerLauncher {
         return false;
     }
 
+    /** Return the profile-local config file used by MicroLoader before a MIDlet can start. */
+    public static File profileConfigFile(Context context, SessionAccountStore.Profile profile) {
+        if (context == null || profile == null || !profile.hasGame() || profile.gamePath == null) return null;
+        File gameDirectory = new File(profile.gamePath).getAbsoluteFile();
+        File convertedRoot = gameDirectory.getParentFile();
+        File emulatorRoot = convertedRoot == null ? null : convertedRoot.getParentFile();
+        if (emulatorRoot == null || !gameDirectory.isDirectory()) return null;
+        File configDirectory = Config.getAppConfigDir(
+            emulatorRoot.getAbsolutePath(), gameDirectory.getName(), profile.id);
+        return new File(configDirectory, Config.MIDLET_CONFIG_FILE);
+    }
+
+    public static boolean hasProfileConfiguration(Context context, SessionAccountStore.Profile profile) {
+        File config = profileConfigFile(context, profile);
+        return config != null && config.isFile() && config.length() > 0;
+    }
+
     /** Saved game tabs are restored on every app start, even when stopped to free RAM. */
     public static boolean isProfileAutoRestoreEligible(Context context, String profileId) {
         SessionAccountStore.Profile profile = findProfile(context, profileId);
         return profile != null && profile.hasGame() && profile.gamePath != null
             && new File(profile.gamePath).isDirectory()
-            && new File(profile.gamePath, "converted.dex").isFile();
+            && new File(profile.gamePath, "converted.dex").isFile()
+            && hasProfileConfiguration(context, profile);
     }
 
     /** Count each unique live worker or legacy process lane once for the Manager display. */
@@ -110,6 +130,23 @@ public final class SessionWorkerLauncher {
      */
     public static void openProfile(Context context, String profileId) {
         if (context == null || !isValidId(profileId)) return;
+        SessionAccountStore.Profile profile = findProfile(context, profileId);
+        if (profile == null) return;
+        if (!profile.hasGame() || profile.gamePath == null
+                || !new File(profile.gamePath).isDirectory()
+                || !new File(profile.gamePath, "converted.dex").isFile()) {
+            SessionLaunchManager.requestGameLibrary(context, profile.id);
+            return;
+        }
+
+        // A first Vault launch may have a converted game but no per-profile
+        // emulator settings yet. Open Studio first; MicroLoader.init() requires
+        // config.json and must not be launched into an empty host surface.
+        if (!hasProfileConfiguration(context, profile)) {
+            Config.configureAppForWorker(context, profile.gameName, profile.gamePath, profile.id);
+            return;
+        }
+
         if (context instanceof MicroActivity) {
             MicroActivity host = (MicroActivity) context;
             if (host.getWorkerHostController() != null) {
@@ -155,6 +192,7 @@ public final class SessionWorkerLauncher {
             if (profile != null && profile.hasGame() && profile.gamePath != null
                     && new File(profile.gamePath).isDirectory()
                     && new File(profile.gamePath, "converted.dex").isFile()
+                    && hasProfileConfiguration(context, profile)
                     && isValidId(profile.id)) {
                 result.add(profile.id);
             }
@@ -169,7 +207,9 @@ public final class SessionWorkerLauncher {
             if (!isValidId(id)) continue;
             SessionAccountStore.Profile profile = findProfile(context, id);
             if (profile == null || !profile.hasGame() || profile.gamePath == null
-                    || !new File(profile.gamePath).isDirectory()) continue;
+                    || !new File(profile.gamePath).isDirectory()
+                    || !new File(profile.gamePath, "converted.dex").isFile()
+                    || !hasProfileConfiguration(context, profile)) continue;
             result.add(id);
         }
         return result;
