@@ -45,6 +45,16 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "javax.microedition.rms.RecordStore"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.rms.impl.AndroidRecordStoreManager"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.AppClassLoader"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.MicroLoader"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.MidletSystem"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.midlet.MIDlet"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "org.microemu.microedition.ImplFactory"));
     }
 
