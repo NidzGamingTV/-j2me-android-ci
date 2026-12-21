@@ -7,7 +7,7 @@ import android.view.View;
  * Parent-loaded adapter that binds every host-to-worker callback to the
  * worker's immutable runtime context and exposes it to SessionWorkerManager.
  */
-public final class SessionWorkerHandle implements SessionWorker {
+public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHostRouter.WorkerResultTarget {
     private final SessionRuntimeContext runtimeContext;
     private final SessionWorkerBridge.Worker worker;
 
