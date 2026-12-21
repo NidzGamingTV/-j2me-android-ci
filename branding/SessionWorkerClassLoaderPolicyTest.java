@@ -58,6 +58,19 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertFalse(SessionWorkerClassLoaderPolicy.isParentFirst("net.example.game.Main"));
     }
 
+    @Test public void j2meOptionalApisOutsideMidpNamespaceAreWorkerLoaded() {
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.bluetooth.LocalDevice"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.bluetooth.DiscoveryAgent"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.obex.ClientSession"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.wireless.messaging.Message"));
+    }
+
+    @Test public void javaSeOptionalApisRemainParentLoaded() {
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("javax.net.ssl.SSLSocket"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("javax.crypto.Cipher"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("javax.sql.DataSource"));
+    }
+
     @Test public void mutableHostEngineConfigRemainsParentLoadedUntilRefactored() {
         // Config contains mutable process-global paths and is intentionally
         // not duplicated while it still owns Android/host Activity references.
