@@ -42,7 +42,9 @@ public final class SessionWorkerClassLoader extends DexClassLoader {
 
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-        synchronized (getClassLoadingLock(name)) {
+        // Android's platform ClassLoader API does not expose getClassLoadingLock
+        // on every supported compile SDK; serialize worker class definition instead.
+        synchronized (this) {
             Class<?> loaded = findLoadedClass(name);
             if (loaded != null) return loaded;
 
