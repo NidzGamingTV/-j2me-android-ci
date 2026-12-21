@@ -9,27 +9,61 @@ public final class SessionWorkerClassLoaderPolicyTest {
     @Test public void androidAndHostTypesRemainParentLoaded() {
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("android.view.View"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("androidx.appcompat.widget.Toolbar"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("ru.playsoftware.j2meloader.sessions.SessionWorker"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("javax.microedition.shell.MicroActivity"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("java.lang.String"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("kotlin.Unit"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("com.google.android.play.core.SomeApi"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.sessions.SessionWorker"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.MainActivity"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "javax.microedition.shell.MicroActivity"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "javax.microedition.shell.MicroActivity$HostCallback"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "com.nokia.mid.ui.NotificationBroadcastReceiver"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("org.json.JSONObject"));
+
         assertFalse(SessionWorkerClassLoaderPolicy.isChildFirst("android.view.View"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.MicroActivity"));
     }
 
     @Test public void mutableJ2meRuntimeTypesAreWorkerLoaded() {
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.microedition.midlet.MIDlet"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.microedition.lcdui.Display"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.microedition.shell.MidletThread"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.microedition.rms.RecordStore"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("org.microemu.microedition.ImplFactory"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.MidletThread"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.rms.RecordStore"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "org.microemu.microedition.ImplFactory"));
     }
 
-    @Test public void vendorApiTypesAreWorkerLoaded() {
+    @Test public void vendorApiTypesAreWorkerLoadedExceptManifestComponents() {
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("com.nokia.mid.ui.FullCanvas"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("com.siemens.mp.game.Light"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("com.vodafone.v10.graphics.Sprite"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "com.nokia.mid.ui.NotificationBroadcastReceiver"));
     }
 
-    @Test public void unknownApplicationTypesStayParentLoaded() {
-        assertFalse(SessionWorkerClassLoaderPolicy.isChildFirst("com.example.game.Main"));
-        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst("com.example.game.Main"));
+    @Test public void arbitraryGamePackageNamesAreWorkerLoaded() {
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("com.example.game.Main"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("net.example.game.Main"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("org.example.game.Main"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("GameMain"));
+
+        assertFalse(SessionWorkerClassLoaderPolicy.isParentFirst("com.example.game.Main"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isParentFirst("net.example.game.Main"));
+    }
+
+    @Test public void mutableHostEngineConfigRemainsParentLoadedUntilRefactored() {
+        // Config contains mutable process-global paths and is intentionally
+        // not duplicated while it still owns Android/host Activity references.
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.config.Config"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "ru.playsoftware.j2meloader.config.Config"));
     }
 }
