@@ -24,7 +24,7 @@ def set_gradle_string(path: Path, key: str, desired: str, accepted: set[str], la
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
     value = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf'(?m)^([ \\t]*{re.escape(key)}[ \\t]*=[ \\t]*")([^"]*)("[ \\t]*)(root: Path, templates: Path, name: str, destination: str) -> None:
+    pattern = re.compile(rf'(?m)^([ \t]*{re.escape(key)}[ \t]*=[ \t]*")([^"]*)("[ \t]*)(root: Path, templates: Path, name: str, destination: str) -> None:
     source = templates / name
     target = root / destination
     if not source.is_file():
@@ -392,7 +392,7 @@ def set_gradle_int(path: Path, key: str, desired: int, minimum: int, label: str)
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
     value = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf'(?m)^([ \\t]*{re.escape(key)}[ \\t]*=[ \\t]*)(\\d+)([ \\t]*)(root: Path, templates: Path, name: str, destination: str) -> None:
+    pattern = re.compile(rf'(?m)^([ \t]*{re.escape(key)}[ \t]*=[ \t]*)(\d+)([ \t]*)(root: Path, templates: Path, name: str, destination: str) -> None:
     source = templates / name
     target = root / destination
     if not source.is_file():
