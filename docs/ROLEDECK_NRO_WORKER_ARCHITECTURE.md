@@ -301,3 +301,10 @@ These are still **host/worker boundary primitives, not end-to-end Activity integ
 - The router allocates distinct host request IDs per outstanding request and translates each result back to the worker's original request ID. Destroying one worker clears only that worker's outstanding mappings; remaining profiles retain their routes.
 
 The router and cleanup methods are JVM/build-tested only after the current CI run completes. They do not constitute an Activity implementation or two-profile Android runtime validation.
+
+
+## Exclusive input-focus routing — 2026-12-21
+
+The parent-loaded `SessionWorkerHostRouter` now tracks one focused profile. The host Activity (through its future manager adapter) must update `setInputFocus(manager.activeProfileId())` whenever a tab changes. Key and pointer callbacks are delivered only to that target; with no focus they return unhandled. Detaching or destroying the focused worker clears input focus so no stale worker receives later input. The bridge tests cover two profiles, focus switching and focused-worker destruction.
+
+This remains a router primitive. The manifest Activity still needs to forward real Android key/touch events and update router focus when `SessionWorkerManager.select(...)` changes active profile; that wiring has not been performed.
