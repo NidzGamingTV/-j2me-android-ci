@@ -53,6 +53,7 @@ public final class SessionWorkerHostController
         manager.register(worker);
         try {
             router.attachWorker(worker);
+            worker.onHostVisibilityChanged(hostVisible);
             worker.initialize();
         } catch (Exception failure) {
             cleanupFailedInitialization(id, failure);
