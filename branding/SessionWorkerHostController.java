@@ -24,7 +24,7 @@ public final class SessionWorkerHostController
         void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
         void launchActivityForResult(Intent intent, int hostRequestCode);
-        void requestPermissions(String[] permissions, int hostRequestCode);
+        void requestWorkerPermissions(String[] permissions, int hostRequestCode);
         void onWorkerDestroyed(String profileId);
     }
 
@@ -246,7 +246,7 @@ public final class SessionWorkerHostController
 
     @Override public void requestPermissions(String[] permissions, int hostRequestCode) {
         String[] copy = permissions == null ? null : permissions.clone();
-        hostExecutor.execute(() -> host.requestPermissions(copy, hostRequestCode));
+        hostExecutor.execute(() -> host.requestWorkerPermissions(copy, hostRequestCode));
     }
 
     /**
