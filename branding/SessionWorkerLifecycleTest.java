@@ -17,10 +17,20 @@ public final class SessionWorkerLifecycleTest {
     private static class FakeHost implements SessionWorkerBridge.Host {
         String destroyedId;
         String failureMessage;
+        String titleUpdate;
+        String surfaceProfileId;
+        int surfaceCallbacks;
         int callbacks;
         int failureCallbacks;
 
-        @Override public void updateTitle(String profileId, String title) { }
+        @Override public void updateTitle(String profileId, String title) {
+            titleUpdate = profileId + ":" + title;
+        }
+        @Override public void onRenderSurfaceChanged(
+                String profileId, android.view.View surface) {
+            surfaceProfileId = profileId;
+            surfaceCallbacks++;
+        }
         @Override public void launchActivityForResult(
                 String profileId, int requestCode, Intent intent) { }
         @Override public void requestPermissions(
@@ -51,6 +61,23 @@ public final class SessionWorkerLifecycleTest {
         assertEquals("profile-a", SessionWorkerLifecycle.profileId());
         assertThrows(IllegalStateException.class,
             () -> SessionWorkerLifecycle.bind("profile-b", host));
+    }
+
+    @Test public void lifecyclePublishesHostVisibilityTitleAndSurfaceCallbacks() {
+        FakeHost host = new FakeHost();
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        assertTrue(SessionWorkerLifecycle.isHostVisible());
+        SessionWorkerLifecycle.onHostVisibilityChanged(false);
+        assertFalse(SessionWorkerLifecycle.isHostVisible());
+        SessionWorkerLifecycle.onHostVisibilityChanged(true);
+        assertTrue(SessionWorkerLifecycle.isHostVisible());
+        SessionWorkerLifecycle.updateTitle("Gameplay");
+        SessionWorkerLifecycle.publishRenderSurface(null);
+
+        assertEquals("profile-a:Gameplay", host.titleUpdate);
+        assertEquals("profile-a", host.surfaceProfileId);
+        assertEquals(1, host.surfaceCallbacks);
     }
 
     @Test public void notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode() {
