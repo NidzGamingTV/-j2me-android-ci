@@ -52,7 +52,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile tools/audit_runtime_isolation.py tools/test_audit_runtime_isolation.py
-          python3 tools/test_audit_worker_host_boundary.py >/dev/null 2>&1 || true
           python3 -m py_compile tools/audit_worker_host_boundary.py tools/test_audit_worker_host_boundary.py
           python3 tools/test_audit_runtime_isolation.py
           python3 tools/test_audit_worker_host_boundary.py
