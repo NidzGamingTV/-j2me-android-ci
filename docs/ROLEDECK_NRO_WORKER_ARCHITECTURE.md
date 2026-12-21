@@ -265,3 +265,15 @@ The next implementation step adds a concrete parent-loaded API boundary without 
 The executable contract is now present, but the production bridge is **not yet wired**: no production `RoleDeckWorkerEntrypoint` factory constructs a child-owned `MicroLoader`/MIDlet, the host Activity does not yet attach/detach the returned Android View or route real input/results, and no parent Activity adapter is installed. The pinned `MicroActivity` source still has parent-typed Displayable/Canvas and ContextHolder/MidletThread references; the host must be refactored to call only this SPI before child MIDP objects are safe.
 
 The worker `stop()` method contract forbids killing the host process, but upstream `MidletThread.destroyApp()` still contains process-kill behavior. No production worker stop path has been implemented. Do not connect `SessionWorkerManager` to live tabs yet; RoleSlot remains the only supported live-session path.
+
+
+## Expanded Java/RMS/native boundary audit — 2026-12-21
+
+The read-only CI inventory now covers all pinned Java source files plus native C/C++ sources, including:
+
+- Parent Activity typed references, `ContextHolder.getActivity()`, typed `Displayable` APIs, and static `MidletThread` lifecycle call sites.
+- Process-kill calls, process-global `System.setProperty()` writes, `ContextHolder` static Activity/display/keyboard state, and `MidletSystem` / `MIDlet` property maps.
+- `AppClassLoader` static singleton/resource/data-directory fields and all `AppClassLoader.getDataDir()` call sites. `AndroidRecordStoreManager` uses this path for its .rsh/.rsr files, so worker-owned RMS requires each profile to resolve the correct AppClassLoader/data root; manager static state must also be child-loader-owned.
+- Native `std::thread` / `pthread_create`, JNI `AttachCurrentThread`, and Java callback invocation sites, including the MMAPI PlayerListener path.
+
+The inventory also records SHA-256 hashes for inspected source files. It is a line-oriented regex inventory, not AST parsing, JNI registration analysis or a complete call graph. A clean inventory means only that the scan completed against the pinned revision. It does not prove safe worker isolation or successful device execution.
