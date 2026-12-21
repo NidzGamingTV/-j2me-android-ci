@@ -1,0 +1,77 @@
+package javax.microedition.shell;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Intent;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
+
+public final class SessionWorkerLifecycleTest {
+    private static final class FakeHost implements SessionWorkerBridge.Host {
+        String destroyedId;
+        int callbacks;
+
+        @Override public void updateTitle(String profileId, String title) { }
+        @Override public void reportFailure(String profileId, String message) { }
+        @Override public void launchActivityForResult(
+                String profileId, int requestCode, Intent intent) { }
+        @Override public void requestPermissions(
+                String profileId, int requestCode, String[] permissions) { }
+        @Override public void onWorkerDestroyed(String profileId) {
+            destroyedId = profileId;
+            callbacks++;
+        }
+    }
+
+    @Before public void setUp() {
+        SessionWorkerLifecycle.resetForTests();
+    }
+
+    @After public void tearDown() {
+        SessionWorkerLifecycle.resetForTests();
+    }
+
+    @Test public void bindStoresOneImmutableWorkerIdentity() {
+        FakeHost host = new FakeHost();
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        assertTrue(SessionWorkerLifecycle.isWorkerMode());
+        assertEquals("profile-a", SessionWorkerLifecycle.profileId());
+        assertThrows(IllegalStateException.class,
+            () -> SessionWorkerLifecycle.bind("profile-b", host));
+    }
+
+    @Test public void notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode() {
+        FakeHost host = new FakeHost();
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        SessionWorkerLifecycle.notifyWorkerDestroyed();
+        SessionWorkerLifecycle.notifyWorkerDestroyed();
+
+        assertEquals("profile-a", host.destroyedId);
+        assertEquals(1, host.callbacks);
+        assertTrue(SessionWorkerLifecycle.isWorkerMode());
+        assertEquals("profile-a", SessionWorkerLifecycle.profileId());
+    }
+
+    @Test public void destroyNotificationWithoutWorkerBindingIsANoOp() {
+        SessionWorkerLifecycle.notifyWorkerDestroyed();
+        assertFalse(SessionWorkerLifecycle.isWorkerMode());
+    }
+
+    @Test public void bindRejectsInvalidProfileAndMissingHost() {
+        FakeHost host = new FakeHost();
+        assertThrows(IllegalArgumentException.class,
+            () -> SessionWorkerLifecycle.bind("../profile", host));
+        assertThrows(IllegalArgumentException.class,
+            () -> SessionWorkerLifecycle.bind("profile-a", null));
+        assertFalse(SessionWorkerLifecycle.isWorkerMode());
+    }
+}
