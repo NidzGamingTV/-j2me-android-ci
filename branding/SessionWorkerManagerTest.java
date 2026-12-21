@@ -14,7 +14,9 @@ public final class SessionWorkerManagerTest {
         final String id;
         final SessionRuntimeContext context;
         boolean renderEnabled;
+        boolean hostVisible = true;
         boolean failActivation;
+        int hostVisibilityCalls;
         int backgroundTicks;
         int stopCalls;
 
@@ -40,6 +42,12 @@ public final class SessionWorkerManagerTest {
             assertScoped();
             if (enabled && failActivation) throw new IllegalStateException("renderer failed");
             renderEnabled = enabled;
+        }
+
+        @Override public void onHostVisibilityChanged(boolean visible) {
+            assertScoped();
+            hostVisible = visible;
+            hostVisibilityCalls++;
         }
 
         @Override public boolean supportsBackgroundUpdates() {
@@ -90,6 +98,8 @@ public final class SessionWorkerManagerTest {
         assertEquals(2, manager.workerCount());
         assertEquals(0, a.stopCalls);
         assertEquals(0, b.stopCalls);
+        assertEquals(0, a.hostVisibilityCalls);
+        assertEquals(0, b.hostVisibilityCalls);
         assertEquals(SessionWorkerManager.State.INACTIVE, manager.stateOf(a.id));
         assertEquals(SessionWorkerManager.State.ACTIVE, manager.stateOf(b.id));
         assertNull(SessionRuntimeScope.current());
@@ -112,20 +122,32 @@ public final class SessionWorkerManagerTest {
         assertNull(SessionRuntimeScope.current());
     }
 
-    @Test public void hostPauseRemovesRenderFocusButDoesNotStopWorkers() {
+    @Test public void hostPauseAndResumeReachEveryWorkerWithoutStoppingThem() {
         SessionWorkerManager manager = new SessionWorkerManager();
         FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
         manager.register(a);
+        manager.register(b);
         manager.select(a.id);
 
         manager.onHostPaused();
         assertFalse(a.renderEnabled);
+        assertFalse(a.hostVisible);
+        assertFalse(b.hostVisible);
+        assertEquals(1, a.hostVisibilityCalls);
+        assertEquals(1, b.hostVisibilityCalls);
         assertEquals(0, a.stopCalls);
+        assertEquals(0, b.stopCalls);
         assertEquals("profile-a", manager.activeProfileId());
 
         manager.onHostResumed();
         assertTrue(a.renderEnabled);
+        assertTrue(a.hostVisible);
+        assertTrue(b.hostVisible);
+        assertEquals(2, a.hostVisibilityCalls);
+        assertEquals(2, b.hostVisibilityCalls);
         assertEquals(0, a.stopCalls);
+        assertEquals(0, b.stopCalls);
         assertNull(SessionRuntimeScope.current());
     }
 
