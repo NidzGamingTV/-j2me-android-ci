@@ -451,40 +451,40 @@ def main() -> int:
     # may refactor their bodies without invalidating these lifecycle boundaries.
     replace_once(
         midlet_thread,
-        '\\tpublic static void notifyDestroyed() {',
-        '\\tpublic static void notifyDestroyed() {\\n'
-        '\\t\\tif (SessionWorkerLifecycle.isWorkerMode()) {\\n'
-        '\\t\\t\\tMidletThread completed = instance;\\n'
-        '\\t\\t\\tinstance = null;\\n'
-        '\\t\\t\\tstartAfterDestroy = null;\\n'
-        '\\t\\t\\tif (completed != null) {\\n'
-        '\\t\\t\\t\\tcompleted.state = DESTROYED;\\n'
-        '\\t\\t\\t\\tcompleted.quitSafely();\\n'
-        '\\t\\t\\t}\\n'
-        '\\t\\t\\tSessionWorkerLifecycle.notifyWorkerDestroyed();\\n'
-        '\\t\\t\\treturn;\\n'
-        '\\t\\t}\\n',
+        '\tpublic static void notifyDestroyed() {',
+        '\tpublic static void notifyDestroyed() {\n'
+        '\t\tif (SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tMidletThread completed = instance;\n'
+        '\t\t\tinstance = null;\n'
+        '\t\t\tstartAfterDestroy = null;\n'
+        '\t\t\tif (completed != null) {\n'
+        '\t\t\t\tcompleted.state = DESTROYED;\n'
+        '\t\t\t\tcompleted.quitSafely();\n'
+        '\t\t\t}\n'
+        '\t\t\tSessionWorkerLifecycle.notifyWorkerDestroyed();\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n',
         "Keep MIDlet notifyDestroyed worker-local and report completion to the host",
     )
     replace_once(
         midlet_thread,
-        '\\tstatic void destroyApp() {',
-        '\\tstatic void destroyApp() {\\n'
-        '\\t\\tif (SessionWorkerLifecycle.isWorkerMode()) {\\n'
-        '\\t\\t\\tjavax.microedition.lcdui.Display display = javax.microedition.lcdui.Display.getDisplay(null);\\n'
-        '\\t\\t\\tDisplayable current = display == null ? null : display.getCurrent();\\n'
-        '\\t\\t\\tif (current instanceof Canvas) {\\n'
-        '\\t\\t\\t\\tCanvas canvas = (Canvas) current;\\n'
-        '\\t\\t\\t\\tcanvas.postKeyPressed(Canvas.KEY_END);\\n'
-        '\\t\\t\\t\\tcanvas.postKeyReleased(Canvas.KEY_END);\\n'
-        '\\t\\t\\t}\\n'
-        '\\t\\t\\tif (instance != null) {\\n'
-        '\\t\\t\\t\\tinstance.handler.obtainMessage(DESTROY).sendToTarget();\\n'
-        '\\t\\t\\t} else {\\n'
-        '\\t\\t\\t\\tSessionWorkerLifecycle.notifyWorkerDestroyed();\\n'
-        '\\t\\t\\t}\\n'
-        '\\t\\t\\treturn;\\n'
-        '\\t\\t}\\n',
+        '\tstatic void destroyApp() {',
+        '\tstatic void destroyApp() {\n'
+        '\t\tif (SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tjavax.microedition.lcdui.Display display = javax.microedition.lcdui.Display.getDisplay(null);\n'
+        '\t\t\tDisplayable current = display == null ? null : display.getCurrent();\n'
+        '\t\t\tif (current instanceof Canvas) {\n'
+        '\t\t\t\tCanvas canvas = (Canvas) current;\n'
+        '\t\t\t\tcanvas.postKeyPressed(Canvas.KEY_END);\n'
+        '\t\t\t\tcanvas.postKeyReleased(Canvas.KEY_END);\n'
+        '\t\t\t}\n'
+        '\t\t\tif (instance != null) {\n'
+        '\t\t\t\tinstance.handler.obtainMessage(DESTROY).sendToTarget();\n'
+        '\t\t\t} else {\n'
+        '\t\t\t\tSessionWorkerLifecycle.notifyWorkerDestroyed();\n'
+        '\t\t\t}\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n',
         "Keep MIDlet destroyApp worker-local and bypass the process-kill timer",
     )
 
