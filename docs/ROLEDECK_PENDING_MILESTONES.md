@@ -127,3 +127,27 @@ Adopted safely: **render focus is separated from MIDlet lifecycle**. A hidden Ro
 Explicitly not copied: NRO's custom ClassLoader/ThreadLocal runtime, LibGDX coordinate-based tab UI, game-specific RMS/setup-store copying and WakeLock/WifiLock usage. RoleDeck's package/data store is different. Setup sync must not copy credentials, RMS, tokens or saves without a user-visible allowlist and per-title compatibility tests.
 
 Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks remain in CI. Device-level FPS/power and MIDlet background update behavior still need physical testing on representative phones.
+
+
+---
+
+## Continuation checkpoint — 2026-12-21
+
+- CI run #129 passed on commit `daba4ea4ba07031aa3740b79199954966ec55c2b`: runtime patching, upstream verification, Java 21, SDK setup, Gradle wrapper, JUnit and Open Debug APK assembly.
+- `SessionMemoryPolicy.projectedSessionCostMb()` now saturates before multiplying and rounds PSS upward without overflow. New tests cover `Long.MAX_VALUE`, negative and zero PSS. This is a policy hardening change, not device tuning.
+- `docs/ROLEDECK_RUNTIME_ISOLATION_RFC.md` documents the shared mutable runtime state and staged work required before removing the 32-lane limit. The cap remains in place.
+- `docs/ROLEDECK_NETWORK_ISOLATION_PLAN.md` documents the current Java HTTP/SOCKS ProxySelector scope. Native/JNI and UDP routing remain unimplemented; the global ProxySelector must be made session-scoped before a shared-process runtime.
+- `docs/ROLEDECK_DEVICE_VALIDATION_PLAN.md` defines the low-RAM, thermal and device test matrix. Physical-device validation remains NOT TESTED; thresholds have not been tuned without measurements.
+
+### Current milestone status
+
+| Milestone | Status |
+|---|---|
+| CI build #129 baseline | PASS |
+| Extreme PSS overflow guard | Implemented; awaiting new CI run |
+| Per-session J2ME runtime context | Design documented; implementation pending |
+| Remove 32-lane ceiling | Blocked on runtime-context implementation and regression tests |
+| Native/UDP per-profile network isolation | Not implemented |
+| Java HTTP/SOCKS profile proxy | Implemented within documented scope |
+| Low-RAM policy unit coverage | Implemented |
+| Physical-device tuning | Not tested |
