@@ -222,3 +222,14 @@ The previous RoleSlot implementation remains in place only as a rollback path. D
 Added `SessionWorker`, `SessionWorkerManager`, `SessionWorkerClassLoader` and `SessionWorkerClassLoaderPolicy` to the generated RoleDeck runtime via the prerelease patcher. Added 7 worker-manager unit tests and 4 class-loading policy tests.
 
 The current test target validates the non-destructive worker-manager contract and the intended parent/child class-loading namespace policy. The worker manager is not yet connected to live MIDlet creation or the existing profile tabs. Phase-1 Android ART proof (two actual class loaders loading the same mutable J2ME class) and the host/worker bridge remain pending.
+
+
+## Parent-loaded worker bridge SPI checkpoint — 2026-12-21
+
+- Added `SessionWorkerBridge`: parent-loaded Host/Worker/Factory interfaces and an immutable LaunchSpec. Its boundary uses only Android `View`/`Intent`, profile IDs, strings, primitive input values and result arrays; it does not import child-loaded J2ME APIs.
+- Added strict factory/worker class-loader identity checks. A factory or worker implementation not defined by the exact profile child loader is rejected. The launch profile ID must match the immutable runtime context.
+- Added `SessionWorkerHandle`, which adapts the SPI Worker to SessionWorkerManager and binds initialization, surface access, render focus, host visibility, key/pointer events, Android results, background ticks and stop to that worker's SessionRuntimeScope.
+- Added regression tests for path/class-name validation, parent-loader rejection, profile identity, scoped callbacks and worker-local stop. Classloader policy tests now check that the host SPI remains parent-first and the proposed shell entrypoint is child-first.
+- Updated `apply_roledeck_prerelease.py` to copy the new templates/tests and fail the patch pipeline if the boundary or tests are missing.
+
+**Status: SPI contract and scoped adapter implemented; production integration remains BLOCKED.** There is still no real child-loaded factory/MIDlet worker, no Activity-side surface/input/result adapter, no removal of parent Activity's typed J2ME calls, and no per-worker replacement for the upstream Process.killProcess lifecycle. Keep RoleSlot as the supported fallback. Android ART class-identity and concurrent live-MIDlet tests remain NOT TESTED.
