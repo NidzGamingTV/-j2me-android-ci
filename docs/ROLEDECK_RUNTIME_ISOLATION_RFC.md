@@ -1,6 +1,6 @@
 # RoleDeck runtime isolation RFC
 
-Status: **design gate only — no runtime architecture change has been merged or enabled**
+Status: **design gate plus read-only CI anchor audit — no runtime architecture change has been enabled**
 
 Source baseline: `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`
 
@@ -47,6 +47,7 @@ Do not use a process-global `ProxySelector`, Display singleton, resource handle 
 - Inventory every mutable static field in the pinned J2ME API/runtime packages.
 - Classify each field as immutable constant, process-wide Android service, or session-owned state.
 - Record the exact upstream source pin and verify the patcher applies to that pin.
+- Run `tools/audit_runtime_isolation.py` against the pinned checkout before any RoleDeck patcher. The audit checks known RFC source anchors and emits a JSON inventory in the build recovery bundle; it is not a complete Java AST scan.
 
 ### Phase 1 — introduce an explicit runtime session object
 
