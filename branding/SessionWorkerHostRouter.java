@@ -199,12 +199,13 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
 
     @Override public void onWorkerDestroyed(String profileId) {
         String id = normalize(profileId);
+        boolean wasAttached;
         synchronized (this) {
-            workers.remove(id);
+            wasAttached = workers.remove(id) != null;
             if (id.equals(focusedProfileId)) focusedProfileId = null;
             removePendingFor(id);
         }
-        platform.onWorkerDestroyed(id);
+        if (wasAttached) platform.onWorkerDestroyed(id);
     }
 
     public synchronized boolean hasWorker(String profileId) {
