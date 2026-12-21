@@ -16,7 +16,9 @@ import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 public final class SessionWorkerLifecycleTest {
     private static final class FakeHost implements SessionWorkerBridge.Host {
         String destroyedId;
+        String failureMessage;
         int callbacks;
+        int failureCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
         @Override public void reportFailure(String profileId, String message) { }
@@ -24,6 +26,10 @@ public final class SessionWorkerLifecycleTest {
                 String profileId, int requestCode, Intent intent) { }
         @Override public void requestPermissions(
                 String profileId, int requestCode, String[] permissions) { }
+        @Override public void reportFailure(String profileId, String message) {
+            failureCallbacks++;
+            failureMessage = profileId + ": " + message;
+        }
         @Override public void onWorkerDestroyed(String profileId) {
             destroyedId = profileId;
             callbacks++;
@@ -59,6 +65,37 @@ public final class SessionWorkerLifecycleTest {
         assertEquals(1, host.callbacks);
         assertTrue(SessionWorkerLifecycle.isWorkerMode());
         assertEquals("profile-a", SessionWorkerLifecycle.profileId());
+    }
+
+    @Test public void workerFailureReportsFailureThenExactlyOneCompletion() {
+        FakeHost host = new FakeHost();
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        SessionWorkerLifecycle.notifyWorkerFailed(new IllegalStateException("test failure"));
+        SessionWorkerLifecycle.notifyWorkerFailed(new IllegalStateException("duplicate"));
+
+        assertEquals(1, host.failureCallbacks);
+        assertTrue(host.failureMessage.contains("profile-a"));
+        assertTrue(host.failureMessage.contains("test failure"));
+        assertEquals("profile-a", host.destroyedId);
+        assertEquals(1, host.callbacks);
+        assertTrue(SessionWorkerLifecycle.isWorkerMode());
+    }
+
+    @Test public void failedHostCallbacksCannotEscapeWorkerFailureNotification() {
+        SessionWorkerBridge.Host host = new FakeHost() {
+            @Override public void reportFailure(String profileId, String message) {
+                throw new IllegalStateException("host failure callback failed");
+            }
+            @Override public void onWorkerDestroyed(String profileId) {
+                throw new IllegalStateException("host cleanup callback failed");
+            }
+        };
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        SessionWorkerLifecycle.notifyWorkerFailed(new IllegalStateException("worker failure"));
+
+        assertTrue(SessionWorkerLifecycle.isWorkerMode());
     }
 
     @Test public void destroyNotificationWithoutWorkerBindingIsANoOp() {
