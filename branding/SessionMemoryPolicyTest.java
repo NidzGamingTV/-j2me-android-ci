@@ -71,6 +71,16 @@ public final class SessionMemoryPolicyTest {
             > SessionMemoryPolicy.protectedSystemReserveMb(8L * GB, false));
     }
 
+    @Test public void extremelyLargePssSaturatesInsteadOfOverflowing() {
+        assertEquals(768L, SessionMemoryPolicy.projectedSessionCostMb(Long.MAX_VALUE, false));
+        assertEquals(768L, SessionMemoryPolicy.projectedSessionCostMb(Long.MAX_VALUE, true));
+    }
+
+    @Test public void negativePssUsesTheConservativeFallbackEstimate() {
+        assertEquals(256L, SessionMemoryPolicy.projectedSessionCostMb(-1L, false));
+        assertEquals(256L, SessionMemoryPolicy.projectedSessionCostMb(0L, true));
+    }
+
     @Test public void thirtyTwoLanesAreTheTechnicalUpperBound() {
         assertEquals(32, SessionMemoryPolicy.activeSessionLimit(
             16L * GB, 7L * GB, false, false,
