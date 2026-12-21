@@ -381,41 +381,6 @@ def main() -> int:
         "Route nested AppClassLoader through the worker runtime loader",
     )
 
-    # The worker scope, rather than parent Activity RoleSessionContext, owns RMS/config paths.
-    replace_once(
-        app_class_loader,
-        "\\tpublic static void setDataDir(File appDir) {\\n\\t\\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\\n\\t\\t\\t\\t+ RoleSessionContext.getStoragePathSuffix();\\n\\t}",
-        "\\tpublic static void setDataDir(File appDir) {\\n"
-        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\\n"
-        "\\t\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
-        "\\t\\tif (scoped != null) {\\n"
-        "\\t\\t\\tdataDir = new File(new File(scoped.dataDir(), appDir.getName()),\\n"
-        "\\t\\t\\t\\t\\t\"roles/\" + scoped.profileId()).getAbsolutePath();\\n"
-        "\\t\\t\\treturn;\\n"
-        "\\t\\t}\\n"
-        "\\t\\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\\n"
-        "\\t\\t\\t\\t+ RoleSessionContext.getStoragePathSuffix();\\n"
-        "\\t}",
-        "Resolve AppClassLoader RMS root from the worker profile context",
-    )
-    replace_once(
-        micro_loader,
-        "        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());",
-        "        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\\n"
-        "            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
-        "        String profileId = runtimeContext == null ? RoleSessionContext.getProfileId() : runtimeContext.profileId();\\n"
-        "        File config = Config.getAppConfigDir(workDir, appDirName, profileId);",
-        "Resolve MicroLoader config profile from worker context",
-    )
-    replace_once(
-        micro_loader,
-        '        String dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
-        "        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\\n"
-        "            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
-        '        String storageSuffix = scoped == null ? RoleSessionContext.getStoragePathSuffix() : "/roles/" + scoped.profileId();\\n'
-        '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
-        "Resolve MIDlet file-connection path from worker context",
-    )
     # Route game-facing property APIs through a worker-local facade.
     # Legacy RoleSlot behavior remains delegated to java.lang.System by MidletSystem.
     replace_once(
