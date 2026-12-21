@@ -343,6 +343,109 @@ def main() -> int:
     copy_template(root, templates, "SessionWorkerClassLoaderPolicyTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java")
 
+    # Explicit per-profile runtime paths and thread scope. These helpers do not
+    # start MIDlets or change the current RoleSlot fallback architecture.
+    for name in ("SessionRuntimeContext.java", "SessionRuntimeScope.java"):
+        copy_template(root, templates, name,
+            "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
+    copy_template(root, templates, "SessionRuntimeContextTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java")
+    copy_template(root, templates, "SessionRuntimeScopeTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeScopeTest.java")
+
+    # Keep Config's normal global defaults for host/UI work, but resolve path
+    # getters from the current worker scope when a runtime callback is bound.
+    replace_once(
+        config,
+        "    private static String appDir;\\n",
+        "    private static String appDir;\\n\\n"
+        "    private static ru.playsoftware.j2meloader.sessions.SessionRuntimeContext activeSessionContext() {\\n"
+        "        return ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
+        "    }\\n",
+        "Expose the active worker context to Config",
+    )
+    replace_once(config,
+        "\\tpublic static String getEmulatorDir() {\\n\\t\\treturn emulatorDir;\\n\\t}\\n",
+        "\\tpublic static String getEmulatorDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? emulatorDir : scoped.emulatorDir();\\n"
+        "\\t}\\n",
+        "Resolve emulator root from the active worker")
+    replace_once(config,
+        "\\tpublic static String getDataDir() {\\n\\t\\treturn dataDir;\\n\\t}\\n",
+        "\\tpublic static String getDataDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? dataDir : scoped.dataDir();\\n"
+        "\\t}\\n",
+        "Resolve per-worker data root")
+    replace_once(config,
+        "\\tpublic static String getConfigsDir() {\\n\\t\\treturn configsDir;\\n\\t}\\n",
+        "\\tpublic static String getConfigsDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? configsDir : scoped.configsDir();\\n"
+        "\\t}\\n",
+        "Resolve per-worker configs root")
+    replace_once(config,
+        "\\tpublic static String getProfilesDir() {\\n\\t\\treturn profilesDir;\\n\\t}\\n",
+        "\\tpublic static String getProfilesDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? profilesDir : scoped.profilesDir();\\n"
+        "\\t}\\n",
+        "Resolve per-worker profiles root")
+    replace_once(config,
+        "\\tpublic static String getAppDir() {\\n\\t\\treturn appDir;\\n\\t}\\n",
+        "\\tpublic static String getAppDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? appDir : scoped.appDir();\\n"
+        "\\t}\\n",
+        "Resolve per-worker converted-game root")
+    replace_once(config,
+        "\\tpublic static String getShadersDir() {\\n\\t\\treturn emulatorDir + SHADERS_DIR;\\n\\t}\\n",
+        "\\tpublic static String getShadersDir() {\\n\\t\\treturn getEmulatorDir() + SHADERS_DIR;\\n\\t}\\n",
+        "Resolve shader path through worker scope")
+    replace_once(config,
+        "\\tpublic static String getSoundbanksDir() {\\n\\t\\treturn emulatorDir + SOUNDBANKS_DIR;\\n\\t}\\n",
+        "\\tpublic static String getSoundbanksDir() {\\n\\t\\treturn getEmulatorDir() + SOUNDBANKS_DIR;\\n\\t}\\n",
+        "Resolve soundbank path through worker scope")
+    replace_once(config,
+        "\\tpublic static String getFsInternalDir() {\\n\\t\\treturn emulatorDir + FS_DIR + \\"c/\\";\\n\\t}\\n",
+        "\\tpublic static String getFsInternalDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\treturn scoped == null ? emulatorDir + FS_DIR + \\"c/\\" : scoped.fsInternalDir();\\n"
+        "\\t}\\n",
+        "Resolve per-worker internal file-system root")
+    replace_once(config,
+        "\\tpublic static String getFsExternalDir() {\\n"
+        "\\t\\tif (FileUtils.isExternalStorageLegacy()) {\\n"
+        "\\t\\t\\treturn Environment.getExternalStorageDirectory().getPath() + \\"/\\";\\n"
+        "\\t\\t} else {\\n"
+        "\\t\\t\\treturn emulatorDir + FS_DIR + \\"e/\\";\\n"
+        "\\t\\t}\\n"
+        "\\t}\\n",
+        "\\tpublic static String getFsExternalDir() {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "\\t\\tif (scoped != null) return scoped.fsExternalDir();\\n"
+        "\\t\\tif (FileUtils.isExternalStorageLegacy()) {\\n"
+        "\\t\\t\\treturn Environment.getExternalStorageDirectory().getPath() + \\"/\\";\\n"
+        "\\t\\t}\\n"
+        "\\t\\treturn emulatorDir + FS_DIR + \\"e/\\";\\n"
+        "\\t}\\n",
+        "Resolve per-worker external file-system root")
+    replace_once(
+        config,
+        "        if (profileId != null && profileId.matches(\\"[A-Za-z0-9_-]{1,40}\\")) {",
+        "        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\\n"
+        "        if (scoped != null && scoped.profileId().equals(profileId)\\n"
+        "                && appDirName.equals(new File(scoped.appDir()).getName())) {\\n"
+        "            return new File(scoped.appConfigDir());\\n"
+        "        }\\n"
+        "        if (profileId != null && profileId.matches(\\"[A-Za-z0-9_-]{1,40}\\")) {",
+        "Resolve profile game settings from the active worker scope",
+    )
+
+    # The worker bridge remains opt-in. Host Activities and mutable runtime
+    # objects are not yet fully separated, so the RoleSlot fallback stays active.
+
     # Keep every user-initiated trip from a live game to a manager screen from
     # invoking the MIDlet pause lifecycle. The profile process remains alive while
     # Manager, Add Profile, or Game Vault is in front.
