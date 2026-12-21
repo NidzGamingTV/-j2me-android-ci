@@ -364,6 +364,10 @@ def main() -> int:
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java")
     copy_template(root, templates, "SessionRuntimeScopeTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeScopeTest.java")
+    copy_template(root, templates, "SessionWorkerProfilePaths.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePaths.java")
+    copy_template(root, templates, "SessionWorkerProfilePathsTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePathsTest.java")
 
     # Keep Config's normal global defaults for host/UI work, but resolve path
     # getters from the current worker scope when a runtime callback is bound.
@@ -1199,6 +1203,8 @@ def main() -> int:
     worker_scope_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeScope.java").read_text(encoding="utf-8")
     context_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java"
     scope_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeScopeTest.java"
+    worker_paths_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePaths.java").read_text(encoding="utf-8")
+    worker_paths_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePathsTest.java"
     for token in ("appConfigDir()", "fsInternalDir()", "fsExternalDir()", "profileId()"):
         if token not in worker_context_source:
             raise RuntimeError(f"Per-worker runtime context is missing path field: {token}")
@@ -1219,7 +1225,33 @@ def main() -> int:
             raise RuntimeError(f"Config path getter is not worker-scoped: {token}")
     if "SessionRuntimeScope.current()" not in config_source:
         raise RuntimeError("Config is not connected to the runtime scope")
+    for token in ("new File(root, \"converted\")",
+                  "new File(root, \"data\")",
+                  "new File(root, \"configs\")",
+                  "new File(root, \"templates\")",
+                  "fs/c/roles/",
+                  "fs/e/roles/",
+                  "converted.dex",
+                  "getCanonicalFile()",
+                  "profile game directory must be a direct child",
+                  "new SessionRuntimeContext(",
+                  "midletDataDirectory()"):
+        if token not in worker_paths_source:
+            raise RuntimeError(f"Worker profile path resolver is missing the verified storage layout: {token}")
+    if not worker_paths_test_path.is_file():
+        raise RuntimeError("Worker profile path resolver regression tests were not copied")
+    worker_paths_test_source = worker_paths_test_path.read_text(encoding="utf-8")
+    for token in ("resolvesExistingRoleDeckStorageLayoutWithoutCreatingDirectories",
+                  "differentGamesKeepSeparateConfigAndRmsNamespaces",
+                  "rejectsUnsafeProfileIds",
+                  "rejectsGameDirectoryOutsideConvertedRoot",
+                  "rejectsMissingConvertedDex",
+                  "createsLaunchSpecOnlyFromResolvedAbsolutePaths",
+                  "optimizedDirectoryMustBeAbsolute"):
+        if token not in worker_paths_test_source:
+            raise RuntimeError(f"Worker profile path resolver test is missing: {token}")
     print("PASS: worker callbacks have explicit nestable per-profile runtime contexts")
+    print("PASS: worker launch paths follow the existing RoleDeck data/config/RMS layout without mutating user data")
     print("PASS: Config filesystem getters resolve paths through the active worker scope")
     print("PASS: context, scope and manager regression tests are installed")
     print("NOTE: each MIDlet-created thread/event callback must still use SessionRuntimeScope.wrap; worker lifecycle is not enabled")
