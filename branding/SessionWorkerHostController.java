@@ -40,6 +40,24 @@ public final class SessionWorkerHostController
     }
 
     /**
+     * Create a worker through the exact child ClassLoader, bind this
+     * controller's router as its parent Host SPI, then register and initialize.
+     */
+    public synchronized SessionWorkerHandle createAndRegisterWorker(
+            ClassLoader workerClassLoader, SessionWorkerBridge.LaunchSpec spec)
+            throws Exception {
+        if (spec == null) throw new IllegalArgumentException("launch spec is null");
+        String id = spec.profileId();
+        if (manager.worker(id) != null || router.hasWorker(id)) {
+            throw new IllegalStateException("worker profile is already registered: " + id);
+        }
+        SessionWorkerHandle worker = SessionWorkerBridge.createWorker(
+            workerClassLoader, spec, router);
+        registerAndInitialize(worker);
+        return worker;
+    }
+
+    /**
      * Register routing and manager ownership before starting the worker so
      * any startup callback has a stable profile target. Failed initialization
      * attempts worker-local cleanup and removes the partial registration.
