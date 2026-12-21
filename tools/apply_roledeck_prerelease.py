@@ -335,6 +335,8 @@ def main() -> int:
         "SessionWorkerManager.java",
         "SessionWorkerClassLoaderPolicy.java",
         "SessionWorkerClassLoader.java",
+        "SessionWorkerBridge.java",
+        "SessionWorkerHandle.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
@@ -342,6 +344,8 @@ def main() -> int:
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java")
     copy_template(root, templates, "SessionWorkerClassLoaderPolicyTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java")
+    copy_template(root, templates, "SessionWorkerBridgeTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerBridgeTest.java")
 
     # Explicit per-profile runtime paths and thread scope. These helpers do not
     # start MIDlets or change the current RoleSlot fallback architecture.
@@ -721,8 +725,11 @@ def main() -> int:
     worker_manager_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerManager.java").read_text(encoding="utf-8")
     worker_loader_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoader.java").read_text(encoding="utf-8")
     worker_policy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicy.java").read_text(encoding="utf-8")
+    worker_bridge_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerBridge.java").read_text(encoding="utf-8")
+    worker_handle_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHandle.java").read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
+    bridge_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerBridgeTest.java"
     for token in (
         "setRenderEnabled(false)",
         "runBackgroundUpdateTick",
@@ -761,6 +768,39 @@ def main() -> int:
                   '"javax.wireless.messaging.Message"', '"javax.net.ssl.SSLSocket"'):
         if token not in loader_test_source:
             raise RuntimeError(f"Optional Java ME namespace test is missing: {token}")
+    for token in (
+        "interface Host",
+        "interface Worker",
+        "interface Factory",
+        "View renderSurface()",
+        "onActivityResult(int requestCode",
+        "onRequestPermissionsResult(int requestCode",
+        "Class.forName(",
+        "factoryType.getClassLoader() != workerClassLoader",
+        "worker.getClass().getClassLoader() != workerClassLoader",
+    ):
+        if token not in worker_bridge_source:
+            raise RuntimeError(f"Parent-loaded worker bridge is missing a boundary guarantee: {token}")
+    if "import javax.microedition." in worker_bridge_source:
+        raise RuntimeError("Parent-loaded host bridge must not import child-loaded J2ME types")
+    for token in (
+        "SessionRuntimeScope.run(runtimeContext",
+        "SessionRuntimeScope.call(runtimeContext",
+        "worker.onHostVisibilityChanged(visible)",
+        "worker.dispatchKeyEvent(",
+        "worker.dispatchPointerEvent(",
+        "worker.stop()",
+    ):
+        if token not in worker_handle_source:
+            raise RuntimeError(f"Worker handle is missing scoped host callback behavior: {token}")
+    if not worker_test_path.is_file() or not loader_test_path.is_file() or not bridge_test_path.is_file():
+        raise RuntimeError("NRO worker manager/loader/bridge regression tests were not copied into the runtime")
+    bridge_test_source = bridge_test_path.read_text(encoding="utf-8")
+    for token in ("factoryAndWorkerMustComeFromTheExactWorkerClassLoader",
+                  "everyHostCallbackIsScopedAndStopIsWorkerLocal",
+                  "workerProfileMustMatchTheLaunchContext"):
+        if token not in bridge_test_source:
+            raise RuntimeError(f"Worker bridge regression test is missing: {token}")
     print("PASS: NRO-style worker manager preserves inactive workers and changes render focus only")
     print("PASS: worker ClassLoader uses a child-first J2ME/vendor runtime with parent-loaded host APIs")
     print("PASS: worker manager and class-loader policy regression tests are installed")
