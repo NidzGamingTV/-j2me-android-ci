@@ -109,13 +109,13 @@ public final class SessionWorkerHostController
     }
 
     public synchronized void stopAll() {
-        List<SessionWorkerManager.Snapshot> beforeStop = manager.snapshot();
+        List<String> beforeStop = manager.profileIds();
         try {
             manager.stopAll();
         } finally {
-            // Use the pre-stop snapshot: manager.stopAll removes all entries.
-            for (SessionWorkerManager.Snapshot item : beforeStop) {
-                router.detachWorker(item.profileId);
+            // Use the callback-free ID snapshot: manager.stopAll removes all entries.
+            for (String id : beforeStop) {
+                router.detachWorker(id);
             }
             router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
         }
