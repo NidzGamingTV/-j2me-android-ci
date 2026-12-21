@@ -348,8 +348,16 @@ def main() -> int:
             roleDeckRestoreQueue = null;
             if (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();
             if (!queue.failedProfileIds().isEmpty()) {
+                for (java.util.Map.Entry<String, String> failure : queue.failureDetails().entrySet()) {
+                    android.util.Log.e("RoleDeckWorkerRestore",
+                        "Worker startup failed for profile " + failure.getKey() + ":\n" + failure.getValue());
+                }
+                String failedId = queue.failedProfileIds().get(0);
+                String detail = queue.failureDetail(failedId);
+                String summary = detail == null ? "Unknown startup failure"
+                    : detail.split("\\n", 2)[0];
                 android.widget.Toast.makeText(this,
-                    queue.failedProfileIds().size() + " saved game tab(s) could not be restored. Their profile data is still saved.",
+                    "Could not restore " + failedId + ": " + summary,
                     android.widget.Toast.LENGTH_LONG).show();
             }
             returnToManagerIfNoWorkers();
@@ -884,6 +892,12 @@ def main() -> int:
         raise RuntimeError("The single-process worker build still declares a :midlet process")
     if "RoleDeckMidletWorkerFactory" not in factory_source:
         raise RuntimeError("Production child-loaded MIDlet worker factory is missing")
+    queue_source = (session_java / "SessionRestoreQueue.java").read_text(encoding="utf-8")
+    if "failureDetails()" not in queue_source or "failure.printStackTrace" not in queue_source:
+        raise RuntimeError("Worker restore queue still discards startup exceptions")
+    activity_source = activity.read_text(encoding="utf-8")
+    if 'Log.e("RoleDeckWorkerRestore"' not in activity_source:
+        raise RuntimeError("Worker startup failures are not written to logcat")
 
     print("PASS: MainActivity/Manager and one MicroActivity host share the default Android application process")
     print("PASS: each worker owns MIDlet lifecycle, Display/Canvas, EventQueue, overlay and isolated ClassLoader")
