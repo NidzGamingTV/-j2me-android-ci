@@ -1,14 +1,42 @@
 package ru.playsoftware.j2meloader.sessions;
 
 /**
- * Narrow class-loading policy for an isolated profile runtime.
+ * Class-loading policy for a profile worker.
  *
- * Android framework/AndroidX, the host application and the worker bridge stay
- * parent-loaded. Mutable J2ME/MIDP APIs and vendor APIs are child-loaded from
- * the engine APK plus the selected game's converted DEX.
+ * Android/framework, Java platform, AndroidX, the RoleDeck host and manifest
+ * component types remain parent-loaded. Every other class is tried from the
+ * worker path first (game DEX, then engine APK), which is required because a
+ * converted game's package name is not known when the worker is created.
+ *
+ * IMPORTANT: keeping ru.playsoftware.j2meloader.* parent-loaded also means
+ * mutable engine state such as Config is not isolated yet. That package
+ * boundary is deliberate until host Activities/services are split from
+ * session-owned runtime configuration; this policy alone does not make the
+ * worker runtime safe to enable.
  */
 public final class SessionWorkerClassLoaderPolicy {
-    private static final String[] CHILD_FIRST = {
+    private static final String[] PARENT_FIRST = {
+        "android.",
+        "androidx.",
+        "dalvik.",
+        "java.",
+        "kotlin.",
+        "kotlinx.",
+        "com.android.",
+        "com.google.",
+        "org.apache.",
+        "org.json.",
+        "org.w3c.",
+        "org.xml.",
+        "org.xmlpull.",
+        "javax.crypto.",
+        "javax.net.",
+        "javax.security.",
+        "javax.sql.",
+        "ru.playsoftware.j2meloader."
+    };
+
+    private static final String[] CHILD_FIRST_RUNTIME = {
         "javax.microedition.",
         "org.microemu.",
         "com.nokia.",
@@ -24,22 +52,44 @@ public final class SessionWorkerClassLoaderPolicy {
 
     public static boolean isChildFirst(String className) {
         if (className == null || className.isEmpty()) return false;
-        if (className.startsWith("android.")
-            || className.startsWith("androidx.")
-            || className.startsWith("dalvik.")
-            || className.startsWith("java.")
-            || className.startsWith("kotlin.")
-            || className.startsWith("kotlinx.")
-            || className.startsWith("com.google.android.")
-            || className.startsWith("ru.playsoftware.j2meloader.")
-            || className.equals("javax.microedition.shell.MicroActivity")) {
-            return false;
-        }
-        for (String prefix : CHILD_FIRST) {
+        if (isAlwaysParentLoaded(className)) return false;
+
+        // Known J2ME and vendor APIs contain mutable runtime state and must be
+        // defined separately by each worker's DexClassLoader.
+        for (String prefix : CHILD_FIRST_RUNTIME) {
             if (className.startsWith(prefix)) return true;
         }
-        // Unknown classes are parent-loaded by default. Only the J2ME/MIDP and
-        // known vendor API namespaces cross the worker class-loader boundary.
+
+        // Game classes can use any package (including the default package).
+        // Try the worker DEX/APK path first, then SessionWorkerClassLoader
+        // falls back to the parent when the class is not present there.
+        return true;
+    }
+
+    private static boolean isAlwaysParentLoaded(String className) {
+        // Manifest-declared Android components and host/OS APIs must keep the
+        // application's class identity. MicroActivity is the host Activity,
+        // not a worker-loaded MIDlet class.
+        if (isExactOrNested(className, "javax.microedition.shell.MicroActivity")
+            || isExactOrNested(className,
+                "com.nokia.mid.ui.NotificationBroadcastReceiver")) {
+            return true;
+        }
+
+        // The platform javax APIs are parent-owned; only the MIDP namespace is
+        // worker-owned. This avoids duplicating crypto, networking and SQL APIs.
+        if (className.startsWith("javax.")
+            && !className.startsWith("javax.microedition.")) {
+            return true;
+        }
+
+        for (String prefix : PARENT_FIRST) {
+            if (className.startsWith(prefix)) return true;
+        }
         return false;
+    }
+
+    private static boolean isExactOrNested(String className, String hostType) {
+        return className.equals(hostType) || className.startsWith(hostType + "$");
     }
 }
