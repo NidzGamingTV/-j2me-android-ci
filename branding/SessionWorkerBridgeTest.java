@@ -99,6 +99,8 @@ public final class SessionWorkerBridgeTest {
         final String id;
         final List<Integer> activityCodes = new ArrayList<>();
         final List<Integer> permissionCodes = new ArrayList<>();
+        int keyEvents;
+        int pointerEvents;
 
         FakeTarget(String id) { this.id = id; }
         @Override public String profileId() { return id; }
@@ -108,6 +110,14 @@ public final class SessionWorkerBridgeTest {
         @Override public void onRequestPermissionsResult(
                 int requestCode, String[] permissions, int[] grantResults) {
             permissionCodes.add(requestCode);
+        }
+        @Override public void dispatchKeyEvent(
+                int action, int keyCode, int repeatCount, int metaState) {
+            keyEvents++;
+        }
+        @Override public void dispatchPointerEvent(
+                int action, float x, float y, int pointerId, long eventTimeMillis) {
+            pointerEvents++;
         }
     }
 
@@ -358,6 +368,39 @@ public final class SessionWorkerBridgeTest {
         assertEquals("profile-a", platform.destroyedProfileId);
         assertEquals(1, platform.destroyedCallbacks);
         assertEquals(java.util.Arrays.asList(66), b.activityCodes.subList(1, 2));
+    }
+
+    @Test public void hostInputIsDeliveredOnlyToTheFocusedWorker() {
+        FakePlatform platform = new FakePlatform();
+        SessionWorkerHostRouter router = new SessionWorkerHostRouter(platform);
+        FakeTarget a = new FakeTarget("profile-a");
+        FakeTarget b = new FakeTarget("profile-b");
+        router.attachWorkerTarget(a);
+        router.attachWorkerTarget(b);
+
+        assertFalse(router.dispatchKeyEvent(0, 10, 0, 0));
+        assertFalse(router.dispatchPointerEvent(1, 1.0f, 2.0f, 0, 10L));
+        router.setInputFocus("profile-a");
+        assertTrue(router.dispatchKeyEvent(0, 10, 0, 0));
+        assertTrue(router.dispatchPointerEvent(1, 1.0f, 2.0f, 0, 10L));
+        assertEquals(1, a.keyEvents);
+        assertEquals(1, a.pointerEvents);
+        assertEquals(0, b.keyEvents);
+        assertEquals(0, b.pointerEvents);
+
+        router.setInputFocus("profile-b");
+        router.dispatchKeyEvent(1, 11, 0, 0);
+        router.dispatchPointerEvent(2, 3.0f, 4.0f, 1, 20L);
+        assertEquals(1, a.keyEvents);
+        assertEquals(1, a.pointerEvents);
+        assertEquals(1, b.keyEvents);
+        assertEquals(1, b.pointerEvents);
+
+        router.onWorkerDestroyed("profile-b");
+        assertNull(router.focusedProfileId());
+        assertFalse(router.dispatchKeyEvent(0, 12, 0, 0));
+        assertEquals(1, a.keyEvents);
+        assertEquals(1, b.keyEvents);
     }
 
     @Test public void workerProfileMustMatchTheLaunchContext() {
