@@ -14,7 +14,7 @@ import org.junit.Test;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 
 public final class SessionWorkerLifecycleTest {
-    private static final class FakeHost implements SessionWorkerBridge.Host {
+    private static class FakeHost implements SessionWorkerBridge.Host {
         String destroyedId;
         String failureMessage;
         int callbacks;
