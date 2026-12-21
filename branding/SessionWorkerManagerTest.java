@@ -1,0 +1,149 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public final class SessionWorkerManagerTest {
+    private static final class FakeWorker implements SessionWorker {
+        final String id;
+        boolean renderEnabled;
+        boolean failActivation;
+        int backgroundTicks;
+        int stopCalls;
+
+        FakeWorker(String id) { this.id = id; }
+
+        @Override public String profileId() { return id; }
+        @Override public Object renderSurface() { return null; }
+
+        @Override public void setRenderEnabled(boolean enabled) {
+            if (enabled && failActivation) throw new IllegalStateException("renderer failed");
+            renderEnabled = enabled;
+        }
+
+        @Override public boolean supportsBackgroundUpdates() { return true; }
+
+        @Override public void onBackgroundUpdate(long now) { backgroundTicks++; }
+
+        @Override public void stop() { stopCalls++; }
+    }
+
+    @Test public void addingAnotherWorkerDoesNotDisturbTheActiveWorker() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+
+        manager.register(a);
+        manager.select(a.id);
+        manager.register(b);
+
+        assertTrue(a.renderEnabled);
+        assertFalse(b.renderEnabled);
+        assertEquals(2, manager.workerCount());
+        assertEquals("profile-a", manager.activeProfileId());
+        assertEquals(0, a.stopCalls);
+    }
+
+    @Test public void tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+        manager.register(a);
+        manager.register(b);
+
+        manager.select(a.id);
+        assertTrue(manager.select(b.id));
+
+        assertFalse(a.renderEnabled);
+        assertTrue(b.renderEnabled);
+        assertEquals(2, manager.workerCount());
+        assertEquals(0, a.stopCalls);
+        assertEquals(0, b.stopCalls);
+        assertEquals(SessionWorkerManager.State.INACTIVE, manager.stateOf(a.id));
+        assertEquals(SessionWorkerManager.State.ACTIVE, manager.stateOf(b.id));
+    }
+
+    @Test public void inactiveWorkerReceivesBoundedTickWithoutRenderFocus() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+        manager.register(a);
+        manager.register(b);
+        manager.select(a.id);
+
+        assertEquals(1, manager.runBackgroundUpdateTick(1234L));
+
+        assertEquals(0, a.backgroundTicks);
+        assertEquals(1, b.backgroundTicks);
+        assertFalse(b.renderEnabled);
+        assertEquals(2, manager.workerCount());
+    }
+
+    @Test public void hostPauseRemovesRenderFocusButDoesNotStopWorkers() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        manager.register(a);
+        manager.select(a.id);
+
+        manager.onHostPaused();
+        assertFalse(a.renderEnabled);
+        assertEquals(0, a.stopCalls);
+        assertEquals("profile-a", manager.activeProfileId());
+
+        manager.onHostResumed();
+        assertTrue(a.renderEnabled);
+        assertEquals(0, a.stopCalls);
+    }
+
+    @Test public void explicitStopRemovesOnlyTheRequestedWorker() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+        manager.register(a);
+        manager.register(b);
+        manager.select(a.id);
+
+        assertTrue(manager.stop(b.id));
+
+        assertEquals(1, manager.workerCount());
+        assertSame(a, manager.worker(a.id));
+        assertNull(manager.worker(b.id));
+        assertEquals(0, a.stopCalls);
+        assertEquals(1, b.stopCalls);
+        assertTrue(a.renderEnabled);
+    }
+
+    @Test public void duplicateProfileIdCannotReplaceALiveWorker() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        manager.register(a);
+
+        assertThrows(IllegalStateException.class,
+            () -> manager.register(new FakeWorker("profile-a")));
+        assertSame(a, manager.worker(a.id));
+    }
+
+    @Test public void failedActivationRestoresPreviouslyActiveWorker() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+        manager.register(a);
+        manager.register(b);
+        manager.select(a.id);
+        b.failActivation = true;
+
+        assertThrows(IllegalStateException.class, () -> manager.select(b.id));
+
+        assertEquals("profile-a", manager.activeProfileId());
+        assertTrue(a.renderEnabled);
+        assertFalse(b.renderEnabled);
+        assertEquals(SessionWorkerManager.State.FAILED, manager.stateOf(b.id));
+        assertEquals(2, manager.workerCount());
+    }
+}

@@ -84,3 +84,8 @@ Expected behavior: each profile has its own `singleTask` affinity (`<application
 - Confirm the game toolbar presents the MIDlet title, compact FPS/RAM/Thermal readout, keyboard action, screenshot action and overflow menu on one row.
 - Confirm the FPS/RAM/Thermal chip updates while the game is visible, pauses while hidden, and no longer appears as a floating pill over the game canvas.
 - Test both a long MIDlet title and a narrow portrait display to check title ellipsis and that the monitor does not overlap keyboard/screenshot controls.
+
+
+## NRO-style worker Phase-1 prototype (not yet connected to live tabs)
+
+CI must pass the new SessionWorkerManager and SessionWorkerClassLoaderPolicy test suites. The prototype's current runtime tests are policy/manager JVM tests only; do not treat them as physical-device multi-MIDlet tests. The live acceptance matrix remains blocked until the host bridge, worker MIDlet lifecycle, render-surface routing and per-worker RMS context are integrated.

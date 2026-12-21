@@ -215,3 +215,10 @@ The detailed design, host/worker bridge boundary, migration phases and acceptanc
 | Physical-device NRO-style switching validation | NOT TESTED |
 
 The previous RoleSlot implementation remains in place only as a rollback path. Do not remove it until the new worker model passes the full acceptance matrix.
+
+
+## NRO worker Phase-1 prototype committed — 2026-12-21
+
+Added `SessionWorker`, `SessionWorkerManager`, `SessionWorkerClassLoader` and `SessionWorkerClassLoaderPolicy` to the generated RoleDeck runtime via the prerelease patcher. Added 7 worker-manager unit tests and 4 class-loading policy tests.
+
+The current test target validates the non-destructive worker-manager contract and the intended parent/child class-loading namespace policy. The worker manager is not yet connected to live MIDlet creation or the existing profile tabs. Phase-1 Android ART proof (two actual class loaders loading the same mutable J2ME class) and the host/worker bridge remain pending.

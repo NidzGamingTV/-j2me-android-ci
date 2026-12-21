@@ -185,3 +185,10 @@ The in-game title row is now a single RoleDeck toolbar: the MIDlet name, compact
 RoleDeck's long-term session model is moving from one Android :roleN process per live game to one host Activity with a per-profile runtime worker manager, following the worker/context/render-focus behavior observed in NRO. The design and current static-state blockers are documented in [ROLEDECK_NRO_WORKER_ARCHITECTURE.md](docs/ROLEDECK_NRO_WORKER_ARCHITECTURE.md).
 
 This is a planned runtime refactor, not a claim that NRO worker sessions are already implemented. The existing RoleSlot process model remains the rollback path until class-loader isolation, per-worker J2ME lifecycle, RMS separation, native API compatibility and multi-worker device tests pass.
+
+
+## NRO-style worker runtime prototype — Phase 1
+
+The first executable foundation is now part of the test build: a process-local `SessionWorkerManager` contract, a per-worker `SessionWorkerClassLoader` with a narrow child-first J2ME/vendor namespace policy, and JVM tests proving worker registration, non-destructive tab selection, render-focus changes, inactive update ticks, host pause/resume behavior and worker-scoped Stop.
+
+**This is a Phase-1 prototype, not yet an active MIDlet worker runtime.** The current RoleSlot Activity/process implementation remains the launch path. The new manager/class-loader primitives are compiled and tested but are not wired to game tabs until the parent-loaded host bridge and worker-owned MIDlet lifecycle are implemented. Do not interpret this build as proof that live tabs no longer interrupt.

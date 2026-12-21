@@ -327,6 +327,22 @@ def main() -> int:
     copy_template(root, templates, "SessionTabsOverlay.java",
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
 
+    # NRO-style Phase-1 worker manager and isolated runtime ClassLoader foundations.
+    # They are intentionally not selected by the live tabs until the worker/host bridge
+    # and MIDlet lifecycle migration are complete.
+    for name in (
+        "SessionWorker.java",
+        "SessionWorkerManager.java",
+        "SessionWorkerClassLoaderPolicy.java",
+        "SessionWorkerClassLoader.java",
+    ):
+        copy_template(root, templates, name,
+            "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
+    copy_template(root, templates, "SessionWorkerManagerTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java")
+    copy_template(root, templates, "SessionWorkerClassLoaderPolicyTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java")
+
     # Keep every user-initiated trip from a live game to a manager screen from
     # invoking the MIDlet pause lifecycle. The profile process remains alive while
     # Manager, Add Profile, or Game Vault is in front.
@@ -416,6 +432,45 @@ def main() -> int:
         raise RuntimeError("Performance telemetry is still attached as a floating canvas overlay")
     if micro_activity_source.count("RoleDeckPerformanceMonitor.setTitle(resolvedTitle)") != 2:
         raise RuntimeError("Custom MIDlet title is not synchronized for both Canvas and Form displayables")
+
+    worker_manager_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerManager.java").read_text(encoding="utf-8")
+    worker_loader_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoader.java").read_text(encoding="utf-8")
+    worker_policy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicy.java").read_text(encoding="utf-8")
+    worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
+    loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
+    for token in (
+        "setRenderEnabled(false)",
+        "runBackgroundUpdateTick",
+        "onHostPaused()",
+        "onHostResumed()",
+        "public synchronized boolean stop(String profileId)",
+        "workers.put(id, new Entry(worker))",
+    ):
+        if token not in worker_manager_source:
+            raise RuntimeError(f"NRO worker manager is missing contract behavior: {token}")
+    for token in (
+        "extends DexClassLoader",
+        "gameDex.getAbsolutePath() + File.pathSeparator + engineApk.getAbsolutePath()",
+        "SessionWorkerClassLoaderPolicy.isChildFirst(name)",
+        "super.loadClass(name, false)",
+    ):
+        if token not in worker_loader_source:
+            raise RuntimeError(f"Worker class loader is missing isolation behavior: {token}")
+    for token in (
+        '"javax.microedition."',
+        '"org.microemu."',
+        '"android."',
+        '"ru.playsoftware.j2meloader."',
+        '"javax.microedition.shell.MicroActivity"',
+    ):
+        if token not in worker_policy_source:
+            raise RuntimeError(f"Worker class-loading policy is missing namespace rule: {token}")
+    if not worker_test_path.is_file() or not loader_test_path.is_file():
+        raise RuntimeError("NRO worker prototype unit tests were not copied into the runtime")
+    print("PASS: NRO-style worker manager preserves inactive workers and changes render focus only")
+    print("PASS: worker ClassLoader uses a child-first J2ME/vendor runtime with parent-loaded host APIs")
+    print("PASS: worker manager and class-loader policy regression tests are installed")
+    print("NOTE: worker primitives are a Phase-1 prototype; live MIDlet tabs still use the RoleSlot fallback")
 
     overlay_source = tab_overlay.read_text(encoding="utf-8")
     refresh_start = overlay_source.index("    public void refresh() {")

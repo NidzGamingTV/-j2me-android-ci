@@ -1,0 +1,219 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * NRO-style process-local session manager foundation.
+ *
+ * Switching active profiles changes render focus only; it does not stop or
+ * pause the inactive MIDlet. Background updates are explicit bounded ticks
+ * supplied by a host scheduler, not an unbounded loop owned by this manager.
+ */
+public final class SessionWorkerManager {
+    public enum State {
+        INACTIVE,
+        ACTIVE,
+        FAILED
+    }
+
+    public static final class Snapshot {
+        public final String profileId;
+        public final State state;
+        public final boolean selected;
+        public final Object renderSurface;
+
+        private Snapshot(String profileId, State state, boolean selected,
+                         Object renderSurface) {
+            this.profileId = profileId;
+            this.state = state;
+            this.selected = selected;
+            this.renderSurface = renderSurface;
+        }
+    }
+
+    private static final class Entry {
+        final SessionWorker worker;
+        State state = State.INACTIVE;
+
+        Entry(SessionWorker worker) {
+            this.worker = worker;
+        }
+    }
+
+    private final Map<String, Entry> workers = new LinkedHashMap<>();
+    private String activeProfileId;
+    private boolean hostVisible = true;
+
+    /**
+     * Register a fully initialized worker without disturbing the current one.
+     * Duplicate profile IDs are rejected rather than silently replacing a live
+     * MIDlet and its RMS context.
+     */
+    public synchronized void register(SessionWorker worker) {
+        if (worker == null) throw new IllegalArgumentException("worker is null");
+        String id = normalize(worker.profileId());
+        if (workers.containsKey(id)) {
+            throw new IllegalStateException("worker already registered for profile " + id);
+        }
+        worker.setRenderEnabled(false);
+        workers.put(id, new Entry(worker));
+    }
+
+    /**
+     * Select an existing worker. Both workers stay registered; only render
+     * focus changes. A failed activation attempts to restore the previous
+     * worker's render focus and leaves the failed entry available for diagnosis.
+     *
+     * @return true when the active worker changed; false when it was already selected
+     */
+    public synchronized boolean select(String profileId) {
+        String id = normalize(profileId);
+        Entry next = workers.get(id);
+        if (next == null) throw new IllegalArgumentException("unknown profile worker: " + id);
+        if (next.state == State.FAILED) {
+            throw new IllegalStateException("worker has failed: " + id);
+        }
+        if (id.equals(activeProfileId)) {
+            if (hostVisible) next.worker.setRenderEnabled(true);
+            return false;
+        }
+
+        String previousId = activeProfileId;
+        Entry previous = previousId == null ? null : workers.get(previousId);
+        if (previous != null) {
+            previous.worker.setRenderEnabled(false);
+            previous.state = State.INACTIVE;
+        }
+
+        try {
+            next.worker.setRenderEnabled(hostVisible);
+            next.state = State.ACTIVE;
+            activeProfileId = id;
+            return true;
+        } catch (RuntimeException failure) {
+            next.state = State.FAILED;
+            activeProfileId = null;
+            if (previous != null) {
+                try {
+                    previous.worker.setRenderEnabled(hostVisible);
+                    previous.state = State.ACTIVE;
+                    activeProfileId = previousId;
+                } catch (RuntimeException restoreFailure) {
+                    previous.state = State.FAILED;
+                    failure.addSuppressed(restoreFailure);
+                }
+            }
+            throw new IllegalStateException("could not activate profile worker " + id, failure);
+        }
+    }
+
+    /** Keep all workers alive while removing render focus from the host surface. */
+    public synchronized void onHostPaused() {
+        hostVisible = false;
+        Entry active = activeEntry();
+        if (active != null) active.worker.setRenderEnabled(false);
+    }
+
+    /** Restore render focus to the selected worker without starting a new MIDlet. */
+    public synchronized void onHostResumed() {
+        hostVisible = true;
+        Entry active = activeEntry();
+        if (active != null && active.state != State.FAILED) {
+            active.worker.setRenderEnabled(true);
+        }
+    }
+
+    /**
+     * Invoke one bounded update tick on each inactive worker that advertises
+     * support. The caller controls cadence and must not run this during process
+     * shutdown. No inactive worker is allowed to render to the active surface.
+     */
+    public synchronized int runBackgroundUpdateTick(long monotonicTimeMillis) {
+        int updated = 0;
+        for (Map.Entry<String, Entry> item : workers.entrySet()) {
+            Entry entry = item.getValue();
+            if (item.getKey().equals(activeProfileId) || entry.state == State.FAILED) continue;
+            if (!entry.worker.supportsBackgroundUpdates()) continue;
+            entry.worker.onBackgroundUpdate(monotonicTimeMillis);
+            updated++;
+        }
+        return updated;
+    }
+
+    /** Explicitly stop one selected worker; every other registered worker is untouched. */
+    public synchronized boolean stop(String profileId) {
+        String id = normalize(profileId);
+        Entry entry = workers.get(id);
+        if (entry == null) return false;
+        if (id.equals(activeProfileId)) {
+            entry.worker.setRenderEnabled(false);
+            activeProfileId = null;
+        }
+        try {
+            entry.worker.stop();
+            workers.remove(id);
+            return true;
+        } catch (RuntimeException failure) {
+            entry.state = State.FAILED;
+            throw new IllegalStateException("could not stop profile worker " + id, failure);
+        }
+    }
+
+    /** Explicit global Stop-all operation; not used by tab switching. */
+    public synchronized void stopAll() {
+        List<String> ids = new ArrayList<>(workers.keySet());
+        RuntimeException firstFailure = null;
+        for (String id : ids) {
+            try {
+                stop(id);
+            } catch (RuntimeException failure) {
+                if (firstFailure == null) firstFailure = failure;
+                else firstFailure.addSuppressed(failure);
+            }
+        }
+        if (firstFailure != null) throw firstFailure;
+    }
+
+    public synchronized int workerCount() {
+        return workers.size();
+    }
+
+    public synchronized String activeProfileId() {
+        return activeProfileId;
+    }
+
+    public synchronized State stateOf(String profileId) {
+        Entry entry = workers.get(normalize(profileId));
+        return entry == null ? null : entry.state;
+    }
+
+    public synchronized SessionWorker worker(String profileId) {
+        Entry entry = workers.get(normalize(profileId));
+        return entry == null ? null : entry.worker;
+    }
+
+    public synchronized List<Snapshot> snapshot() {
+        List<Snapshot> result = new ArrayList<>(workers.size());
+        for (Map.Entry<String, Entry> item : workers.entrySet()) {
+            Entry entry = item.getValue();
+            result.add(new Snapshot(item.getKey(), entry.state,
+                item.getKey().equals(activeProfileId), entry.worker.renderSurface()));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private Entry activeEntry() {
+        return activeProfileId == null ? null : workers.get(activeProfileId);
+    }
+
+    private static String normalize(String profileId) {
+        if (profileId == null || profileId.trim().isEmpty()) {
+            throw new IllegalArgumentException("profile ID is empty");
+        }
+        return profileId.trim();
+    }
+}

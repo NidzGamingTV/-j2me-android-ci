@@ -166,3 +166,16 @@ Manager, Add Profile and Game Vault follow the same non-destructive host-navigat
 - NRO worker runtime in RoleDeck: **NOT IMPLEMENTED**.
 - Current 32-process RoleSlot architecture: retained only as the existing fallback while the worker runtime is built and validated.
 - Production safety: no PR merge, release publishing, save migration or original JAR changes are authorized by this RFC.
+
+
+## Phase-1 implementation checkpoint — worker primitives
+
+The following executable foundation is added to the RoleDeck source tree:
+
+- `SessionWorker`: parent-loaded contract for a profile worker and its host-visible render surface.
+- `SessionWorkerManager`: persistent worker registry; tab selection changes render focus only; adding a worker does not disturb the active worker; inactive workers can receive explicit bounded update ticks; explicit Stop is scoped to the requested worker.
+- `SessionWorkerClassLoader`: Android DexClassLoader wrapper that searches the selected game's DEX before the installed engine APK. Android/AndroidX/host application classes remain parent-loaded; mutable MIDP/J2ME and known vendor APIs are child-first.
+- Seven manager unit tests and four class-loading policy tests.
+- The existing RoleSlot launch path is deliberately unchanged. The new worker primitives are not yet connected to MIDlet creation, the Android host Activity, display/input routing or RMS.
+
+This checkpoint proves the manager contract and class-loading namespace policy compile and pass local JVM tests. It does **not** yet prove two live MIDlets can run concurrently in one process. A real loader proof must next load the same runtime class through two worker loaders and confirm distinct Class identities and isolated static state on Android ART.
