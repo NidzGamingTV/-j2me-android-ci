@@ -431,6 +431,82 @@ def main() -> int:
         "Resolve profile game settings from the active worker scope",
     )
 
+    # Capture the profile scope at the runtime's asynchronous dispatch boundaries.
+    # These changes are inert in the existing RoleSlot fallback when no worker
+    # context is bound to the current thread.
+    midlet_thread = java / "javax/microedition/shell/MidletThread.java"
+    event_queue = java / "javax/microedition/lcdui/event/EventQueue.java"
+    view_handler = java / "javax/microedition/lcdui/ViewHandler.java"
+
+    replace_once(
+        midlet_thread,
+        '\tprivate final String mainClass;\n',
+        '\tprivate final String mainClass;\n'
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext;\n',
+        "Store the creating worker context in MidletThread",
+    )
+    replace_once(
+        midlet_thread,
+        '\t\tthis.mainClass = mainClass;\n\t\tstart();',
+        '\t\tthis.mainClass = mainClass;\n'
+        '\t\tthis.runtimeContext = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tstart();',
+        "Capture worker context before the MIDlet thread starts",
+    )
+    replace_once(
+        midlet_thread,
+        '\n\tstatic void create(MicroLoader microLoader, String mainClass) {',
+        '\n\t@Override\n'
+        '\tpublic void run() {\n'
+        '\t\tif (runtimeContext == null) {\n'
+        '\t\t\tsuper.run();\n'
+        '\t\t} else {\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.run(runtimeContext, super::run);\n'
+        '\t\t}\n'
+        '\t}\n\n'
+        '\tstatic void create(MicroLoader microLoader, String mainClass) {',
+        "Bind the worker context for the complete HandlerThread lifetime",
+    )
+
+    replace_once(
+        event_queue,
+        '\t\tif (thread == null) {\n\t\t\tthread = new Thread(this, "MIDletEventQueue");',
+        '\t\tif (thread == null) {\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext context =\n'
+        '\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\t\tRunnable loop = context == null ? this :\n'
+        '\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrap(context, this);\n'
+        '\t\t\tthread = new Thread(loop, "MIDletEventQueue");',
+        "Bind the worker context to the isolated MIDlet event queue thread",
+    )
+
+    replace_once(
+        view_handler,
+        '\tpublic static void postEvent(Runnable event) {\n\t\thandler.post(event);\n\t}',
+        '\tpublic static void postEvent(Runnable event) {\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext context =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tif (context != null) {\n'
+        '\t\t\tevent = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrap(context, event);\n'
+        '\t\t}\n'
+        '\t\thandler.post(event);\n'
+        '\t}',
+        "Bind posted Android main-thread view callbacks to the worker context",
+    )
+    replace_once(
+        view_handler,
+        '\tpublic static void postDelayed(Runnable event, long delayMillis) {\n\t\thandler.postDelayed(event, delayMillis);\n\t}',
+        '\tpublic static void postDelayed(Runnable event, long delayMillis) {\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext context =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tif (context != null) {\n'
+        '\t\t\tevent = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrap(context, event);\n'
+        '\t\t}\n'
+        '\t\thandler.postDelayed(event, delayMillis);\n'
+        '\t}',
+        "Bind delayed Android main-thread callbacks to the worker context",
+    )
+
     # The worker bridge remains opt-in. Host Activities and mutable runtime
     # objects are not yet fully separated, so the RoleSlot fallback stays active.
 
@@ -563,6 +639,18 @@ def main() -> int:
     print("PASS: worker manager and class-loader policy regression tests are installed")
     print("NOTE: worker primitives are a Phase-1 prototype; live MIDlet tabs still use the RoleSlot fallback")
 
+    midlet_thread_source = midlet_thread.read_text(encoding="utf-8")
+    event_queue_source = event_queue.read_text(encoding="utf-8")
+    view_handler_source = view_handler.read_text(encoding="utf-8")
+    for token in ("runtimeContext = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current()",
+                  "SessionRuntimeScope.run(runtimeContext, super::run)"):
+        if token not in midlet_thread_source:
+            raise RuntimeError(f"MIDlet HandlerThread is missing context propagation: {token}")
+    if "SessionRuntimeScope.wrap(context, this)" not in event_queue_source:
+        raise RuntimeError("MIDlet EventQueue thread is not bound to its creating worker")
+    for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event)"):
+        if token not in view_handler_source:
+            raise RuntimeError(f"Android view callback is missing worker context propagation: {token}")
     worker_context_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeContext.java").read_text(encoding="utf-8")
     worker_scope_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeScope.java").read_text(encoding="utf-8")
     context_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java"
