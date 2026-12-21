@@ -232,3 +232,19 @@ The next source-audit gate is to enumerate all runtime-created asynchronous work
 The first worker loader policy treated every non-MIDP `javax.*` package as Java SE parent-first. The pinned upstream runtime contains Java ME optional API implementations outside `javax.microedition.*`, notably `javax.bluetooth` (JSR-82) and `javax.obex`; the repository also contains `javax.wireless.messaging` API types. These are now child-first worker namespaces. Java SE packages that must preserve platform identity—such as `javax.crypto`, `javax.net`, `javax.security` and `javax.sql`—remain explicitly parent-first.
 
 Regression tests cover both sides of the boundary. This is a class identity policy correction only; Bluetooth radio state, OBEX sockets, WMA permissions, native callbacks and per-worker resource cleanup still need separate audits before live worker compatibility can be claimed.
+
+
+## Parent-host / child-runtime ABI gate — not yet integrated
+
+The pinned `MicroActivity` source confirms a hard class-identity boundary that the current worker primitives do not solve:
+
+- The manifest-declared `javax.microedition.shell.MicroActivity` must remain in the Android application ClassLoader.
+- That parent-loaded Activity directly imports and stores `Canvas` and `Displayable`, calls `ContextHolder.setCurrentActivity(this)`, calls static `MidletThread.create/resumeApp/pauseApp/destroyApp`, and exposes `setCurrent(Displayable)` / `getCurrent(): Displayable`.
+- The worker policy correctly child-loads `javax.microedition.lcdui.Displayable`, `Canvas`, `ContextHolder` and `MidletThread` so their mutable static state can be separated. Those child definitions are distinct from the parent definitions referenced by `MicroActivity`.
+- Therefore a worker-loaded `Displayable` cannot be passed to the parent's typed `MicroActivity.setCurrent(Displayable)`; parent Activity lifecycle methods would also call the parent `MidletThread` singleton rather than the selected worker's thread. The parent and child `ContextHolder` copies likewise do not share the current Activity/keyboard/display reference.
+
+**Required bridge before integration:** introduce a parent-loaded host SPI whose signatures contain only parent-owned Android types (for example `View`), stable IDs, primitives and opaque `Object` handles. The child worker owns the MIDP `Displayable`, MIDlet and lifecycle and exposes its current Android render `View` through that SPI. `MicroActivity` must delegate title, surface attach/detach, lifecycle, input, Activity-result and permission callbacks through the active worker bridge; it must not cast child objects to parent J2ME types or call the parent runtime singleton. The bridge identity must be parent-loaded and shared by every worker.
+
+Per-worker stop also remains blocked: the pinned `MidletThread` source contains delayed `Process.killProcess(Process.myPid())` paths in its destroy/relaunch flow. Those calls must be removed from worker-scoped destruction and replaced with worker-owned cleanup, while preserving the RoleSlot fallback behind its existing path.
+
+Until the host bridge, Activity lifecycle routing, worker-local context callbacks, Display/Canvas input ownership, RecordStore path validation and worker-scoped destroy are implemented and tested together, the only supported live MIDlet route remains the existing RoleSlot process fallback. The current CI APK only validates compilation, unit tests and package structure; it does not instantiate two worker ClassLoaders or run two MIDlets concurrently on Android ART.
