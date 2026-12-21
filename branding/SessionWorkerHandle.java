@@ -54,12 +54,12 @@ public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHo
             () -> worker.onHostVisibilityChanged(visible));
     }
 
-    public void dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState) {
+    @Override public void dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState) {
         SessionRuntimeScope.run(runtimeContext,
             () -> worker.dispatchKeyEvent(action, keyCode, repeatCount, metaState));
     }
 
-    public void dispatchPointerEvent(int action, float x, float y, int pointerId,
+    @Override public void dispatchPointerEvent(int action, float x, float y, int pointerId,
                                      long eventTimeMillis) {
         SessionRuntimeScope.run(runtimeContext,
             () -> worker.dispatchPointerEvent(action, x, y, pointerId, eventTimeMillis));
