@@ -625,6 +625,10 @@ def main() -> int:
             raise RuntimeError(f"Worker class loader is missing isolation behavior: {token}")
     for token in (
         '"javax.microedition."',
+        '"javax.bluetooth."',
+        '"javax.obex."',
+        '"javax.wireless.messaging."',
+        '"javax.net."',
         '"org.microemu."',
         '"android."',
         '"ru.playsoftware.j2meloader."',
@@ -634,6 +638,11 @@ def main() -> int:
             raise RuntimeError(f"Worker class-loading policy is missing namespace rule: {token}")
     if not worker_test_path.is_file() or not loader_test_path.is_file():
         raise RuntimeError("NRO worker prototype unit tests were not copied into the runtime")
+    loader_test_source = loader_test_path.read_text(encoding="utf-8")
+    for token in ('"javax.bluetooth.LocalDevice"', '"javax.obex.ClientSession"',
+                  '"javax.wireless.messaging.Message"', '"javax.net.ssl.SSLSocket"'):
+        if token not in loader_test_source:
+            raise RuntimeError(f"Optional Java ME namespace test is missing: {token}")
     print("PASS: NRO-style worker manager preserves inactive workers and changes render focus only")
     print("PASS: worker ClassLoader uses a child-first J2ME/vendor runtime with parent-loaded host APIs")
     print("PASS: worker manager and class-loader policy regression tests are installed")
