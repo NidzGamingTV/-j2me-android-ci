@@ -277,3 +277,20 @@ The current test target validates the non-destructive worker-manager contract an
 - Added `SessionWorkerHostControllerTest` for successful initialization, focus/input, host pause/resume, normal stop, and failed initialization cleanup. The patcher installs and validates this source and test.
 
 **Still not wired into the manifest Activity.** The Activity must construct the controller with a real main-thread Executor and implement HostCallbacks, create child-loader workers from profile DEX paths, attach/detach returned Android Views, forward real platform results/input and set selected tabs. Device/ART and concurrent live MIDlets remain NOT TESTED; RoleSlot is the only supported live runtime.
+
+
+
+## Worker profile path resolution checkpoint — 2026-12-21
+
+The successful Run #278 recovery bundle was checksum-verified and its generated source snapshot was inspected read-only. The existing path contract is now encoded in `SessionWorkerProfilePaths`:
+
+- The saved profile ID and `Profile.gamePath` must resolve to an existing direct child of the emulator's `converted/` directory; its `converted.dex` must exist.
+- The per-game configuration path is `configs/roles/<profileId>/<gameDirectoryName>/`.
+- The MIDlet/RMS data path follows the existing child `AppClassLoader` convention: `data/<gameDirectoryName>/roles/<profileId>/`. The `SessionRuntimeContext.dataDir` remains the common `data/` file-connection root because the MIDlet URI carries the game/profile suffix.
+- Internal and external file-connection roots are `fs/c/roles/<profileId>/` and `fs/e/roles/<profileId>/`.
+- The emulator, converted-game, configs, and profile-template roots retain their existing shared locations. No save/config folder is created, copied, moved, merged or deleted by the resolver.
+- The resolver rejects unsafe IDs, paths outside `converted/`, missing game directories and missing `converted.dex`; it can construct the immutable `LaunchSpec` after the MIDlet entry class is selected.
+
+The patch pipeline now installs the resolver and seven JUnit regression tests for profile separation, path validation, launch-spec inputs and non-mutating behavior.
+
+**Scope limit:** this is a path-resolution foundation only. It does not implement the child-loaded MIDlet factory, construct `MicroLoader`, wire `MicroActivity`, or enable worker tabs. Those integration gates remain blocked; the existing RoleSlot process remains the only supported live-MIDlet path until the host/worker boundary and Android ART tests pass.
