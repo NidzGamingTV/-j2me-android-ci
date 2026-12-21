@@ -256,3 +256,13 @@ The current test target validates the non-destructive worker-manager contract an
 - The build patcher installs the host router and worker tests and statically checks the lifecycle and routing contract.
 
 **Still BLOCKED:** `MicroActivity` is not yet refactored to use a host-only surface adapter, no production worker factory/entrypoint constructs isolated MIDlets, and no actual Android Activity implements the router platform callbacks. No two-profile ART/RMS/JNI/device validation has been performed. Do not enable worker-mode tabs.
+
+
+## Exclusive host input routing checkpoint — 2026-12-21
+
+- Extended the parent-safe router target with primitive key and pointer callback methods.
+- Added a single focused profile selector. Only the selected worker receives input, and focus is cleared when that worker is detached or destroyed.
+- Added regression coverage for no-focus behavior, switching focus between two profiles and removing the focused worker.
+- Build patcher validates exclusive key/pointer routing and requires the new regression test.
+
+**Pending:** actual `MicroActivity` input dispatch and tab-selection event must be routed into this API. No device or multi-live-MIDlet validation has been performed.
