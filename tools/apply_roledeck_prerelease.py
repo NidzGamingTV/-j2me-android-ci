@@ -460,10 +460,12 @@ def main() -> int:
         '\tprivate void showCurrent() {\n\t\tContextHolder.getActivity().setCurrent(current);\n\t}',
         '\tprivate void showCurrent() {\n'
         '\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
-        '\t\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\t\tandroid.app.Activity activity = ContextHolder.getActivity();\n'
         '\t\t\tif (activity != null) {\n'
-        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(() ->\n'
-        '\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
+        '\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '\t\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n'
+        '\t\t\t\t\truntimeContext, () -> javax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
         '\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView())));\n'
         '\t\t\t}\n'
         '\t\t\treturn;\n'
@@ -1089,10 +1091,15 @@ def main() -> int:
     displayable_source = displayable.read_text(encoding="utf-8")
     for token in ("SessionWorkerLifecycle.publishRenderSurface(",
                   "current.getDisplayableView()",
+                  "android.app.Activity activity = ContextHolder.getActivity();",
+                  "SessionRuntimeScope.current()",
                   "activity.runOnUiThread(",
-                  "SessionRuntimeScope.wrapIfBound"):
+                  "SessionRuntimeScope.wrapIfBound(",
+                  "runtimeContext, () ->"):
         if token not in display_source:
             raise RuntimeError(f"Child Display surface bridge is missing: {token}")
+    if "MicroActivity activity = ContextHolder.getActivity();" in display_source:
+        raise RuntimeError("Child Display must not depend on the manifest MicroActivity type")
     for token in ("SessionWorkerLifecycle.updateTitle(title)",
                   "SessionWorkerLifecycle.isHostVisible()",
                   "display.getCurrent() == this"):
