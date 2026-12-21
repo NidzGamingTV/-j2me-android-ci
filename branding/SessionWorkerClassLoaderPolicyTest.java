@@ -18,6 +18,8 @@ public final class SessionWorkerClassLoaderPolicyTest {
             "ru.playsoftware.j2meloader.sessions.SessionWorkerBridge"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "ru.playsoftware.j2meloader.sessions.SessionWorkerHandle"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.SessionWorkerLifecycle"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "ru.playsoftware.j2meloader.MainActivity"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
