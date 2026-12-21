@@ -1,6 +1,5 @@
 package ru.playsoftware.j2meloader.sessions;
 
-import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -40,7 +39,10 @@ public final class SessionTaskSwitcher {
                 List<ActivityManager.AppTask> tasks = manager.getAppTasks();
                 for (ActivityManager.AppTask task : tasks) {
                     ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-                    if (info == null || !isLaneActivity(info.baseActivity, context, expectedClass)) {
+                    if (info == null || !SessionTaskSwitcherPolicy.matchesLaneTask(
+                            context.getPackageName(), expectedClass,
+                            info.baseActivity == null ? null : info.baseActivity.getPackageName(),
+                            info.baseActivity == null ? null : info.baseActivity.getClassName())) {
                         continue;
                     }
                     try {
@@ -61,8 +63,10 @@ public final class SessionTaskSwitcher {
             // NEW_TASK is required even when called from another RoleSlot Activity:
             // each lane has a distinct taskAffinity. Without it Android may try to
             // reorder the target Activity inside the caller's different lane task.
-            role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            if (SessionTaskSwitcherPolicy.mustUseNewTaskForLaneSwitch()) {
+                role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            role.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(role);
             return true;
@@ -94,13 +98,6 @@ public final class SessionTaskSwitcher {
             // Best effort only.
         }
         return excluded;
-    }
-
-    private static boolean isLaneActivity(android.content.ComponentName component,
-                                          Context context, String expectedClass) {
-        return component != null
-            && context.getPackageName().equals(component.getPackageName())
-            && expectedClass.equals(component.getClassName());
     }
 
     private static boolean isRoleLaneActivity(android.content.ComponentName component,
