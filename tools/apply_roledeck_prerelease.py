@@ -449,6 +449,55 @@ def main() -> int:
     midlet_thread = java / "javax/microedition/shell/MidletThread.java"
     event_queue = java / "javax/microedition/lcdui/event/EventQueue.java"
     view_handler = java / "javax/microedition/lcdui/ViewHandler.java"
+    display = java / "javax/microedition/lcdui/Display.java"
+    displayable = java / "javax/microedition/lcdui/Displayable.java"
+
+    # Child Displayables never cross the parent Activity's typed MIDP API.
+    # The only value crossing this boundary is the Android View they own.
+    replace_once(
+        display,
+        '\tprivate void showCurrent() {\n\t\tContextHolder.getActivity().setCurrent(current);\n\t}',
+        '\tprivate void showCurrent() {\n'
+        '\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
+        '\t\t\t\tcurrent == null ? null : current.getDisplayableView());\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tContextHolder.getActivity().setCurrent(current);\n'
+        '\t}',
+        "Publish child Displayable Android View through the parent host SPI",
+    )
+    replace_once(
+        displayable,
+        '\t\tif (isShown()) {\n\t\t\tViewHandler.postEvent(() -> ContextHolder.getActivity().setTitle(title));\n\t\t}',
+        '\t\tif (isShown()) {\n'
+        '\t\t\tViewHandler.postEvent(() -> {\n'
+        '\t\t\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.updateTitle(title);\n'
+        '\t\t\t\t} else {\n'
+        '\t\t\t\t\tContextHolder.getActivity().setTitle(title);\n'
+        '\t\t\t\t}\n'
+        '\t\t\t});\n'
+        '\t\t}',
+        "Route worker Displayable title changes through the host SPI",
+    )
+    replace_once(
+        displayable,
+        '\tpublic boolean isShown() {\n'
+        '\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\treturn activity != null && activity.isVisible() && activity.getCurrent() == this;\n'
+        '\t}',
+        '\tpublic boolean isShown() {\n'
+        '\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tDisplay display = Display.getDisplay(null);\n'
+        '\t\t\treturn javax.microedition.shell.SessionWorkerLifecycle.isHostVisible()\n'
+        '\t\t\t\t\t&& display != null && display.getCurrent() == this;\n'
+        '\t\t}\n'
+        '\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\treturn activity != null && activity.isVisible() && activity.getCurrent() == this;\n'
+        '\t}',
+        "Keep child Displayable visibility checks within the child runtime",
+    )
 
     # Child-loaded workers must never finish the manifest Activity or kill
     # the host process. Guard the method entrypoints so earlier upstream patchers
@@ -928,6 +977,17 @@ def main() -> int:
             raise RuntimeError(f"Child worker lifecycle is missing behavior: {token}")
     if 'SessionWorkerLifecycle.isWorkerMode()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
+    display_source = display.read_text(encoding="utf-8")
+    displayable_source = displayable.read_text(encoding="utf-8")
+    for token in ("SessionWorkerLifecycle.publishRenderSurface(",
+                  "current.getDisplayableView()"):
+        if token not in display_source:
+            raise RuntimeError(f"Child Display surface bridge is missing: {token}")
+    for token in ("SessionWorkerLifecycle.updateTitle(title)",
+                  "SessionWorkerLifecycle.isHostVisible()",
+                  "display.getCurrent() == this"):
+        if token not in displayable_source:
+            raise RuntimeError(f"Child Displayable host isolation is missing: {token}")
     if 'SessionWorkerLifecycle.notifyWorkerDestroyed()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown does not report worker completion to the host")
     midlet_thread_after = midlet_thread.read_text(encoding="utf-8")
