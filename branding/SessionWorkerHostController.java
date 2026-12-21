@@ -74,7 +74,7 @@ public final class SessionWorkerHostController
     }
 
     /** Switch render and input focus together; inactive MIDlets stay alive. */
-    public boolean select(String profileId) {
+    public synchronized boolean select(String profileId) {
         boolean changed = manager.select(profileId);
         router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
         return changed;
@@ -95,7 +95,7 @@ public final class SessionWorkerHostController
     }
 
     /** User-requested worker-local teardown. */
-    public boolean stop(String profileId) {
+    public synchronized boolean stop(String profileId) {
         String id = normalize(profileId);
         boolean stopped;
         try {
@@ -107,7 +107,7 @@ public final class SessionWorkerHostController
         return stopped;
     }
 
-    public void stopAll() {
+    public synchronized void stopAll() {
         List<SessionWorkerManager.Snapshot> beforeStop = manager.snapshot();
         try {
             manager.stopAll();
@@ -116,7 +116,7 @@ public final class SessionWorkerHostController
             for (SessionWorkerManager.Snapshot item : beforeStop) {
                 router.detachWorker(item.profileId);
             }
-            router.setInputFocus(manager.activeProfileId());
+            router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
         }
     }
 
