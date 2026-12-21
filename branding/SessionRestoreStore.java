@@ -147,10 +147,17 @@ public final class SessionRestoreStore {
     private static JSONObject readState(File file) {
         if (!file.isFile()) return new JSONObject();
         try (FileInputStream input = new FileInputStream(file)) {
-            byte[] bytes = new byte[(int) Math.min(file.length(), 256 * 1024)];
-            int count = input.read(bytes);
-            if (count <= 0) return new JSONObject();
-            JSONObject result = new JSONObject(new String(bytes, 0, count, StandardCharsets.UTF_8));
+            long length = file.length();
+            if (length <= 0 || length > 256 * 1024) return new JSONObject();
+            byte[] bytes = new byte[(int) length];
+            int offset = 0;
+            while (offset < bytes.length) {
+                int count = input.read(bytes, offset, bytes.length - offset);
+                if (count < 0) break;
+                offset += count;
+            }
+            if (offset != bytes.length) return new JSONObject();
+            JSONObject result = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
             if (result.optInt("version", FORMAT_VERSION) != FORMAT_VERSION) return new JSONObject();
             return result;
         } catch (Exception invalid) {
