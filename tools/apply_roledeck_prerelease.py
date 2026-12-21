@@ -690,7 +690,7 @@ def main() -> int:
 \t\tstartActivityForResult(intent, hostRequestCode);
 \t}
 
-\t@Override public void requestPermissions(String[] permissions, int hostRequestCode) {
+\t@Override public void requestWorkerPermissions(String[] permissions, int hostRequestCode) {
 \t\tActivityCompat.requestPermissions(this, permissions, hostRequestCode);
 \t}
 
