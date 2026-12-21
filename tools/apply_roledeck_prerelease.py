@@ -648,8 +648,9 @@ def main() -> int:
 \t@Override public void updateTitle(String profileId, String title) {
 \t\tif (binding == null || workerHostController == null
 \t\t\t\t|| !profileId.equals(workerHostController.activeProfileId())) return;
+\t\tString workerTitle = title == null ? appName : title;
 \t\tActionBar actionBar = getSupportActionBar();
-\t\tif (actionBar != null) actionBar.setTitle(title == null ? appName : title);
+\t\tif (actionBar != null) actionBar.setTitle(workerTitle);
 \t}
 
 \t@Override public void onRenderSurfaceChanged(String profileId, View surface) {
