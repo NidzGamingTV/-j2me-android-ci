@@ -853,12 +853,14 @@ def main() -> int:
         raise RuntimeError("Parent-loaded host bridge must not import child-loaded J2ME types")
     for token in (
         "implements SessionWorkerBridge.Host",
+        "interface WorkerResultTarget",
+        "attachWorkerTarget(",
         "FIRST_ROUTED_REQUEST_CODE",
         "new PendingRequest(profileId, workerRequestCode, kind)",
         "onActivityResult(int hostRequestCode",
         "onRequestPermissionsResult(",
-        "handle.onActivityResult(request.workerRequestCode",
-        "handle.onRequestPermissionsResult(",
+        "target.onActivityResult(request.workerRequestCode",
+        "target.onRequestPermissionsResult(",
         "removePendingFor(id)",
     ):
         if token not in worker_router_source:
@@ -921,6 +923,7 @@ def main() -> int:
                   "workerProfileMustMatchTheLaunchContext",
                   "resetLifecycleBeforeTest",
                   "hostRouterRemapsAndReturnsActivityAndPermissionResults",
+                  "hostRouterKeepsSameRequestCodesIsolatedAcrossProfiles",
                   "onWorkerDestroyed"):
         if token not in bridge_test_source:
             raise RuntimeError(f"Worker bridge regression test is missing: {token}")
