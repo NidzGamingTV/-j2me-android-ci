@@ -416,50 +416,111 @@ def main() -> int:
         '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
         "Resolve MIDlet file-connection path from worker context",
     )
-    # Route engine property accesses through the worker-aware facade. A worker-loaded
-    # MidletSystem owns its own SessionSystemProperties instance; legacy mode delegates
-    # to the ordinary process properties to retain the RoleSlot behavior.
-    for source_path, old, new, label in (
-        (midlet_api, "System.getProperty(k)", "MidletSystem.getProperty(k)", "Route MIDlet protocol property lookup through the session facade"),
-        (midlet_api, "System.getProperty(s)", "MidletSystem.getProperty(s)", "Route MIDlet protocol option lookup through the session facade"),
-        (siemens_file, "new java.io.File(System.getProperty(\\"user.home\\"), fileName)", "new java.io.File(javax.microedition.shell.MidletSystem.getProperty(\\"user.home\\"), fileName)", "Route Siemens file API to the session user.home property"),
-    ):
-        replace_once(source_path, old, new, label)
-    micro_loader_source = micro_loader.read_text(encoding="utf-8")
-    direct_set_calls = len(re.findall(r"(?<![A-Za-z0-9_])System\\.setProperty\\(", micro_loader_source))
-    direct_get_calls = len(re.findall(r"(?<![A-Za-z0-9_])System\\.getProperty\\(", micro_loader_source))
-    if direct_set_calls != 8 or direct_get_calls != 1:
-        raise RuntimeError(f"Unexpected MicroLoader global property call count: set={direct_set_calls}, get={direct_get_calls}")
-    micro_loader_source = re.sub(r"(?<![A-Za-z0-9_])System\\.setProperty\\(", "MidletSystem.setProperty(", micro_loader_source)
-    micro_loader_source = re.sub(r"(?<![A-Za-z0-9_])System\\.getProperty\\(", "MidletSystem.getProperty(", micro_loader_source)
-    micro_loader_source = micro_loader_source.replace(
-        "\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);\\n\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);",
-        "\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);")
-    micro_loader_source = micro_loader_source.replace(
-        "\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");\\n\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");",
-        "\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");")
-    micro_loader.write_text(micro_loader_source, encoding="utf-8")
+    # Route game-facing property APIs through a worker-local facade.
+    # Legacy RoleSlot behavior remains delegated to java.lang.System by MidletSystem.
     replace_once(
-        android_method_visitor,
-        "            case \\"java/lang/System\\":\\n"
-        "                if (opcode == INVOKESTATIC && name.equals(\\"getProperty\\")) {\\n"
-        "                    mv.visitMethodInsn(opcode, \\"javax/microedition/shell/MidletSystem\\", name, desc, itf);\\n"
-        "                    return;\\n"
-        "                }\\n"
-        "                break;",
-        "            case \\"java/lang/System\\":\\n"
-        "                if (opcode == INVOKESTATIC) {\\n"
-        "                    switch (name) {\\n"
-        "                        case \\"getProperty\\":\\n"
-        "                        case \\"setProperty\\":\\n"
-        "                        case \\"clearProperty\\":\\n"
-        "                        case \\"getProperties\\":\\n"
-        "                        case \\"setProperties\\":\\n"
-        "                            mv.visitMethodInsn(opcode, \\"javax/microedition/shell/MidletSystem\\", name, desc, itf);\\n"
-        "                            return;\\n"
-        "                    }\\n"
-        "                }\\n"
-        "                break;",
+        app_class_loader,
+        '\tpublic static void setDataDir(File appDir) {\n'
+        '\t\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\n'
+        '\t\t\t\t+ RoleSessionContext.getStoragePathSuffix();\n'
+        '\t}',
+        '\tpublic static void setDataDir(File appDir) {\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tif (scoped != null) {\n'
+        '\t\t\tdataDir = new File(new File(scoped.dataDir(), appDir.getName()),\n'
+        '\t\t\t\t\t"roles/" + scoped.profileId()).getAbsolutePath();\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\n'
+        '\t\t\t\t+ RoleSessionContext.getStoragePathSuffix();\n'
+        '\t}',
+        "Resolve AppClassLoader RMS root from the worker profile context",
+    )
+    replace_once(
+        micro_loader,
+        '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
+        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '        String profileId = runtimeContext == null ? RoleSessionContext.getProfileId() : runtimeContext.profileId();\n'
+        '        File config = Config.getAppConfigDir(workDir, appDirName, profileId);',
+        "Resolve MicroLoader config profile from worker context",
+    )
+    replace_once(
+        micro_loader,
+        '        String dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
+        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\n'
+        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '        String storageSuffix = scoped == null ? RoleSessionContext.getStoragePathSuffix() : "/roles/" + scoped.profileId();\n'
+        '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
+        "Resolve MIDlet file-connection path from worker context",
+    )
+    replace_once(midlet_api, "System.getProperty(k)", "MidletSystem.getProperty(k)",
+        "Route MIDlet protocol property lookup through the session facade")
+    replace_once(midlet_api, "System.getProperty(s)", "MidletSystem.getProperty(s)",
+        "Route MIDlet protocol option lookup through the session facade")
+    replace_once(
+        siemens_file,
+        'new java.io.File(System.getProperty("user.home"), fileName)',
+        'new java.io.File(javax.microedition.shell.MidletSystem.getProperty("user.home"), fileName)',
+        "Route Siemens file API to the session user.home property",
+    )
+
+    micro_loader_source = micro_loader.read_text(encoding="utf-8")
+    set_pattern = r'(?<![A-Za-z0-9_])System\.setProperty\('
+    get_pattern = r'(?<![A-Za-z0-9_])System\.getProperty\('
+    direct_set_calls = len(re.findall(set_pattern, micro_loader_source))
+    direct_get_calls = len(re.findall(get_pattern, micro_loader_source))
+    if direct_set_calls != 8 or direct_get_calls != 1:
+        raise RuntimeError(
+            f"Unexpected MicroLoader global property call count: set={direct_set_calls}, get={direct_get_calls}"
+        )
+    micro_loader_source = re.sub(set_pattern, "MidletSystem.setProperty(", micro_loader_source)
+    micro_loader_source = re.sub(get_pattern, "MidletSystem.getProperty(", micro_loader_source)
+
+    # The previous source explicitly called both System and MidletSystem for
+    # custom properties and fallback encoding; one facade call now covers each.
+    custom_pair = (
+        '\t\t\t\t\tMidletSystem.setProperty(prop[0], prop[1]);\n'
+        '\t\t\t\t\tMidletSystem.setProperty(prop[0], prop[1]);'
+    )
+    micro_loader_source = micro_loader_source.replace(
+        custom_pair, '\t\t\t\t\tMidletSystem.setProperty(prop[0], prop[1]);'
+    )
+    encoding_pair = (
+        '\t\t\t\tMidletSystem.setProperty("microedition.encoding", "ISO-8859-1");\n'
+        '\t\t\t\tMidletSystem.setProperty("microedition.encoding", "ISO-8859-1");'
+    )
+    micro_loader_source = micro_loader_source.replace(
+        encoding_pair, '\t\t\t\tMidletSystem.setProperty("microedition.encoding", "ISO-8859-1");'
+    )
+    micro_loader.write_text(micro_loader_source, encoding="utf-8")
+
+    old_system_case = (
+        '\t\t\tcase "java/lang/System":\n'
+        '\t\t\t\tif (opcode == INVOKESTATIC && name.equals("getProperty")) {\n'
+        '\t\t\t\t\tmv.visitMethodInsn(opcode, "javax/microedition/shell/MidletSystem", name, desc, itf);\n'
+        '\t\t\t\t\treturn;\n'
+        '\t\t\t\t}\n'
+        '\t\t\t\tbreak;'
+    )
+    new_system_case = (
+        '\t\t\tcase "java/lang/System":\n'
+        '\t\t\t\tif (opcode == INVOKESTATIC) {\n'
+        '\t\t\t\t\tswitch (name) {\n'
+        '\t\t\t\t\tcase "getProperty":\n'
+        '\t\t\t\t\tcase "setProperty":\n'
+        '\t\t\t\t\tcase "clearProperty":\n'
+        '\t\t\t\t\tcase "getProperties":\n'
+        '\t\t\t\t\tcase "setProperties":\n'
+        '\t\t\t\t\t\tmv.visitMethodInsn(opcode, "javax/microedition/shell/MidletSystem", name, desc, itf);\n'
+        '\t\t\t\t\t\treturn;\n'
+        '\t\t\t\t\t}\n'
+        '\t\t\t\t}\n'
+        '\t\t\t\tbreak;'
+    )
+    replace_once(
+        android_method_visitor, old_system_case, new_system_case,
         "Route all converted MIDlet Java System property methods through MidletSystem",
     )
     replace_once(
@@ -1361,10 +1422,15 @@ def main() -> int:
                   "workerProperties().getProperties()", "workerProperties().setProperties(properties)"):
         if token not in midlet_system_source:
             raise RuntimeError(f"Worker-local System property facade is missing: {token}")
-    for token in ("case \\"getProperty\\":", "case \\"setProperty\\":", "case \\"clearProperty\\":",
-                  "case \\"getProperties\\":", "case \\"setProperties\\":",
-                  "javax/microedition/shell/MidletSystem", 
-                  '"javax/microedition/shell/MidletSystem", "getProperty",'):
+    for token in (
+        'case "getProperty":',
+        'case "setProperty":',
+        'case "clearProperty":',
+        'case "getProperties":',
+        'case "setProperties":',
+        "javax/microedition/shell/MidletSystem",
+        '"javax/microedition/shell/MidletSystem", "getProperty",',
+    ):
         if token not in android_method_visitor_source:
             raise RuntimeError(f"Converted MIDlet property bytecode rewrite is missing: {token}")
     if not system_properties_test_path.is_file() or not property_rewrite_test_path.is_file():
