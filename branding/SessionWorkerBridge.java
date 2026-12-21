@@ -1,5 +1,6 @@
 package ru.playsoftware.j2meloader.sessions;
 
+import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 import android.view.View;
@@ -21,6 +22,8 @@ public final class SessionWorkerBridge {
 
     /** Host services exposed to a worker without exposing an Activity instance. */
     public interface Host {
+        /** Returns the parent-loaded MicroActivity as its shared Android Context type. */
+        default Context androidContext() { return null; }
         void updateTitle(String profileId, String title);
         void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
