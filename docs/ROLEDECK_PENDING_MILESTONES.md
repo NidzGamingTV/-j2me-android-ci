@@ -194,3 +194,24 @@ Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks r
 Source inspection of CI run #153's hash-verified recovery bundle found that profile-to-profile and Manager navigation set the one-shot pause-preservation marker, but `requestNewProfile()` and `requestGameLibrary()` did not. Those two in-game routes now set the same marker before opening MainActivity, so adding a tab or selecting a game from a running profile does not deliberately call the outgoing MIDlet's normal `pauseApp()` callback.
 
 The FPS/process-PSS/thermal monitor is moved from the bottom-right of the MIDlet frame into a redesigned custom Toolbar row beside the MIDlet title. Existing keyboard, screenshot and overflow actions remain the Toolbar action items. The previous floating canvas overlay is removed. CI compilation and policy/source checks are required; physical-device confirmation remains pending.
+
+
+## NRO-style worker architecture supersedes the 32-process model — 2026-12-21
+
+The 32 RoleSlot Android processes are no longer the intended long-term session architecture. The target is one host Activity with a per-profile SessionWorker registry, worker-scoped J2ME runtime/class-loader context and NRO-style active-render/background-update switching. This is a substantial runtime refactor because the pinned J2ME engine has mutable process-wide static state in AppClassLoader, MidletThread, Display/EventQueue, ContextHolder, MIDlet properties, Canvas, RMS, media and other APIs.
+
+The detailed design, host/worker bridge boundary, migration phases and acceptance tests are in `docs/ROLEDECK_NRO_WORKER_ARCHITECTURE.md`.
+
+| Milestone | Status |
+|---|---|
+| NRO session-deck behavior audit | PASS (static/recording audit) |
+| J2ME mutable static-state inventory | PASS (read-only source audit) |
+| Parent host / per-worker runtime loader | Not implemented |
+| Worker-owned MIDlet lifecycle | Not implemented |
+| Single-host NRO-style session manager | Not implemented |
+| Per-worker render focus/background scheduler | Existing partial render gate only; worker integration not implemented |
+| RMS/profile storage preservation plan | Documented; implementation not yet adapted for one-process workers |
+| Concurrent worker regression tests | Not implemented |
+| Physical-device NRO-style switching validation | NOT TESTED |
+
+The previous RoleSlot implementation remains in place only as a rollback path. Do not remove it until the new worker model passes the full acceptance matrix.

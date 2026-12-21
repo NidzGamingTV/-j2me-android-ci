@@ -178,3 +178,10 @@ Version code is incremented to **106** for this pre-release candidate. The unive
 In-game **Add Profile**, **Manager**, and **Game Vault** navigation all set the one-shot profile pause-preservation marker before opening MainActivity. This prevents navigation actions from sending a live MIDlet through its normal `pauseApp()` callback when the user is only moving to another RoleDeck screen. Explicit Stop and normal Android Home/background behavior retain their existing lifecycle semantics.
 
 The in-game title row is now a single RoleDeck toolbar: the MIDlet name, compact FPS/process-PSS/thermal chip and the existing keyboard/screenshot/menu actions share one line. Telemetry no longer floats over the game's drawable area and sleeps while the profile is hidden.
+
+
+## NRO-style session worker architecture (implementation target)
+
+RoleDeck's long-term session model is moving from one Android :roleN process per live game to one host Activity with a per-profile runtime worker manager, following the worker/context/render-focus behavior observed in NRO. The design and current static-state blockers are documented in [ROLEDECK_NRO_WORKER_ARCHITECTURE.md](docs/ROLEDECK_NRO_WORKER_ARCHITECTURE.md).
+
+This is a planned runtime refactor, not a claim that NRO worker sessions are already implemented. The existing RoleSlot process model remains the rollback path until class-loader isolation, per-worker J2ME lifecycle, RMS separation, native API compatibility and multi-worker device tests pass.

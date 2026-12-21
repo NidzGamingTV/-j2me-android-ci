@@ -1,0 +1,168 @@
+# RoleDeck NRO-style worker/session architecture RFC
+
+**Status:** Proposed architecture; implementation not yet complete  
+**Target branch:** `feature/roledeck-studio-clean-runtime`  
+**Source baseline:** pinned J2ME-Loader revision `4c6da8438d9226973820b3de902f35efc225d952`  
+**Decision:** Replace the 32-Android-process-per-profile model as the long-term session architecture with one host Activity and NRO-style per-profile runtime workers.
+
+## 1. Goal
+
+Adopt the behavior demonstrated by NRO V5's session deck:
+
+- Every saved game tab maps to a persistent session worker.
+- A central session manager owns worker registration, selection and lifecycle.
+- Selecting a tab activates that worker and gives it the render/input focus; it does not launch a second copy of the game.
+- Inactive workers remain registered and can receive bounded background-update ticks when their game/runtime supports it.
+- The selected worker's surface is attached to the single visible game host. Inactive workers do not draw into the visible surface.
+- Manager, Add Profile, Game Vault and tab selection are navigation operations, not game-stop operations.
+
+This is a clean-room adaptation of the NRO behavior, not a copy of NRO's LibGDX worker code. The runtime and API boundaries are different.
+
+## 2. Why the current design is not sufficient
+
+The existing RoleDeck architecture assigns a dedicated `:roleN` Android process and `RoleSlotNActivity` task to each live profile. A task switch therefore does not equal an in-process worker switch.
+
+The current code has several structural limitations:
+
+1. `SessionLaunchManager.isLaneRunning()` discovers lanes through `ActivityManager.getRunningAppProcesses()`. `SessionRecoveryTracker` then marks a profile Interrupted after a missing observation plus the confirmation window. Android documents that process-list API as intended for debugging or user-facing process-management UIs, not as a reliable application control plane.
+2. `RoleDeckKeepAliveService` is declared in the default application process. It does not turn each separate `:roleN` process into a foreground-service process.
+3. `MicroActivity.onDestroy()` calls `MidletThread.destroyApp()`; the current thread implementation has a delayed `Process.killProcess(Process.myPid())` path. `RoleSlotActivity` also kills its process after an explicit finish. A runtime worker cannot use process termination as its per-session cleanup.
+4. J2ME Loader has process-global runtime state. Multiple MIDlets cannot safely share the current parent-loaded runtime classes without isolation.
+
+The latest phone screenshot shows multiple saved profiles becoming Interrupted even though the device reports normal thermal status and substantial available RAM. The screenshot alone cannot prove whether each missing process was reclaimed or incorrectly detected; the new design removes per-tab Android-process liveness as the session model.
+
+## 3. Static runtime isolation inventory
+
+The pinned source snapshot was inspected read-only. Important mutable/singleton state includes:
+
+| Area | Current process-global state | Worker requirement |
+|---|---|---|
+| `AppClassLoader` | Singleton loader, ZIP resource handle, data directory and old resource directory | One loader/resource scope per worker |
+| `MidletThread` | One static thread instance and one global start-after-destroy slot | One worker-owned MIDlet thread and lifecycle |
+| `Display` / `EventQueue` | Singleton Display, one shared event queue and pointer state | Per-worker display/event queue |
+| `ContextHolder` | Current Activity, virtual keyboard, display, result listeners and vibration state | Per-worker context plus a shared host bridge |
+| `MIDlet` / `MidletSystem` | Static MIDlet app properties and system property map | Per-worker property state |
+| `Canvas` | Static graphics/render configuration, FPS counters and frame accounting | Per-worker renderer configuration and frame state |
+| `RecordStore` | Static Android RecordStore manager | Per-worker manager rooted in that profile's existing RMS directory |
+| `ImplFactory` and media APIs | Singleton implementation registry and static media plugin registry | Per-worker registry or explicitly shared immutable services |
+| `MicroLoader` / `Config` | Static sound bank and process-level path/property assumptions | Explicit worker-scoped paths and settings |
+| `MicroActivity` | Android Activity, currently coupled to parent-loaded `Displayable` and `Canvas` types | One parent-loaded host Activity using a narrow bridge to worker-loaded MIDP objects |
+
+Native/JNI-backed APIs (notably M3G and audio paths) require a separate audit for process-global handles and thread-safety before declaring all game titles concurrently supported.
+
+## 4. Target components
+
+### 4.1 Parent-loaded Android host
+
+A single manifest-declared Activity remains the Android UI/task host. It owns the screen, toolbar, keyboard/screenshot/menu actions and the active display container. It does not own a single global MIDlet.
+
+### 4.2 SessionWorkerManager
+
+A process-local registry keyed by immutable profile ID:
+
+- `register(profile, worker)`
+- `select(profileId)`
+- `activeWorker()`
+- `pauseWorker(profileId, reason)`
+- `resumeWorker(profileId)`
+- `removeWorker(profileId, explicitUserStop)`
+- `scheduleBackgroundUpdate(worker, budget)`
+
+Tab switching changes the active worker and visible surface. It must not call `destroyApp()`, release the worker's class loader, delete its files, or create a replacement worker.
+
+### 4.3 SessionWorker
+
+Each worker owns:
+
+- immutable profile ID, game identity and per-profile configuration;
+- an isolated runtime ClassLoader;
+- a worker-scoped `MicroLoader`, `MidletThread`, MIDlet, `Display`, event queue and Canvas/render context;
+- a per-profile app-data and RMS root;
+- a worker lifecycle state (STARTING, ACTIVE, INACTIVE, PAUSED, STOPPED, FAILED);
+- its render surface and background-update budget.
+
+A worker is STOPPED only after an explicit stop/close or an actual MIDlet destroy notification. It is not marked Interrupted because another tab became active.
+
+### 4.4 Runtime ClassLoader boundary
+
+Use one child-first runtime loader per worker. It loads the J2ME/MIDP/vendor API and engine classes (including their mutable static state) separately for each worker. It delegates Android framework classes, AndroidX and a small parent-loaded host SPI to the application class loader.
+
+The manifest-declared Activity must remain parent-loaded; Android activities cannot be instantiated as arbitrary dynamically loaded worker classes. The worker communicates with the host through a stable parent-loaded bridge that exposes Android-safe values such as `View`, lifecycle messages and input events. J2ME classes such as `Displayable` and `Canvas` never cross the boundary as parent-loaded Java types; the host treats them as opaque worker objects.
+
+The runtime loader must be able to read both the installed engine bytecode and the selected game's converted DEX/JAR. Its delegation rules must be tested against game/vendor namespaces before enabling the worker runtime by default.
+
+### 4.5 Per-worker storage
+
+Retain the existing profile IDs and storage mapping. Each worker's RMS/private data remains rooted under the existing profile-specific path. The migration must not copy, merge or rename any profile save directory. The old `:roleN` process path remains available as a rollback path until worker-mode verification passes.
+
+## 5. NRO-style switching contract
+
+For `select(A) -> select(B)`:
+
+1. The manager marks A inactive and disables A's rendering to the visible host surface.
+2. A remains registered with its MIDlet, class loader, RMS manager and game objects intact.
+3. If A's API/title needs background updates, it receives only the worker's bounded scheduler tick; it does not render to the active screen.
+4. The manager applies B's context and input mapping, attaches B's surface and makes B the only visible renderer.
+5. No Android Activity is created for B if B already has a worker.
+6. Switching back to A reattaches the existing A surface/context; it does not run a new MIDlet constructor or `startApp()` unless A itself was explicitly paused.
+
+Manager, Add Profile and Game Vault follow the same non-destructive host-navigation contract.
+
+## 6. Memory and background policy
+
+- Saved tabs remain uncapped as metadata.
+- Live workers are limited by actual memory, renderer/native resource and thermal budgets, not by a hard-coded 32 process-lane count.
+- Background render is disabled for inactive workers. Background update frequency is bounded and worker opt-in/capability-aware.
+- Low-memory pressure may require refusing a *new* worker. It must not silently label existing workers Interrupted.
+- If the operating system terminates the entire RoleDeck process, all in-memory workers are lost. The app can restore profiles and game-owned RMS saves, but cannot promise recovery of unsaved in-memory game state unless a particular game implements a supported checkpoint mechanism.
+
+## 7. Implementation phases and gates
+
+### Phase 0 — Stop false session-state transitions
+- Change process discovery from a boolean to RUNNING / NOT_RUNNING / UNKNOWN.
+- Do not infer process death from a debugging-only process list result.
+- Add a worker/process heartbeat with a conservative stale timeout.
+- Keep `Interrupted` reserved for verified process/worker loss; `UNKNOWN` must not rewrite profile state.
+
+### Phase 1 — Host/worker SPI and loader proof
+- Introduce the parent-loaded `SessionWorkerBridge` and host-side Activity adapter.
+- Prove two child runtime loaders can load the same mutable J2ME class as distinct `Class` objects.
+- Test isolated MIDlet properties, Display, Canvas settings, event queues and RMS roots.
+- Verify game classes can see Android APIs through parent delegation and cannot resolve a different worker's J2ME classes.
+
+### Phase 2 — Worker-owned lifecycle
+- Move MIDlet creation, start/pause/resume/destroy and error reporting into a worker object.
+- Remove process-kill calls from per-worker destroy/notify paths.
+- Keep explicit Stop scoped to one worker.
+- Route Canvas/View/input and Activity result callbacks through the host bridge.
+
+### Phase 3 — NRO-style session manager and render focus
+- Register multiple workers in one host process.
+- Switch the active worker without Activity/task creation or MIDlet restart.
+- Suppress inactive render and schedule bounded background updates.
+- Keep toolbar/title/monitor state bound to the selected worker.
+
+### Phase 4 — Compatibility and migration
+- Test 2, 4, 8 and higher concurrent workers with different games, the same game in different profiles, and varied renderer modes.
+- Audit M3G/JNI, audio, media, Bluetooth/network and global Java System properties.
+- Run memory/thermal tests and background/foreground/whole-process-restart tests.
+- Preserve a rollback path to existing RoleSlot mode until acceptance gates pass.
+
+## 8. Required acceptance tests
+
+1. Create 15 saved profiles; saved metadata does not consume runtime workers.
+2. Start at least 2 different MIDlets; alternate tabs 100 times; neither MIDlet is recreated or marked Interrupted.
+3. Add a profile while two games are live; both workers remain registered and unchanged.
+4. Open Manager and Game Vault while workers are live; return to each exact game screen without a new MIDlet launch.
+5. Confirm the active worker alone renders to the visible surface; inactive workers are not drawing over it.
+6. Confirm each worker has isolated app properties, display state, keyboard mapping, renderer config, files and RMS.
+7. Explicitly stop worker B; worker A continues unaffected.
+8. Verify a full Android process kill is reported as whole-app recovery, not as a claim that unsaved game RAM state was preserved.
+
+## 9. Current status
+
+- NRO behavior reference: visually audited from the supplied session-deck recording and the earlier static NRO V5 audit.
+- J2ME runtime static-state inventory: source-audited.
+- NRO worker runtime in RoleDeck: **NOT IMPLEMENTED**.
+- Current 32-process RoleSlot architecture: retained only as the existing fallback while the worker runtime is built and validated.
+- Production safety: no PR merge, release publishing, save migration or original JAR changes are authorized by this RFC.
