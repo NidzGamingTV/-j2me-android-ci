@@ -1,5 +1,7 @@
 package javax.microedition.shell;
 
+import android.view.View;
+
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 
 /**
@@ -13,6 +15,7 @@ public final class SessionWorkerLifecycle {
     private static volatile SessionWorkerBridge.Host host;
     private static volatile String profileId;
     private static volatile boolean workerMode;
+    private static volatile boolean hostVisible = true;
     private static boolean destructionReported;
 
     private SessionWorkerLifecycle() { }
@@ -33,6 +36,7 @@ public final class SessionWorkerLifecycle {
             profileId = id;
             host = callbackHost;
             destructionReported = false;
+            hostVisible = true;
             workerMode = true;
         }
     }
@@ -43,6 +47,39 @@ public final class SessionWorkerLifecycle {
 
     public static String profileId() {
         return profileId;
+    }
+
+    /** Host visibility is updated by the parent adapter, not by tab selection. */
+    public static void onHostVisibilityChanged(boolean visible) {
+        if (workerMode) hostVisible = visible;
+    }
+
+    public static boolean isHostVisible() {
+        return !workerMode || hostVisible;
+    }
+
+    /** Publish the current child Displayable's Android View without crossing its type. */
+    public static void publishRenderSurface(View surface) {
+        SessionWorkerBridge.Host callback = host;
+        String id = profileId;
+        if (!workerMode || callback == null) return;
+        try {
+            callback.onRenderSurfaceChanged(id, surface);
+        } catch (Throwable ignored) {
+            // Rendering callbacks are isolated from the MIDlet worker's lifecycle.
+        }
+    }
+
+    /** Publish the active Displayable title as a platform-safe string. */
+    public static void updateTitle(String title) {
+        SessionWorkerBridge.Host callback = host;
+        String id = profileId;
+        if (!workerMode || callback == null) return;
+        try {
+            callback.updateTitle(id, title);
+        } catch (Throwable ignored) {
+            // UI title callbacks cannot crash a MIDlet worker.
+        }
     }
 
     /**
@@ -95,6 +132,7 @@ public final class SessionWorkerLifecycle {
             host = null;
             profileId = null;
             workerMode = false;
+            hostVisible = true;
             destructionReported = false;
         }
     }
