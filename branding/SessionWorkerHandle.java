@@ -49,7 +49,7 @@ public final class SessionWorkerHandle implements SessionWorker {
     }
 
     /** Host visibility is distinct from MIDlet pause/resume lifecycle. */
-    public void onHostVisibilityChanged(boolean visible) {
+    @Override public void onHostVisibilityChanged(boolean visible) {
         SessionRuntimeScope.run(runtimeContext,
             () -> worker.onHostVisibilityChanged(visible));
     }
