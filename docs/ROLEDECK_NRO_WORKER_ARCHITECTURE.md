@@ -213,7 +213,7 @@ The build patcher now captures and restores the worker context at these audited 
 
 - `MidletThread` captures the context before its `HandlerThread` starts and binds it for the looper's full lifetime.
 - `EventQueue.startProcessing()` wraps the per-worker queue loop when a worker context is present.
-- `ViewHandler.postEvent()` and `postDelayed()` wrap Android main-lo-looper callbacks with the context that scheduled them.
+- `ViewHandler.postEvent()` and `postDelayed()` wrap Android main-looper callbacks with the context that scheduled them.
 - `BasePlayer` and `SynthPlayer` capture the context when created and bind it on their media-listener executor threads.
 - `CameraController` binds its CameraX analysis/capture executor; `OpglGraphics` binds its optional GL command executor.
 - `FpsCounter` wraps its periodic TimerTask with the context that created it.
