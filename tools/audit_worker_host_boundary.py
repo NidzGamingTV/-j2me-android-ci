@@ -45,7 +45,7 @@ JAVA_PATTERNS: dict[str, tuple[str, str]] = {
         "Process-global Java system-property mutation.",
     ),
     "context_holder_mutable_static": (
-        r"\bstatic\s+(?:final\s+)?(?:WeakReference<MicroActivity>|MicroActivity|VirtualKeyboard|Display|VibrationController|ArrayList<ActivityResultListener>)\b",
+        r"\bstatic\s+(?:final\s+)?(?:WeakReference<MicroActivity>|MicroActivity|VirtualKeyboard|Display|VibrationController|ArrayList<ActivityResultListener>)(?=\s)",
         "Mutable ContextHolder state needing explicit host/worker ownership.",
     ),
     "app_class_loader_static_state": (
