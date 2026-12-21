@@ -434,7 +434,7 @@ def main() -> int:
     replace_once(
         config,
         '\t\tif (profileId != null && profileId.matches("[A-Za-z0-9_-]{1,40}")) {',
-        '\t\tSessionRuntimeContext scoped = activeSessionContext();\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\n'
         '\t\tif (scoped != null && scoped.profileId().equals(profileId)\n'
         '\t\t\t\t&& appDirName.equals(new File(scoped.appDir()).getName())) {\n'
         '\t\t\treturn new File(scoped.appConfigDir());\n'
@@ -574,6 +574,30 @@ def main() -> int:
     print("PASS: worker ClassLoader uses a child-first J2ME/vendor runtime with parent-loaded host APIs")
     print("PASS: worker manager and class-loader policy regression tests are installed")
     print("NOTE: worker primitives are a Phase-1 prototype; live MIDlet tabs still use the RoleSlot fallback")
+
+    worker_context_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeContext.java").read_text(encoding="utf-8")
+    worker_scope_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeScope.java").read_text(encoding="utf-8")
+    context_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java"
+    scope_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeScopeTest.java"
+    for token in ("appConfigDir()", "fsInternalDir()", "fsExternalDir()", "profileId()"):
+        if token not in worker_context_source:
+            raise RuntimeError(f"Per-worker runtime context is missing path field: {token}")
+    for token in ("ThreadLocal<SessionRuntimeContext>", "try (Scope ignored = enter(context))",
+                  "Runnable wrap(", "Callable<T> wrap(", "CURRENT.remove()"):
+        if token not in worker_scope_source:
+            raise RuntimeError(f"Per-worker runtime scope is missing propagation behavior: {token}")
+    if not context_test_path.is_file() or not scope_test_path.is_file():
+        raise RuntimeError("Per-worker runtime context/scope tests were not copied into the runtime")
+    for token in ("activeSessionContext()", "scoped == null ? dataDir : scoped.dataDir()",
+                  "scoped.fsInternalDir()", "scoped.fsExternalDir()", "scoped.appConfigDir()"):
+        if token not in config_source:
+            raise RuntimeError(f"Config path getter is not worker-scoped: {token}")
+    if "SessionRuntimeScope.current()" not in config_source:
+        raise RuntimeError("Config is not connected to the runtime scope")
+    print("PASS: worker callbacks have explicit nestable per-profile runtime contexts")
+    print("PASS: Config filesystem getters resolve paths through the active worker scope")
+    print("PASS: context, scope and manager regression tests are installed")
+    print("NOTE: each MIDlet-created thread/event callback must still use SessionRuntimeScope.wrap; worker lifecycle is not enabled")
 
     overlay_source = tab_overlay.read_text(encoding="utf-8")
     refresh_start = overlay_source.index("    public void refresh() {")
