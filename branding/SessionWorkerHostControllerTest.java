@@ -147,6 +147,8 @@ public final class SessionWorkerHostControllerTest {
         controller.registerAndInitialize(handle);
         assertEquals(1, controller.workerCount());
         assertEquals(1, capture[0].initializeCalls);
+        assertTrue(capture[0].hostVisible);
+        assertEquals(1, capture[0].visibilityCalls);
         assertEquals(java.util.Arrays.asList("profile-a:Started"), host.titles);
 
         assertTrue(controller.select("profile-a"));
@@ -162,7 +164,7 @@ public final class SessionWorkerHostControllerTest {
         controller.onHostResumed();
         assertTrue(capture[0].hostVisible);
         assertTrue(controller.dispatchKeyEvent(0, 42, 0, 0));
-        assertEquals(2, capture[0].visibilityCalls);
+        assertEquals(3, capture[0].visibilityCalls);
         assertEquals(2, capture[0].keyCalls);
 
         assertTrue(controller.stop("profile-a"));
