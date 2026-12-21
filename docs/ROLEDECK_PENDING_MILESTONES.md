@@ -266,3 +266,14 @@ The current test target validates the non-destructive worker-manager contract an
 - Build patcher validates exclusive key/pointer routing and requires the new regression test.
 
 **Pending:** actual `MicroActivity` input dispatch and tab-selection event must be routed into this API. No device or multi-live-MIDlet validation has been performed.
+
+
+## Parent worker host controller checkpoint — 2026-12-21
+
+- Added `SessionWorkerHostController` as the parent-side coordinator for worker registration/initialization, selection, exclusive input focus, host pause/resume, Activity/permission result routing, explicit stop, natural termination cleanup, title/failure callbacks and main-thread callback scheduling through a supplied Executor.
+- The coordinator registers the worker with the manager and router before calling initialize. Initialization failure runs worker-local cleanup and removes only the partial registration.
+- Newly registered workers immediately receive the current host visibility state. A paused host clears input focus; resume restores input focus to the manager's selected profile.
+- Natural completion removes the router mapping and uses `SessionWorkerManager.forgetTerminatedWorker`, never calling stop a second time.
+- Added `SessionWorkerHostControllerTest` for successful initialization, focus/input, host pause/resume, normal stop, and failed initialization cleanup. The patcher installs and validates this source and test.
+
+**Still not wired into the manifest Activity.** The Activity must construct the controller with a real main-thread Executor and implement HostCallbacks, create child-loader workers from profile DEX paths, attach/detach returned Android Views, forward real platform results/input and set selected tabs. Device/ART and concurrent live MIDlets remain NOT TESTED; RoleSlot is the only supported live runtime.
