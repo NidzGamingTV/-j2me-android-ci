@@ -103,3 +103,14 @@ Before any live-tab integration, add Android ART and device tests for the bridge
 6. Repeat host pause/resume, tab switching, failed initialization and worker-stop flows while checking runtime-context identity on every callback.
 
 A PASS for the bridge's JVM contract or APK assembly does not count as ART identity, Activity integration or two-live-MIDlet validation. Physical-device and ART results must be recorded separately. Until those tests pass and all parent Activity J2ME-typed paths are removed, retain RoleSlot as the only supported live-session implementation.
+
+
+## RMS and native callback isolation gate (not yet tested)
+
+- Launch the same MIDP suite through two independent child class loaders. Verify `AppClassLoader`, `RecordStore` and `AndroidRecordStoreManager` have distinct class identity and static state.
+- Write different RMS records with the same store name from both profiles. Verify .rsh/.rsr files resolve under each profile's configured data root, remain readable after switching, and are not visible or overwritten across workers.
+- Verify `ContextHolder.openFileInput/openFileOutput/deleteFile` and file-connection roots resolve to the intended profile only.
+- Exercise MMAPI listener callbacks from native-created threads, then test stop/restart and garbage collection of a worker. Confirm callbacks are routed only to their originating child loader and cannot retain or mutate another worker.
+- Repeat with M3G/JNI render callbacks and optional native audio backends. Record every unsupported callback path as NOT TESTED.
+
+A successful JVM policy test or source audit is not an ART class-identity, RMS-on-disk, or native callback isolation PASS.
