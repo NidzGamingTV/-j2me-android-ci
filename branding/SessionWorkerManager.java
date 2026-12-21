@@ -263,6 +263,15 @@ public final class SessionWorkerManager {
         return workers.size();
     }
 
+    /** Read one worker's Android render surface inside its runtime scope. */
+    public synchronized Object renderSurface(String profileId) {
+        Entry entry = workers.get(normalize(profileId));
+        if (entry == null || entry.state == State.FAILED) return null;
+        Object[] surface = new Object[1];
+        runScoped(entry, () -> surface[0] = entry.worker.renderSurface());
+        return surface[0];
+    }
+
     public synchronized String activeProfileId() {
         return activeProfileId;
     }
