@@ -40,14 +40,6 @@ public final class SessionTabsOverlay {
     private ContentObserver observer;
     private List<String> displayedProfileIds = Collections.emptyList();
 
-    private final Runnable statusTicker = new Runnable() {
-        @Override public void run() {
-            if (strip == null) return;
-            refresh();
-            handler.postDelayed(this, 5000L);
-        }
-    };
-
     public SessionTabsOverlay(Context context) {
         this.context = context;
     }
@@ -59,22 +51,23 @@ public final class SessionTabsOverlay {
         strip.setHorizontalScrollBarEnabled(false);
         strip.setFillViewport(false);
         strip.setClipToPadding(false);
-        strip.setBackground(background(Color.argb(242, 7, 19, 29), Color.rgb(44, 214, 184)));
+        // Compact NRO-style deck: a low-profile navy rail with one green active tab.
+        strip.setBackground(background(Color.rgb(15, 25, 42), Color.rgb(37, 55, 80)));
         strip.setClickable(true);
         strip.setFocusable(false);
         strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        strip.setElevation(dp(32));
+        strip.setElevation(dp(18));
         tabs = new LinearLayout(context);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setClipChildren(false);
         tabs.setClipToPadding(false);
-        tabs.setPadding(dp(5), dp(3), dp(5), dp(3));
+        tabs.setPadding(dp(4), dp(2), dp(4), dp(2));
         strip.addView(tabs, new HorizontalScrollView.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(56), Gravity.TOP);
-        params.setMargins(dp(4), dp(3), dp(4), 0);
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
+        params.setMargins(dp(3), dp(2), dp(3), 0);
         root.addView(strip, params);
         strip.bringToFront();
         root.requestLayout();
@@ -87,7 +80,6 @@ public final class SessionTabsOverlay {
         context.getContentResolver().registerContentObserver(
             SessionAccountProvider.contentUri(context), true, observer);
         refresh();
-        handler.postDelayed(statusTicker, 5000L);
     }
 
     public void refresh() {
@@ -111,7 +103,7 @@ public final class SessionTabsOverlay {
         tabs.removeAllViews();
         profileTabs.clear();
 
-        managerTab = chip("Manager", false, Color.rgb(24, 112, 91));
+        managerTab = chip("Manager", false, Color.rgb(62, 79, 101));
         managerTab.setContentDescription("Return to the RoleDeck Manager menu");
         managerTab.setOnClickListener(v ->
             SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId()));
@@ -147,12 +139,12 @@ public final class SessionTabsOverlay {
             TextView tab = profileTabs.get(profile.id);
             if (tab == null) continue;
             boolean selected = profile.id.equals(selectedId);
-            boolean running = SessionLaunchManager.isProfileRunning(context, profile);
-            tab.setText((running ? "● " : "○ ") + profile.name);
+            tab.setText(profile.name);
             tab.setSelected(selected);
+            tab.setTextColor(selected ? Color.WHITE : Color.rgb(177, 190, 209));
             tab.setBackground(background(
-                selected ? Color.rgb(25, 135, 121) : Color.rgb(22, 47, 63),
-                selected ? Color.rgb(44, 214, 184) : Color.rgb(47, 83, 100)));
+                selected ? Color.rgb(12, 145, 89) : Color.rgb(23, 37, 59),
+                selected ? Color.rgb(61, 211, 139) : Color.rgb(39, 59, 86)));
             tab.setContentDescription(
                 "Switch to profile " + profile.name + (selected ? ", current profile" : ""));
         }
@@ -162,13 +154,13 @@ public final class SessionTabsOverlay {
         TextView view = new TextView(context);
         view.setText(value);
         view.setTextColor(Color.WHITE);
-        view.setTextSize(12);
+        view.setTextSize(11);
         view.setSingleLine(true);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setGravity(Gravity.CENTER);
-        view.setMinWidth(dp(88));
-        view.setMinHeight(dp(48));
-        view.setPadding(dp(11), 0, dp(11), 0);
+        view.setMinWidth(dp(60));
+        view.setMinHeight(dp(28));
+        view.setPadding(dp(9), 0, dp(9), 0);
         view.setFocusable(true);
         view.setClickable(true);
         view.setEnabled(true);
@@ -176,8 +168,8 @@ public final class SessionTabsOverlay {
         view.setBackground(background(
             color, selected ? Color.rgb(44, 214, 184) : Color.rgb(47, 83, 100)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
-        lp.setMargins(dp(3), 0, dp(3), 0);
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(28));
+        lp.setMargins(dp(2), 0, dp(2), 0);
         view.setLayoutParams(lp);
         return view;
     }
@@ -195,7 +187,6 @@ public final class SessionTabsOverlay {
     }
 
     public void detach() {
-        handler.removeCallbacks(statusTicker);
         if (observer != null) {
             context.getContentResolver().unregisterContentObserver(observer);
             observer = null;

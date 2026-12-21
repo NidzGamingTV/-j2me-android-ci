@@ -346,10 +346,15 @@ def main() -> int:
         raise RuntimeError("Stable profile-tab refresh is missing its in-place update path")
     for token in (
         "strip.bringToFront();",
-        "strip.setElevation(dp(32));",
+        "strip.setElevation(dp(18));",
+        "FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP",
         "view.setClickable(true);",
-        "view.setMinHeight(dp(48));",
-        "view.setMinWidth(dp(88));",
+        "view.setMinHeight(dp(28));",
+        "view.setMinWidth(dp(60));",
+        "view.setTextSize(11);",
+        "tab.setText(profile.name);",
+        "Color.rgb(12, 145, 89)",
+        "Color.rgb(23, 37, 59)",
     ):
         if token not in overlay_source:
             raise RuntimeError(f"In-game profile tab touch target is missing: {token}")
@@ -394,8 +399,8 @@ def main() -> int:
     print("PASS: user-started live sessions use a visible specialUse foreground notification")
     print("PASS: notification remains after task removal and reopens the RoleDeck Session Hub")
     print("PASS: RoleDeck adaptive and legacy launcher icons replace upstream JL/J2ME icons")
-    print("PASS: profile tabs keep stable click targets during five-second status refreshes")
-    print("PASS: profile tab switching reorders the existing Activity in the shared task")
+    print("PASS: profile tabs use the compact NRO-style horizontal tab rail with a green active tab")
+    print("PASS: profile switching raises the exact dedicated RoleSlot task without relaunching the MIDlet")
     print("PASS: minimum SDK and all four upstream CPU ABIs remain unchanged")
     return 0
 

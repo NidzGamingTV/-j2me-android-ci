@@ -153,7 +153,7 @@ This is a signed **debug preview APK**, suitable for controlled pre-release test
 
 ### Latest profile-tab hotfix and GitHub pre-release
 
-The in-game profile strip now retains its clickable TextView instances during five-second status refreshes. It rebuilds only when the saved profile IDs/order change, so a periodic running-status refresh cannot detach a tab while a finger is pressing it. Profile tab switching resolves the dedicated task for the selected `RoleSlotNActivity`; cross-profile fallback always uses `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`, even when called by another RoleSlot Activity. Each tab has a 48dp-high, minimum-88dp-wide touch target, and the strip is raised above the game surface.
+The in-game profile deck now follows the compact NRO-style tab rail: a slim navy horizontal strip, compact tabs, and a single green highlight for the selected profile. It avoids the oversized cards and running-state dots that previously obscured the MIDlet title. The rail remains horizontally scrollable for long profile lists and rebuilds only when profile IDs/order change. Selecting a profile brings its existing dedicated `RoleSlotNActivity` task to the foreground; cross-profile fallback uses `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`, and intentional tab changes preserve the live MIDlet instead of launching it again. The NRO LibGDX worker implementation is not copied because RoleDeck runs independent J2ME MIDlets in isolated Android processes.
 
 The build increments the Android version code to **105** while retaining version name **1.9.2**. The workflow validates all four ABIs, package ID, version code and API 29 minimum.
 

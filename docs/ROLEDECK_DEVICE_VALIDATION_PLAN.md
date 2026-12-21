@@ -65,3 +65,12 @@ Run this on a device after installing the hotfix candidate and restoring a test 
 7. Confirm only MainActivity appears in Android Recents; RoleSlot lane tasks stay excluded. Open Manager and return to the last profile without closing the games.
 
 Expected behavior: each profile has its own `singleTask` affinity (`<applicationId>.roleN`). The switcher brings the exact RoleSlot-rooted `AppTask` forward; if task enumeration is unavailable, the fallback launches into the selected affinity with `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`. A PASS requires actual tap/round-trip testing on the target OEM build. Unit tests and APK assembly alone do not count as a device PASS.
+
+
+## Compact NRO-style profile tabs
+
+- Confirm the tab rail is a compact 34dp-high horizontal strip and does not cover the MIDlet title/header.
+- Confirm only the selected profile is highlighted green; inactive profiles remain dark navy and Manager stays neutral gray.
+- Tap Profile 1 → Profile 2 → Profile 1 repeatedly. Confirm each existing game returns immediately without relaunching or resetting its screen.
+- Scroll the rail to profiles beyond the visible width and verify all tabs remain reachable without changing the game viewport.
+- Confirm the add-profile and Manager actions remain reachable and do not change existing profile/save assignments.
