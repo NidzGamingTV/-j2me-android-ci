@@ -83,7 +83,7 @@ public final class SessionWorkerHostControllerTest {
         @Override public void launchActivityForResult(Intent intent, int hostRequestCode) {
             activityCodes.add(hostRequestCode);
         }
-        @Override public void requestPermissions(String[] permissions, int hostRequestCode) {
+        @Override public void requestWorkerPermissions(String[] permissions, int hostRequestCode) {
             permissionCodes.add(hostRequestCode);
         }
         @Override public void onWorkerDestroyed(String profileId) {
