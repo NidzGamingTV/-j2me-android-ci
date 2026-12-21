@@ -48,7 +48,7 @@ The optional per-role telemetry pill displays estimated render-request FPS, the 
 
 ## Profile lifecycle and tab switching
 
-The in-game Session Hub menu route previously used `FLAG_ACTIVITY_CLEAR_TOP` on the single shared MainActivity task. This destroyed RoleSlot Activities above the Hub; `MicroActivity.onDestroy()` calls `MidletThread.destroyApp()`, so returning to the Hub could terminate the role process and force a later relaunch. The session-switch patcher now changes this route to `FLAG_ACTIVITY_REORDER_TO_FRONT` and checks that the generated source contains no CLEAR_TOP Hub route. Existing profile-tab switching uses the same reorder-to-front model and the one-shot pause-suppression marker so the MIDlet instance remains STARTED and is not passed through another `startApp()` cycle.
+The in-game Session Hub menu route previously used `FLAG_ACTIVITY_CLEAR_TOP`, which could destroy RoleSlot Activities and their MIDlet processes. MainActivity now remains the single visible Recents root, while each RoleSlot1–RoleSlot32 has its own `singleTask` task affinity (`${applicationId}.roleN`) and stays excluded from Recents. Profile switching finds the exact lane task and calls `AppTask.moveToFront()`; the fallback always uses `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`, including when invoked from another RoleSlot Activity. This is important for switching from Profile 2 back to Profile 1: the target must be launched/resolved into Profile 1's affinity, not reordered within the caller's task. The one-shot pause-suppression marker remains attached to the outgoing process so a tab switch does not force its MIDlet through another `pauseApp()/startApp()` cycle.
 
 Normal Android Home/background still follows the standard J2ME pause/resume lifecycle; it does not intentionally finish the role Activity. Android can reclaim background processes during severe memory pressure, so the app cannot promise that a live in-memory MIDlet will survive OS process reclamation. Use the game's own save feature before backgrounding long sessions.
 
@@ -111,7 +111,7 @@ Never use important save data as the only copy during early testing. Back up pro
 ## Profile 1 tab touch fix and release publishing
 
 - `SessionTabsOverlay.refresh()` no longer calls `removeAllViews()` for normal five-second process-status refreshes. Existing profile chip views/listeners stay attached when profile IDs/order are unchanged; labels, selection and running dots update in place. Rebuild is limited to profile list/order changes.
-- `SessionTaskSwitcher.bringLaneToFront()` uses `REORDER_TO_FRONT | SINGLE_TOP` in the current Activity task. `NEW_TASK` is added only for non-Activity Context callers.
+- `SessionTaskSwitcher.bringLaneToFront()` resolves the selected `RoleSlotNActivity` task root and uses `AppTask.moveToFront()`; fallback always includes `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`, even for Activity callers from another lane. The Profile 1-from-Profile 2 case is covered by five pure task-routing regression tests. In-game tabs are raised above the game surface with a 48dp height and 88dp minimum touch width.
 - Version code incremented to 105; version name remains 1.9.2. CI validates versionCode 105 and all four universal ABIs.
 - GitHub pre-release publishing is available after this workflow change reaches the default branch. Use Actions → Build RoleDeck Android Emulator → Run workflow, select the source branch, set publish_prerelease=true and tag `v1.9.2-preview.2`. The release job runs only after build/test/ABI verification succeeds and attaches the APK plus SHA-256 checksum. A push of a `v1.9.2-preview.*` tag uses the same automated release path.
 
@@ -154,6 +154,15 @@ Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks r
 
 
 ---
+
+## Profile 1 tab switching hotfix candidate — 2026-12-21
+
+- Root cause found in the generated APK source: `apply_roledeck_single_task_deck.py` converted all RoleSlot Activities to `singleTop` and removed their per-lane `taskAffinity`, placing every game under the MainActivity task. However, `SessionTaskSwitcher` still located RoleSlots by looking for a task whose base/root Activity was the selected RoleSlot class. In the unified-task layout the root is MainActivity, so that lookup cannot identify a dedicated Profile 1 task.
+- Corrected the task model: MainActivity remains the one visible Recents root; RoleSlot1–RoleSlot32 retain `singleTask`, `taskAffinity=${applicationId}.roleN`, `excludeFromRecents=true`, and their isolated `:roleN` processes.
+- The switcher now verifies the exact lane root with `SessionTaskSwitcherPolicy`, uses `AppTask.moveToFront()` when available, and always adds `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP` in the fallback—even when the caller is another RoleSlot Activity.
+- In-game tabs are now explicitly brought to front above the game surface, with a 56dp strip and 48dp-high / 88dp-minimum-width clickable chips.
+- Added five pure JUnit regression tests covering Profile 1 root matching from another visible profile, rejecting a shared MainActivity root, rejecting Profile 2 as Profile 1, package mismatch, and mandatory target-task routing.
+- This candidate is awaiting CI and physical-device confirmation. The fix changes Android task routing but does not alter saved profile IDs, game paths, RMS roots or game data. Main remains untouched and the PR stays open.
 
 ## Continuation checkpoint — 2026-12-21 (CI #132 and runtime audit gate)
 
