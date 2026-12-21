@@ -584,6 +584,126 @@ def main() -> int:
         "Route worker Activity requests through the host router without pausing the parent process",
     )
 
+    # The manifest Activity is the parent-loaded Android host. Install the host
+    # adapter callbacks without enabling worker launch from the legacy RoleSlot path.
+    replace_once(
+        micro_activity,
+        "import android.content.Intent;\n",
+        "import android.content.Context;\nimport android.content.Intent;\n",
+        "Import the shared Android Context host type",
+    )
+    replace_once(
+        micro_activity,
+        "import androidx.core.content.ContextCompat;\n",
+        "import androidx.core.app.ActivityCompat;\nimport androidx.core.content.ContextCompat;\n",
+        "Import Android permission request routing",
+    )
+    replace_once(
+        micro_activity,
+        "import ru.playsoftware.j2meloader.config.Config;\n",
+        "import ru.playsoftware.j2meloader.config.Config;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerHostController;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\n",
+        "Import the parent-safe worker host controller",
+    )
+    replace_once(
+        micro_activity,
+        "public class MicroActivity extends AppCompatActivity {",
+        "public class MicroActivity extends AppCompatActivity implements SessionWorkerHostController.HostCallbacks {",
+        "Make the manifest Activity implement the parent-safe worker Host SPI",
+    )
+    replace_once(
+        micro_activity,
+        "\tprivate String appPath;\n",
+        "\tprivate String appPath;\n"
+        "\tprivate SessionWorkerHostController workerHostController;\n"
+        "\tprivate View workerRenderSurface;\n"
+        "\tprivate String workerSurfaceProfileId;\n",
+        "Add optional worker-host adapter state without changing the RoleSlot default",
+    )
+    replace_once(
+        micro_activity,
+        "\tpublic void lockNightMode() {\n",
+        """\tpublic final synchronized SessionWorkerHostController installWorkerHostController(
+\t\t\tSessionWorkerManager manager) {
+\t\tif (binding == null || isFinishing()) {
+\t\t\tthrow new IllegalStateException("MicroActivity is not ready to host workers");
+\t\t}
+\t\tif (workerHostController != null) {
+\t\t\tthrow new IllegalStateException("worker host controller is already installed");
+\t\t}
+\t\tworkerHostController = new SessionWorkerHostController(
+\t\t\tmanager, this, command -> runOnUiThread(command));
+\t\treturn workerHostController;
+\t}
+
+\tpublic final synchronized SessionWorkerHostController getWorkerHostController() {
+\t\treturn workerHostController;
+\t}
+
+\t@Override public Context androidContext() {
+\t\treturn this;
+\t}
+
+\t@Override public void updateTitle(String profileId, String title) {
+\t\tif (binding == null || workerHostController == null
+\t\t\t\t|| !profileId.equals(workerHostController.activeProfileId())) return;
+\t\tActionBar actionBar = getSupportActionBar();
+\t\tif (actionBar != null) actionBar.setTitle(title == null ? appName : title);
+\t}
+
+\t@Override public void onRenderSurfaceChanged(String profileId, View surface) {
+\t\tif (binding == null || workerHostController == null) return;
+\t\tboolean active = profileId.equals(workerHostController.activeProfileId());
+\t\tboolean clearingOwnedSurface = surface == null
+\t\t\t\t&& profileId.equals(workerSurfaceProfileId);
+\t\tif (!active && !clearingOwnedSurface) return;
+
+\t\tif (workerRenderSurface != null) {
+\t\t\tif (workerRenderSurface.getParent() instanceof ViewGroup) {
+\t\t\t\t((ViewGroup) workerRenderSurface.getParent()).removeView(workerRenderSurface);
+\t\t\t}
+\t\t\tworkerRenderSurface = null;
+\t\t\tworkerSurfaceProfileId = null;
+\t\t}
+\t\tbinding.displayableContainer.removeAllViews();
+\t\tif (surface != null) {
+\t\t\tif (surface.getParent() instanceof ViewGroup) {
+\t\t\t\t((ViewGroup) surface.getParent()).removeView(surface);
+\t\t\t}
+\t\t\tbinding.displayableContainer.addView(surface,
+\t\t\t\t\tnew android.widget.FrameLayout.LayoutParams(
+\t\t\t\t\t\tViewGroup.LayoutParams.MATCH_PARENT,
+\t\t\t\t\t\tViewGroup.LayoutParams.MATCH_PARENT));
+\t\t\tworkerRenderSurface = surface;
+\t\t\tworkerSurfaceProfileId = profileId;
+\t\t}
+\t}
+
+\t@Override public void reportFailure(String profileId, String message) {
+\t\tToast.makeText(this, "Profile " + profileId + " failed: " + message,
+\t\t\t\tToast.LENGTH_LONG).show();
+\t}
+
+\t@Override public void launchActivityForResult(Intent intent, int hostRequestCode) {
+\t\tstartActivityForResult(intent, hostRequestCode);
+\t}
+
+\t@Override public void requestPermissions(String[] permissions, int hostRequestCode) {
+\t\tActivityCompat.requestPermissions(this, permissions, hostRequestCode);
+\t}
+
+\t@Override public void onWorkerDestroyed(String profileId) {
+\t\tif (profileId.equals(workerSurfaceProfileId)) {
+\t\t\tonRenderSurfaceChanged(profileId, null);
+\t\t}
+\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);
+\t}
+
+\tpublic void lockNightMode() {
+""",
+        "Install the parent-safe worker surface, title and platform callback adapter",
+    )
     # Child-loaded workers must never finish the manifest Activity or kill
     # the host process. Guard the method entrypoints so earlier upstream patchers
     # may refactor their bodies without invalidating these lifecycle boundaries.
