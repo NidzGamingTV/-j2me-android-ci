@@ -10,8 +10,9 @@ import java.util.Map;
  * NRO-style process-local session manager foundation.
  *
  * Switching active profiles changes render focus only; it does not stop or
- * pause the inactive MIDlet. Background updates are explicit bounded ticks
- * supplied by a host scheduler, not an unbounded loop owned by this manager.
+ * pause the inactive MIDlet. Every worker callback runs inside that worker's
+ * immutable SessionRuntimeContext. Worker-created threads still must wrap
+ * their callbacks explicitly with SessionRuntimeScope.
  */
 public final class SessionWorkerManager {
     public enum State {
@@ -37,10 +38,12 @@ public final class SessionWorkerManager {
 
     private static final class Entry {
         final SessionWorker worker;
+        final SessionRuntimeContext runtimeContext;
         State state = State.INACTIVE;
 
-        Entry(SessionWorker worker) {
+        Entry(SessionWorker worker, SessionRuntimeContext runtimeContext) {
             this.worker = worker;
+            this.runtimeContext = runtimeContext;
         }
     }
 
@@ -50,8 +53,7 @@ public final class SessionWorkerManager {
 
     /**
      * Register a fully initialized worker without disturbing the current one.
-     * Duplicate profile IDs are rejected rather than silently replacing a live
-     * MIDlet and its RMS context.
+     * The worker ID and immutable runtime context ID must agree.
      */
     public synchronized void register(SessionWorker worker) {
         if (worker == null) throw new IllegalArgumentException("worker is null");
@@ -59,8 +61,13 @@ public final class SessionWorkerManager {
         if (workers.containsKey(id)) {
             throw new IllegalStateException("worker already registered for profile " + id);
         }
-        worker.setRenderEnabled(false);
-        workers.put(id, new Entry(worker));
+        SessionRuntimeContext context = worker.runtimeContext();
+        if (context == null || !id.equals(normalize(context.profileId()))) {
+            throw new IllegalArgumentException("worker runtime context does not match profile " + id);
+        }
+        Entry entry = new Entry(worker, context);
+        runScoped(entry, () -> worker.setRenderEnabled(false));
+        workers.put(id, entry);
     }
 
     /**
@@ -78,19 +85,19 @@ public final class SessionWorkerManager {
             throw new IllegalStateException("worker has failed: " + id);
         }
         if (id.equals(activeProfileId)) {
-            if (hostVisible) next.worker.setRenderEnabled(true);
+            if (hostVisible) runScoped(next, () -> next.worker.setRenderEnabled(true));
             return false;
         }
 
         String previousId = activeProfileId;
         Entry previous = previousId == null ? null : workers.get(previousId);
         if (previous != null) {
-            previous.worker.setRenderEnabled(false);
+            runScoped(previous, () -> previous.worker.setRenderEnabled(false));
             previous.state = State.INACTIVE;
         }
 
         try {
-            next.worker.setRenderEnabled(hostVisible);
+            runScoped(next, () -> next.worker.setRenderEnabled(hostVisible));
             next.state = State.ACTIVE;
             activeProfileId = id;
             return true;
@@ -99,7 +106,7 @@ public final class SessionWorkerManager {
             activeProfileId = null;
             if (previous != null) {
                 try {
-                    previous.worker.setRenderEnabled(hostVisible);
+                    runScoped(previous, () -> previous.worker.setRenderEnabled(hostVisible));
                     previous.state = State.ACTIVE;
                     activeProfileId = previousId;
                 } catch (RuntimeException restoreFailure) {
@@ -115,7 +122,9 @@ public final class SessionWorkerManager {
     public synchronized void onHostPaused() {
         hostVisible = false;
         Entry active = activeEntry();
-        if (active != null) active.worker.setRenderEnabled(false);
+        if (active != null) {
+            runScoped(active, () -> active.worker.setRenderEnabled(false));
+        }
     }
 
     /** Restore render focus to the selected worker without starting a new MIDlet. */
@@ -123,7 +132,7 @@ public final class SessionWorkerManager {
         hostVisible = true;
         Entry active = activeEntry();
         if (active != null && active.state != State.FAILED) {
-            active.worker.setRenderEnabled(true);
+            runScoped(active, () -> active.worker.setRenderEnabled(true));
         }
     }
 
@@ -133,15 +142,17 @@ public final class SessionWorkerManager {
      * shutdown. No inactive worker is allowed to render to the active surface.
      */
     public synchronized int runBackgroundUpdateTick(long monotonicTimeMillis) {
-        int updated = 0;
+        int[] updated = {0};
         for (Map.Entry<String, Entry> item : workers.entrySet()) {
             Entry entry = item.getValue();
             if (item.getKey().equals(activeProfileId) || entry.state == State.FAILED) continue;
-            if (!entry.worker.supportsBackgroundUpdates()) continue;
-            entry.worker.onBackgroundUpdate(monotonicTimeMillis);
-            updated++;
+            runScoped(entry, () -> {
+                if (!entry.worker.supportsBackgroundUpdates()) return;
+                entry.worker.onBackgroundUpdate(monotonicTimeMillis);
+                updated[0]++;
+            });
         }
-        return updated;
+        return updated[0];
     }
 
     /** Explicitly stop one selected worker; every other registered worker is untouched. */
@@ -150,11 +161,11 @@ public final class SessionWorkerManager {
         Entry entry = workers.get(id);
         if (entry == null) return false;
         if (id.equals(activeProfileId)) {
-            entry.worker.setRenderEnabled(false);
+            runScoped(entry, () -> entry.worker.setRenderEnabled(false));
             activeProfileId = null;
         }
         try {
-            entry.worker.stop();
+            runScoped(entry, entry.worker::stop);
             workers.remove(id);
             return true;
         } catch (RuntimeException failure) {
@@ -200,10 +211,16 @@ public final class SessionWorkerManager {
         List<Snapshot> result = new ArrayList<>(workers.size());
         for (Map.Entry<String, Entry> item : workers.entrySet()) {
             Entry entry = item.getValue();
+            Object[] surface = new Object[1];
+            runScoped(entry, () -> surface[0] = entry.worker.renderSurface());
             result.add(new Snapshot(item.getKey(), entry.state,
-                item.getKey().equals(activeProfileId), entry.worker.renderSurface()));
+                item.getKey().equals(activeProfileId), surface[0]));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    private static void runScoped(Entry entry, Runnable operation) {
+        SessionRuntimeScope.run(entry.runtimeContext, operation);
     }
 
     private Entry activeEntry() {
