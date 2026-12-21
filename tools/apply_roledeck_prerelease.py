@@ -455,9 +455,9 @@ def main() -> int:
         '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
         "Resolve MIDlet file-connection path from worker context",
     )
-    replace_once(midlet_api, "System.getProperty(k)", "MidletSystem.getProperty(k)",
+    replace_once(midlet_api, "System.getProperty(k)", "javax.microedition.shell.MidletSystem.getProperty(k)",
         "Route MIDlet protocol property lookup through the session facade")
-    replace_once(midlet_api, "System.getProperty(s)", "MidletSystem.getProperty(s)",
+    replace_once(midlet_api, "System.getProperty(s)", "javax.microedition.shell.MidletSystem.getProperty(s)",
         "Route MIDlet protocol option lookup through the session facade")
     replace_once(
         siemens_file,
@@ -1342,6 +1342,8 @@ def main() -> int:
     micro_loader_source = micro_loader.read_text(encoding="utf-8")
     app_class_loader_source = app_class_loader.read_text(encoding="utf-8")
     midlet_system_source = midlet_system.read_text(encoding="utf-8")
+    midlet_api_source = midlet_api.read_text(encoding="utf-8")
+    siemens_file_source = siemens_file.read_text(encoding="utf-8")
     android_method_visitor_source = android_method_visitor.read_text(encoding="utf-8")
     system_properties_test_path = root / "app/src/test/java/javax/microedition/shell/SessionSystemPropertiesTest.java"
     property_rewrite_test_path = root / "dexlib/src/test/java/org/microemu/android/asm/SessionPropertyBytecodeRewriteTest.java"
@@ -1414,6 +1416,12 @@ def main() -> int:
     for token in ("SessionRuntimeScope.current()", "scoped.profileId()", "roles/", "scoped.dataDir()"):
         if token not in app_class_loader_source:
             raise RuntimeError(f"AppClassLoader worker RMS path is missing: {token}")
+    for token in ("javax.microedition.shell.MidletSystem.getProperty(k)",
+                  "javax.microedition.shell.MidletSystem.getProperty(s)"):
+        if token not in midlet_api_source:
+            raise RuntimeError(f"MIDlet protocol property access is not worker-scoped: {token}")
+    if "System.getProperty(\\"user.home\\")" in siemens_file_source:
+        raise RuntimeError("Siemens file API still reads process-global user.home")
     for token in ("runtimeContext.profileId()", "storageSuffix", "MidletSystem.setProperty(", "MidletSystem.getProperty("):
         if token not in micro_loader_source:
             raise RuntimeError(f"MicroLoader worker config/property isolation is missing: {token}")
