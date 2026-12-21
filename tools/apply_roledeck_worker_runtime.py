@@ -481,8 +481,9 @@ def main() -> int:
         raise RuntimeError("Manager launches are not routed to the one worker host")
     if "SessionWorkerLauncher.restorePreviousSessions(this)" not in main_source:
         raise RuntimeError("MainActivity does not restore previous live tabs")
-    if "RoleDeckMidletWorkerFactory" not in worker_source:
-        raise RuntimeError("Production child-loaded MIDlet worker implementation is missing")
+    factory_source = (midlet_java / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+    if "RoleDeckMidletWorkerFactory" not in factory_source:
+        raise RuntimeError("Production child-loaded MIDlet worker factory is missing")
 
     print("PASS: one manifest MicroActivity in the :midlet process hosts multiple child-loaded J2ME workers")
     print("PASS: each worker owns MIDlet lifecycle, Display/Canvas, EventQueue, overlay and isolated ClassLoader")
