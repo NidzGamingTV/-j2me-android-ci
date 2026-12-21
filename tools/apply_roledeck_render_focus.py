@@ -165,26 +165,26 @@ def main() -> int:
     replace_once(
         activity,
         "\t\tvisible = true;\n"
-        "\t\tif (!pauseSuppressed) {",
+        "\t\tif (workerHostController != null) {",
         "\t\tvisible = true;\n"
         "\t\tif (current instanceof Canvas) {\n"
         "\t\t\t((Canvas) current).setRenderingEnabled(true);\n"
         "\t\t}\n"
-        "\t\tif (!pauseSuppressed) {",
-        "Restore the active profile renderer when its Activity returns",
+        "\t\tif (workerHostController != null) {",
+        "Restore the RoleSlot renderer before dispatching host resume",
     )
     replace_once(
         activity,
         "\t\thideSoftInput();\n"
         "\t\tvisible = false;\n"
-        "\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();",
+        "\t\tif (workerHostController != null) {",
         "\t\thideSoftInput();\n"
         "\t\tvisible = false;\n"
         "\t\tif (current instanceof Canvas) {\n"
         "\t\t\t((Canvas) current).setRenderingEnabled(false);\n"
         "\t\t}\n"
-        "\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();",
-        "Disable only the Canvas renderer before deciding whether to pause the MIDlet",
+        "\t\tif (workerHostController != null) {",
+        "Disable the RoleSlot Canvas before dispatching host pause",
     )
     replace_once(
         activity,
