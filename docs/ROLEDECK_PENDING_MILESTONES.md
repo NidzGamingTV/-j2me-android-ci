@@ -233,3 +233,13 @@ The current test target validates the non-destructive worker-manager contract an
 - Updated `apply_roledeck_prerelease.py` to copy the new templates/tests and fail the patch pipeline if the boundary or tests are missing.
 
 **Status: SPI contract and scoped adapter implemented; production integration remains BLOCKED.** There is still no real child-loaded factory/MIDlet worker, no Activity-side surface/input/result adapter, no removal of parent Activity's typed J2ME calls, and no per-worker replacement for the upstream Process.killProcess lifecycle. Keep RoleSlot as the supported fallback. Android ART class-identity and concurrent live-MIDlet tests remain NOT TESTED.
+
+
+## Expanded worker boundary audit — 2026-12-21
+
+- Added `tools/audit_worker_host_boundary.py` and five source-audit regression tests. The CI gate scans every pinned Java source and C/C++ native source before any RoleDeck patch is applied.
+- The JSON report records parent `MicroActivity` and `ContextHolder` coupling, typed Displayable APIs, static MidletThread lifecycle entry points, process-kill calls, Java-global properties, AppClassLoader data-root/static state, MIDlet property maps, RecordStore manager state, native-created threads, JNI attach calls and JNI-to-Java callback sites.
+- The scan hashes each inspected Java/native source file and fails closed on an unexpected upstream revision or missing required boundary source.
+- Expanded class-loader policy tests now explicitly assert that `AppClassLoader`, `MicroLoader`, `MidletSystem`, `MIDlet` and `AndroidRecordStoreManager` are child-first worker classes, while the host SPI remains parent-first.
+
+**Status:** audit/tests and CI integration committed; current workflow validation is pending. RMS path behavior is not yet proven under two actual ART child class loaders. Native thread/JNI callback identity is still not bound to a worker. RoleSlot remains the supported live runtime.
