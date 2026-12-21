@@ -802,6 +802,7 @@ def main() -> int:
         "public synchronized boolean stop(String profileId)",
         "public synchronized boolean forgetTerminatedWorker(String profileId)",
         "public synchronized List<String> profileIds()",
+        "public synchronized Object renderSurface(String profileId)",
         "workers.put(id, entry)",
         "entry.worker.onHostVisibilityChanged(false)",
         "entry.worker.onHostVisibilityChanged(true)",
@@ -835,7 +836,8 @@ def main() -> int:
     for token in ("hostPauseAndResumeReachEveryWorkerWithoutStoppingThem",
                   "tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered",
                   "terminatedWorkerCanBeForgottenWithoutCallingStopAgain",
-                  "profileIdsSnapshotDoesNotCallWorkerRenderMethods"):
+                  "profileIdsSnapshotDoesNotCallWorkerRenderMethods",
+                  "renderSurfaceGetterRunsInsideTheSelectedWorkerScope"):
         if token not in worker_manager_test_source:
             raise RuntimeError(f"Worker manager host lifecycle test is missing: {token}")
     loader_test_source = loader_test_path.read_text(encoding="utf-8")
@@ -873,6 +875,7 @@ def main() -> int:
         "target.onActivityResult(request.workerRequestCode",
         "target.onRequestPermissionsResult(",
         "removePendingFor(id)",
+        "wasAttached = workers.remove(id) != null",
     ):
         if token not in worker_router_source:
             raise RuntimeError(f"Worker host router is missing request-routing behavior: {token}")
@@ -889,6 +892,7 @@ def main() -> int:
         "manager.onHostPaused()",
         "manager.onHostResumed()",
         "manager.profileIds()",
+        "manager.renderSurface(active)",
         "dispatchKeyEvent(int action",
         "onActivityResult(int hostRequestCode",
         "onRequestPermissionsResult(",
