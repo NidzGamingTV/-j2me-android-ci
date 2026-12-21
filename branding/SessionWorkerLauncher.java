@@ -226,7 +226,6 @@ public final class SessionWorkerLauncher {
             | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         context.startActivity(intent);
-        RoleDeckKeepAliveService.ensureStarted(context);
     }
 
     private static String last(Iterable<String> ids) {
