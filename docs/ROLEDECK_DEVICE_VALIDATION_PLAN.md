@@ -50,3 +50,18 @@ Record the exact model, Android version/build, RAM, battery state, ambient/devic
 - Keep original user saves backed up before destructive or force-stop tests.
 - A PASS requires every required scenario to be executed and its result recorded. Missing hardware, unavailable thermal APIs or untested game types must be marked NOT TESTED, not assumed to pass.
 - Emulator/CI success does not satisfy physical-device validation.
+
+
+## Dedicated-task Profile 1 switching regression
+
+Run this on a device after installing the hotfix candidate and restoring a test backup:
+
+1. Create or select Profile 1 and Profile 2, assign a game to each, and launch Profile 1 first.
+2. Open the Session Hub and launch Profile 2. Confirm both games remain in their own `:role1` and `:role2` processes.
+3. From the visible Profile 2 screen, tap the Profile 1 chip in the in-game strip (including the left-most profile position after Manager). Profile 1 must become foreground without creating a new game instance.
+4. Tap Profile 2 from Profile 1 and repeat the round-trip at least ten times. Both profile tasks must retain their own MIDlet, input, display and RMS state.
+5. Repeat with Profile 3 and with the first profile while the tab strip is horizontally scrolled, then scroll back to the left edge and tap Profile 1.
+6. Confirm the tabs remain touchable over Software, OpenGL ES, Hardware Window and Hardware Surface renderer modes, and after the five-second status refresh.
+7. Confirm only MainActivity appears in Android Recents; RoleSlot lane tasks stay excluded. Open Manager and return to the last profile without closing the games.
+
+Expected behavior: each profile has its own `singleTask` affinity (`<applicationId>.roleN`). The switcher brings the exact RoleSlot-rooted `AppTask` forward; if task enumeration is unavailable, the fallback launches into the selected affinity with `NEW_TASK | REORDER_TO_FRONT | SINGLE_TOP`. A PASS requires actual tap/round-trip testing on the target OEM build. Unit tests and APK assembly alone do not count as a device PASS.
