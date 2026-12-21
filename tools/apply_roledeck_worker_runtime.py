@@ -282,6 +282,15 @@ def main() -> int:
         enqueueRoleDeckRestore(intent);
     }
 
+    private void returnToManagerIfNoWorkers() {
+        if (workerHostController != null && workerHostController.workerCount() == 0
+                && !isFinishing()) {
+            // Prevent MainActivity from immediately retrying a failed or resource-blocked launch.
+            ru.playsoftware.j2meloader.sessions.SessionRestoreStore.markManagerNavigation(this);
+            finish();
+        }
+    }
+
     private void enqueueRoleDeckRestore(Intent intent) {
         java.util.ArrayList<String> ids = intent == null ? null
             : intent.getStringArrayListExtra(
@@ -317,6 +326,7 @@ def main() -> int:
                     queue.failedProfileIds().size() + " saved game tab(s) could not be restored. Their profile data is still saved.",
                     android.widget.Toast.LENGTH_LONG).show();
             }
+            returnToManagerIfNoWorkers();
             return;
         }
 
@@ -330,6 +340,7 @@ def main() -> int:
                     "Some saved tabs are waiting for available RAM or lower thermal pressure. They remain saved.",
                     android.widget.Toast.LENGTH_LONG).show();
                 roleDeckRestoreQueue = null;
+                returnToManagerIfNoWorkers();
             }
             return;
         }
@@ -418,6 +429,7 @@ def main() -> int:
             android.widget.Toast.makeText(this,
                 "Could not start profile " + profileId + ": " + failure.getMessage(),
                 android.widget.Toast.LENGTH_LONG).show();
+            returnToManagerIfNoWorkers();
         }
     }
 
@@ -482,6 +494,7 @@ def main() -> int:
         "\t\troleDeckWorkerLoaders.remove(profileId);\n"
         "\t\tif (roleDeckWorkerTabsOverlay != null) runOnUiThread(() -> roleDeckWorkerTabsOverlay.refresh());\n"
         "\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
+        "\t\tif (roleDeckRestoreQueue == null) returnToManagerIfNoWorkers();\n"
         "\t}",
         "Release worker ClassLoader references and refresh the tab rail on natural worker completion",
     )
