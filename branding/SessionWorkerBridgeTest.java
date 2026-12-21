@@ -94,6 +94,23 @@ public final class SessionWorkerBridgeTest {
         }
     }
 
+    private static final class FakeTarget
+            implements SessionWorkerHostRouter.WorkerResultTarget {
+        final String id;
+        final List<Integer> activityCodes = new ArrayList<>();
+        final List<Integer> permissionCodes = new ArrayList<>();
+
+        FakeTarget(String id) { this.id = id; }
+        @Override public String profileId() { return id; }
+        @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
+            activityCodes.add(requestCode);
+        }
+        @Override public void onRequestPermissionsResult(
+                int requestCode, String[] permissions, int[] grantResults) {
+            permissionCodes.add(requestCode);
+        }
+    }
+
     public static final class FakeFactory implements SessionWorkerBridge.Factory {
         static FakeWorker lastWorker;
         static String nextWorkerProfileId;
@@ -295,6 +312,52 @@ public final class SessionWorkerBridgeTest {
         assertEquals("profile-a", platform.destroyedProfileId);
         assertEquals(1, platform.destroyedCallbacks);
         assertFalse(router.onActivityResult(staleHostCode, 303, null));
+    }
+
+    @Test public void hostRouterKeepsSameRequestCodesIsolatedAcrossProfiles() {
+        FakePlatform platform = new FakePlatform();
+        SessionWorkerHostRouter router = new SessionWorkerHostRouter(platform);
+        FakeTarget a = new FakeTarget("profile-a");
+        FakeTarget b = new FakeTarget("profile-b");
+        router.attachWorkerTarget(a);
+        router.attachWorkerTarget(b);
+
+        router.launchActivityForResult("profile-a", 44, null);
+        router.launchActivityForResult("profile-b", 44, null);
+        int activityA = platform.activityHostCodes.get(0);
+        int activityB = platform.activityHostCodes.get(1);
+        assertTrue(activityA != activityB);
+        assertTrue(router.onActivityResult(activityB, 200, null));
+        assertTrue(router.onActivityResult(activityA, 201, null));
+        assertEquals(java.util.Arrays.asList(44), a.activityCodes);
+        assertEquals(java.util.Arrays.asList(44), b.activityCodes);
+
+        router.requestPermissions("profile-a", 55, new String[] {"camera"});
+        router.requestPermissions("profile-b", 55, new String[] {"camera"});
+        int permissionA = platform.permissionHostCodes.get(0);
+        int permissionB = platform.permissionHostCodes.get(1);
+        assertTrue(permissionA != permissionB);
+        assertTrue(router.onRequestPermissionsResult(
+            permissionB, new String[] {"camera"}, new int[] {0}));
+        assertTrue(router.onRequestPermissionsResult(
+            permissionA, new String[] {"camera"}, new int[] {0}));
+        assertEquals(java.util.Arrays.asList(55), a.permissionCodes);
+        assertEquals(java.util.Arrays.asList(55), b.permissionCodes);
+
+        router.launchActivityForResult("profile-a", 66, null);
+        router.launchActivityForResult("profile-b", 66, null);
+        int staleA = platform.activityHostCodes.get(2);
+        int liveB = platform.activityHostCodes.get(3);
+        router.onWorkerDestroyed("profile-a");
+        assertFalse(router.hasWorker("profile-a"));
+        assertTrue(router.hasWorker("profile-b"));
+        assertEquals(1, router.workerCount());
+        assertEquals(1, router.pendingRequestCount());
+        assertFalse(router.onActivityResult(staleA, 400, null));
+        assertTrue(router.onActivityResult(liveB, 401, null));
+        assertEquals("profile-a", platform.destroyedProfileId);
+        assertEquals(1, platform.destroyedCallbacks);
+        assertEquals(java.util.Arrays.asList(66), b.activityCodes.subList(1, 2));
     }
 
     @Test public void workerProfileMustMatchTheLaunchContext() {
