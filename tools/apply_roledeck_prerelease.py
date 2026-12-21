@@ -788,6 +788,8 @@ def main() -> int:
         "onHostResumed()",
         "public synchronized boolean stop(String profileId)",
         "workers.put(id, entry)",
+        "entry.worker.onHostVisibilityChanged(false)",
+        "entry.worker.onHostVisibilityChanged(true)",
     ):
         if token not in worker_manager_source:
             raise RuntimeError(f"NRO worker manager is missing contract behavior: {token}")
@@ -814,6 +816,11 @@ def main() -> int:
             raise RuntimeError(f"Worker class-loading policy is missing namespace rule: {token}")
     if not worker_test_path.is_file() or not loader_test_path.is_file():
         raise RuntimeError("NRO worker prototype unit tests were not copied into the runtime")
+    worker_manager_test_source = worker_test_path.read_text(encoding="utf-8")
+    for token in ("hostPauseAndResumeReachEveryWorkerWithoutStoppingThem",
+                  "tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered"):
+        if token not in worker_manager_test_source:
+            raise RuntimeError(f"Worker manager host lifecycle test is missing: {token}")
     loader_test_source = loader_test_path.read_text(encoding="utf-8")
     for token in ('"javax.bluetooth.LocalDevice"', '"javax.obex.ClientSession"',
                   '"javax.wireless.messaging.Message"', '"javax.net.ssl.SSLSocket"'):
