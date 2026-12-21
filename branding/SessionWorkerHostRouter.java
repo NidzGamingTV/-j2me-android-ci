@@ -20,6 +20,9 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
         void onActivityResult(int requestCode, int resultCode, Intent data);
         void onRequestPermissionsResult(
             int requestCode, String[] permissions, int[] grantResults);
+        void dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState);
+        void dispatchPointerEvent(
+            int action, float x, float y, int pointerId, long eventTimeMillis);
     }
 
     private static final int FIRST_ROUTED_REQUEST_CODE = 0x4000;
@@ -53,6 +56,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     private final Map<String, WorkerResultTarget> workers = new LinkedHashMap<>();
     private final Map<Integer, PendingRequest> pending = new LinkedHashMap<>();
     private int nextHostRequestCode = FIRST_ROUTED_REQUEST_CODE;
+    private String focusedProfileId;
 
     public SessionWorkerHostRouter(PlatformCallbacks platform) {
         if (platform == null) throw new IllegalArgumentException("platform callbacks are null");
@@ -75,10 +79,52 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
         workers.put(id, target);
     }
 
+    /**
+     * Select the only worker allowed to receive host input. The Activity/manager
+     * owner must call this whenever render focus changes; null clears focus.
+     */
+    public synchronized void setInputFocus(String profileId) {
+        if (profileId == null) {
+            focusedProfileId = null;
+            return;
+        }
+        String id = normalize(profileId);
+        requireAttached(id);
+        focusedProfileId = id;
+    }
+
+    /** Deliver a key event only to the current input-focused worker. */
+    public boolean dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState) {
+        WorkerResultTarget target;
+        synchronized (this) {
+            target = focusedProfileId == null ? null : workers.get(focusedProfileId);
+        }
+        if (target == null) return false;
+        target.dispatchKeyEvent(action, keyCode, repeatCount, metaState);
+        return true;
+    }
+
+    /** Deliver a pointer event only to the current input-focused worker. */
+    public boolean dispatchPointerEvent(
+            int action, float x, float y, int pointerId, long eventTimeMillis) {
+        WorkerResultTarget target;
+        synchronized (this) {
+            target = focusedProfileId == null ? null : workers.get(focusedProfileId);
+        }
+        if (target == null) return false;
+        target.dispatchPointerEvent(action, x, y, pointerId, eventTimeMillis);
+        return true;
+    }
+
+    public synchronized String focusedProfileId() {
+        return focusedProfileId;
+    }
+
     /** Detach routing only; lifecycle/teardown remains an explicit owner action. */
     public synchronized boolean detachWorker(String profileId) {
         String id = normalize(profileId);
         WorkerResultTarget removed = workers.remove(id);
+        if (id.equals(focusedProfileId)) focusedProfileId = null;
         removePendingFor(id);
         return removed != null;
     }
@@ -155,6 +201,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
         String id = normalize(profileId);
         synchronized (this) {
             workers.remove(id);
+            if (id.equals(focusedProfileId)) focusedProfileId = null;
             removePendingFor(id);
         }
         platform.onWorkerDestroyed(id);
