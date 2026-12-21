@@ -1,0 +1,183 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import android.content.Intent;
+
+import java.util.List;
+import java.util.concurrent.Executor;
+
+/**
+ * Parent-loaded lifecycle coordinator for the worker manager and host router.
+ *
+ * The manifest Activity remains the Android owner and supplies HostCallbacks
+ * plus an Executor that posts Android UI work to its main thread. This class
+ * never accepts or exposes child-loaded J2ME objects.
+ */
+public final class SessionWorkerHostController
+        implements SessionWorkerHostRouter.PlatformCallbacks {
+    public interface HostCallbacks {
+        void updateTitle(String profileId, String title);
+        void reportFailure(String profileId, String message);
+        void launchActivityForResult(Intent intent, int hostRequestCode);
+        void requestPermissions(String[] permissions, int hostRequestCode);
+        void onWorkerDestroyed(String profileId);
+    }
+
+    private final SessionWorkerManager manager;
+    private final SessionWorkerHostRouter router;
+    private final HostCallbacks host;
+    private final Executor hostExecutor;
+
+    public SessionWorkerHostController(
+            SessionWorkerManager manager, HostCallbacks host, Executor hostExecutor) {
+        if (manager == null) throw new IllegalArgumentException("worker manager is null");
+        if (host == null) throw new IllegalArgumentException("host callbacks are null");
+        if (hostExecutor == null) throw new IllegalArgumentException("host executor is null");
+        this.manager = manager;
+        this.host = host;
+        this.hostExecutor = hostExecutor;
+        this.router = new SessionWorkerHostRouter(this);
+    }
+
+    /**
+     * Register routing and manager ownership before starting the worker so
+     * any startup callback has a stable profile target. Failed initialization
+     * attempts worker-local cleanup and removes the partial registration.
+     */
+    public void registerAndInitialize(SessionWorkerHandle worker) throws Exception {
+        if (worker == null) throw new IllegalArgumentException("worker handle is null");
+        String id = worker.profileId();
+        manager.register(worker);
+        try {
+            router.attachWorker(worker);
+            worker.initialize();
+        } catch (Exception failure) {
+            cleanupFailedInitialization(id, failure);
+            throw failure;
+        } catch (Error failure) {
+            cleanupFailedInitialization(id, failure);
+            throw failure;
+        }
+    }
+
+    private void cleanupFailedInitialization(String profileId, Throwable cause) {
+        try {
+            if (manager.worker(profileId) != null) manager.stop(profileId);
+        } catch (Throwable cleanupFailure) {
+            cause.addSuppressed(cleanupFailure);
+        } finally {
+            router.detachWorker(profileId);
+        }
+    }
+
+    /** Switch render and input focus together; inactive MIDlets stay alive. */
+    public boolean select(String profileId) {
+        boolean changed = manager.select(profileId);
+        router.setInputFocus(manager.activeProfileId());
+        return changed;
+    }
+
+    /** Android host pause is broadcast to every live worker. */
+    public void onHostPaused() {
+        manager.onHostPaused();
+    }
+
+    /** Android host resume is broadcast to every live worker. */
+    public void onHostResumed() {
+        manager.onHostResumed();
+    }
+
+    /** User-requested worker-local teardown. */
+    public boolean stop(String profileId) {
+        String id = normalize(profileId);
+        boolean stopped;
+        try {
+            stopped = manager.stop(id);
+        } finally {
+            router.detachWorker(id);
+            router.setInputFocus(manager.activeProfileId());
+        }
+        return stopped;
+    }
+
+    public void stopAll() {
+        try {
+            manager.stopAll();
+        } finally {
+            // Manager stopAll is explicit user/process shutdown, not tab switching.
+            for (SessionWorkerManager.Snapshot item : manager.snapshot()) {
+                router.detachWorker(item.profileId);
+            }
+            router.setInputFocus(manager.activeProfileId());
+        }
+    }
+
+    public boolean dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState) {
+        return router.dispatchKeyEvent(action, keyCode, repeatCount, metaState);
+    }
+
+    public boolean dispatchPointerEvent(
+            int action, float x, float y, int pointerId, long eventTimeMillis) {
+        return router.dispatchPointerEvent(action, x, y, pointerId, eventTimeMillis);
+    }
+
+    public boolean onActivityResult(int hostRequestCode, int resultCode, Intent data) {
+        return router.onActivityResult(hostRequestCode, resultCode, data);
+    }
+
+    public boolean onRequestPermissionsResult(
+            int hostRequestCode, String[] permissions, int[] grantResults) {
+        return router.onRequestPermissionsResult(hostRequestCode, permissions, grantResults);
+    }
+
+    public String activeProfileId() {
+        return manager.activeProfileId();
+    }
+
+    public int workerCount() {
+        return manager.workerCount();
+    }
+
+    public List<SessionWorkerManager.Snapshot> snapshot() {
+        return manager.snapshot();
+    }
+
+    SessionWorkerHostRouter routerForTests() {
+        return router;
+    }
+
+    @Override public void updateTitle(String profileId, String title) {
+        String id = normalize(profileId);
+        hostExecutor.execute(() -> host.updateTitle(id, title));
+    }
+
+    @Override public void reportFailure(String profileId, String message) {
+        String id = normalize(profileId);
+        hostExecutor.execute(() -> host.reportFailure(id, message));
+    }
+
+    @Override public void launchActivityForResult(Intent intent, int hostRequestCode) {
+        hostExecutor.execute(() -> host.launchActivityForResult(intent, hostRequestCode));
+    }
+
+    @Override public void requestPermissions(String[] permissions, int hostRequestCode) {
+        String[] copy = permissions == null ? null : permissions.clone();
+        hostExecutor.execute(() -> host.requestPermissions(copy, hostRequestCode));
+    }
+
+    /**
+     * Called after the router has already removed its request mappings. The
+     * manager forgets natural termination without invoking worker.stop again.
+     */
+    @Override public void onWorkerDestroyed(String profileId) {
+        String id = normalize(profileId);
+        manager.forgetTerminatedWorker(id);
+        hostExecutor.execute(() -> host.onWorkerDestroyed(id));
+    }
+
+    private static String normalize(String profileId) {
+        if (profileId == null || profileId.trim().isEmpty()) {
+            throw new IllegalArgumentException("profile ID is empty");
+        }
+        return profileId.trim();
+    }
+}
