@@ -248,3 +248,20 @@ The pinned `MicroActivity` source confirms a hard class-identity boundary that t
 Per-worker stop also remains blocked: the pinned `MidletThread` source contains delayed `Process.killProcess(Process.myPid())` paths in its destroy/relaunch flow. Those calls must be removed from worker-scoped destruction and replaced with worker-owned cleanup, while preserving the RoleSlot fallback behind its existing path.
 
 Until the host bridge, Activity lifecycle routing, worker-local context callbacks, Display/Canvas input ownership, RecordStore path validation and worker-scoped destroy are implemented and tested together, the only supported live MIDlet route remains the existing RoleSlot process fallback. The current CI APK only validates compilation, unit tests and package structure; it does not instantiate two worker ClassLoaders or run two MIDlets concurrently on Android ART.
+
+
+## Parent-loaded host bridge SPI checkpoint — 2026-12-21
+
+The next implementation step adds a concrete parent-loaded API boundary without moving the manifest Activity or enabling worker-mode launch:
+
+- `SessionWorkerBridge.Host` exposes only profile IDs, strings, Android `Intent`, permission arrays and request codes. It does not expose the Activity instance.
+- `SessionWorkerBridge.Worker` returns an Android `View` for rendering and accepts primitive key/pointer input plus platform-safe Activity/permission result values. MIDlet, Displayable, Canvas, Display and ContextHolder types are prohibited from this boundary.
+- `SessionWorkerBridge.Factory` is the parent-loaded interface implemented by a factory class that must be defined by the exact worker ClassLoader.
+- `LaunchSpec` carries the immutable `SessionRuntimeContext`, a main class name and validated absolute paths for converted game DEX, optimized DEX output and optional native libraries.
+- `createWorker(...)` rejects a factory or worker implementation that resolves from the parent loader, rejects a missing/wrong SPI implementation and rejects profile-ID mismatches.
+- `SessionWorkerHandle` adapts the bridge worker to the existing manager contract. Initialization, render-surface access, host visibility, key/pointer input, Activity/permission results, background ticks and explicit stop all enter the worker's `SessionRuntimeScope`.
+- The build patcher now copies the bridge/handle templates and their regression suite into the generated Android application. Class-loader tests assert that the parent SPI remains parent-loaded while the planned `javax.microedition.shell.RoleDeckWorkerEntrypoint` is child-first.
+
+The executable contract is now present, but the production bridge is **not yet wired**: no production `RoleDeckWorkerEntrypoint` factory constructs a child-owned `MicroLoader`/MIDlet, the host Activity does not yet attach/detach the returned Android View or route real input/results, and no parent Activity adapter is installed. The pinned `MicroActivity` source still has parent-typed Displayable/Canvas and ContextHolder/MidletThread references; the host must be refactored to call only this SPI before child MIDP objects are safe.
+
+The worker `stop()` method contract forbids killing the host process, but upstream `MidletThread.destroyApp()` still contains process-kill behavior. No production worker stop path has been implemented. Do not connect `SessionWorkerManager` to live tabs yet; RoleSlot remains the only supported live-session path.
