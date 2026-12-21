@@ -4,6 +4,8 @@ import android.view.View;
 
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 
+import java.lang.reflect.Method;
+
 /**
  * Child-loader-local lifecycle channel for a single isolated MIDlet worker.
  *
@@ -39,6 +41,58 @@ public final class SessionWorkerLifecycle {
             hostVisible = true;
             workerMode = true;
         }
+        try {
+            bindContextHolder(callbackHost.androidContext());
+        } catch (RuntimeException failure) {
+            synchronized (LOCK) {
+                host = null;
+                profileId = null;
+                workerMode = false;
+            }
+            throw failure;
+        }
+    }
+
+    private static void bindContextHolder(Context context) {
+        if (context == null) return;
+        try {
+            ClassLoader workerLoader = SessionWorkerLifecycle.class.getClassLoader();
+            Class<?> activityType = Class.forName(
+                "javax.microedition.shell.MicroActivity", true, workerLoader);
+            if (activityType.getClassLoader() == workerLoader) {
+                throw new IllegalStateException(
+                    "manifest MicroActivity must be parent-loaded");
+            }
+            if (!activityType.isInstance(context)) {
+                throw new IllegalArgumentException(
+                    "host Android Context must be the manifest MicroActivity");
+            }
+            Class<?> holder = Class.forName(
+                "javax.microedition.util.ContextHolder", true, workerLoader);
+            if (holder.getClassLoader() != workerLoader) {
+                throw new IllegalStateException(
+                    "worker ContextHolder must be child-loaded");
+            }
+            Method setter = holder.getMethod("setCurrentActivity", activityType);
+            setter.invoke(null, context);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(
+                "cannot bind the child ContextHolder to the shared host Activity", failure);
+        }
+    }
+
+    private static void clearContextHolderActivity() {
+        try {
+            ClassLoader workerLoader = SessionWorkerLifecycle.class.getClassLoader();
+            Class<?> activityType = Class.forName(
+                "javax.microedition.shell.MicroActivity", true, workerLoader);
+            Class<?> holder = Class.forName(
+                "javax.microedition.util.ContextHolder", true, workerLoader);
+            Method setter = holder.getMethod("setCurrentActivity", activityType);
+            setter.invoke(null, new Object[] {null});
+        } catch (ReflectiveOperationException ignored) {
+            // Best-effort release during terminal cleanup.
+        }
     }
 
     public static boolean isWorkerMode() {
@@ -67,6 +121,23 @@ public final class SessionWorkerLifecycle {
             callback.onRenderSurfaceChanged(id, surface);
         } catch (Throwable ignored) {
             // Rendering callbacks are isolated from the MIDlet worker's lifecycle.
+        }
+    }
+
+    /** Request parent-owned Activity and permission APIs with worker-local IDs. */
+    public static void startActivityForResult(Intent intent, int requestCode) {
+        SessionWorkerBridge.Host callback = host;
+        String id = profileId;
+        if (workerMode && callback != null) {
+            callback.launchActivityForResult(id, requestCode, intent);
+        }
+    }
+
+    public static void requestPermissions(String[] permissions, int requestCode) {
+        SessionWorkerBridge.Host callback = host;
+        String id = profileId;
+        if (workerMode && callback != null && permissions != null && permissions.length > 0) {
+            callback.requestPermissions(id, requestCode, permissions.clone());
         }
     }
 
@@ -117,6 +188,7 @@ public final class SessionWorkerLifecycle {
             host = null;
             id = profileId;
         }
+        clearContextHolderActivity();
         if (callback != null) {
             try {
                 callback.onWorkerDestroyed(id);
