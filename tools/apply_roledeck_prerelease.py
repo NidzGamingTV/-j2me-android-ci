@@ -1420,7 +1420,7 @@ def main() -> int:
                   "javax.microedition.shell.MidletSystem.getProperty(s)"):
         if token not in midlet_api_source:
             raise RuntimeError(f"MIDlet protocol property access is not worker-scoped: {token}")
-    if "System.getProperty(\\"user.home\\")" in siemens_file_source:
+    if 'System.getProperty("user.home")' in siemens_file_source:
         raise RuntimeError("Siemens file API still reads process-global user.home")
     for token in ("runtimeContext.profileId()", "storageSuffix", "MidletSystem.setProperty(", "MidletSystem.getProperty("):
         if token not in micro_loader_source:
