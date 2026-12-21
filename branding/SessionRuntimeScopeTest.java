@@ -78,6 +78,18 @@ public final class SessionRuntimeScopeTest {
         assertSame(original, SessionRuntimeScope.wrapIfBound(null, original));
     }
 
+    @Test public void runnableWrapperIfBoundCapturesTheSuppliedWorkerContext() {
+        SessionRuntimeContext context = SessionRuntimeContextTest.context("profile-a");
+        AtomicReference<String> observed = new AtomicReference<>();
+        Runnable callback = SessionRuntimeScope.wrapIfBound(context,
+            () -> observed.set(SessionRuntimeScope.requireCurrent().profileId()));
+
+        callback.run();
+
+        assertEquals("profile-a", observed.get());
+        assertNull(SessionRuntimeScope.current());
+    }
+
     @Test public void timerTaskWrapperBindsAndRestoresContext() {
         SessionRuntimeContext context = SessionRuntimeContextTest.context("profile-a");
         AtomicReference<String> observed = new AtomicReference<>();
