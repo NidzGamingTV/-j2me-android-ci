@@ -708,12 +708,12 @@ def main() -> int:
         micro_activity,
         "if (!pauseSuppressed) {\n\t\t\tMidletThread.resumeApp();\n\t\t}",
         "if (workerHostController != null) {\n"
-        "\t\t\ttry { workerHostController.onHostResumed(); }\\n"
-        "\t\t\tcatch (RuntimeException failure) {\\n"
-        "\t\t\t\tToast.makeText(this, \\"A worker session could not resume: \\" + failure.getMessage(), Toast.LENGTH_LONG).show();\\n"
-        "\t\t\t}\\n"
-        "\t\t} else if (!pauseSuppressed) {\\n"
-        "\t\t\tMidletThread.resumeApp();\\n"
+        "\t\t\ttry { workerHostController.onHostResumed(); }\n"
+        "\t\t\tcatch (RuntimeException failure) {\n"
+        "\t\t\t\tToast.makeText(this, \"A worker session could not resume: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
+        "\t\t\t}\n"
+        "\t\t} else if (!pauseSuppressed) {\n"
+        "\t\t\tMidletThread.resumeApp();\n"
         "\t\t}",
         "Route host resume to the optional worker controller",
     )
@@ -724,26 +724,26 @@ def main() -> int:
         "\t\t\tMidletThread.pauseApp();\n"
         "\t\t}",
         "if (workerHostController != null) {\n"
-        "\t\t\ttry { workerHostController.onHostPaused(); }\\n"
-        "\t\t\tcatch (RuntimeException failure) {\\n"
-        "\t\t\t\tToast.makeText(this, \\"A worker session could not pause cleanly: \\" + failure.getMessage(), Toast.LENGTH_LONG).show();\\n"
-        "\t\t\t}\\n"
-        "\t\t} else {\\n"
-        "\t\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\\n"
-        "\t\t\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\\n"
-        "\t\t\t\tMidletThread.pauseApp();\\n"
-        "\t\t\t}\\n"
+        "\t\t\ttry { workerHostController.onHostPaused(); }\n"
+        "\t\t\tcatch (RuntimeException failure) {\n"
+        "\t\t\t\tToast.makeText(this, \"A worker session could not pause cleanly: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
+        "\t\t\t}\n"
+        "\t\t} else {\n"
+        "\t\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\n"
+        "\t\t\tif (!tabSwitch && !pauseSuppressed && !pauseDisabled) {\n"
+        "\t\t\t\tMidletThread.pauseApp();\n"
+        "\t\t\t}\n"
         "\t\t}",
         "Route host pause to the optional worker controller",
     )
     replace_once(
         micro_activity,
         "public boolean dispatchKeyEvent(KeyEvent event) {\n\t\tif (keyphone) {",
-        "public boolean dispatchKeyEvent(KeyEvent event) {\\n"
-        "\t\tif (workerHostController != null && workerHostController.dispatchKeyEvent(\\n"
-        "\t\t\t\tevent.getAction(), event.getKeyCode(), event.getRepeatCount(), event.getMetaState())) {\\n"
-        "\t\t\treturn true;\\n"
-        "\t\t}\\n"
+        "public boolean dispatchKeyEvent(KeyEvent event) {\n"
+        "\t\tif (workerHostController != null && workerHostController.dispatchKeyEvent(\n"
+        "\t\t\t\tevent.getAction(), event.getKeyCode(), event.getRepeatCount(), event.getMetaState())) {\n"
+        "\t\t\treturn true;\n"
+        "\t\t}\n"
         "\t\tif (keyphone) {",
         "Route focused Android key events to the active worker",
     )
@@ -753,11 +753,11 @@ def main() -> int:
         "\t\tsuper.onActivityResult(requestCode, resultCode, data);\n"
         "\t\tContextHolder.notifyOnActivityResult(requestCode, resultCode, data);\n"
         "\t}",
-        "public void onActivityResult(int requestCode, int resultCode, Intent data) {\\n"
-        "\t\tsuper.onActivityResult(requestCode, resultCode, data);\\n"
-        "\t\tif (workerHostController != null\\n"
-        "\t\t\t\t&& workerHostController.onActivityResult(requestCode, resultCode, data)) return;\\n"
-        "\t\tContextHolder.notifyOnActivityResult(requestCode, resultCode, data);\\n"
+        "public void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
+        "\t\tsuper.onActivityResult(requestCode, resultCode, data);\n"
+        "\t\tif (workerHostController != null\n"
+        "\t\t\t\t&& workerHostController.onActivityResult(requestCode, resultCode, data)) return;\n"
+        "\t\tContextHolder.notifyOnActivityResult(requestCode, resultCode, data);\n"
         "\t}",
         "Route worker Activity results before legacy ContextHolder listeners",
     )
@@ -766,10 +766,10 @@ def main() -> int:
         "public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {\n"
         "\t\tsuper.onRequestPermissionsResult(requestCode, permissions, grantResults);\n"
         "\t\tif (requestCode == 1) {",
-        "public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {\\n"
-        "\t\tsuper.onRequestPermissionsResult(requestCode, permissions, grantResults);\\n"
-        "\t\tif (workerHostController != null && workerHostController.onRequestPermissionsResult(\\n"
-        "\t\t\t\trequestCode, permissions, grantResults)) return;\\n"
+        "public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {\n"
+        "\t\tsuper.onRequestPermissionsResult(requestCode, permissions, grantResults);\n"
+        "\t\tif (workerHostController != null && workerHostController.onRequestPermissionsResult(\n"
+        "\t\t\t\trequestCode, permissions, grantResults)) return;\n"
         "\t\tif (requestCode == 1) {",
         "Route worker permission results before legacy location callbacks",
     )
@@ -779,48 +779,48 @@ def main() -> int:
         "        ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.detach();\n"
         "\t\t// Stop the MIDlet thread explicitly (fixes stuck audio)\n"
         "\t\tMidletThread.destroyApp();",
-        "if (sessionTabsOverlay != null) { sessionTabsOverlay.detach(); sessionTabsOverlay = null; }\\n"
-        "        ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.detach();\\n"
-        "\t\tif (workerHostController != null) {\\n"
-        "\t\t\ttry { workerHostController.stopAll(); }\\n"
-        "\t\t\tcatch (RuntimeException failure) {\\n"
-        "\t\t\t\tToast.makeText(this, \\"A worker session did not stop cleanly: \\" + failure.getMessage(), Toast.LENGTH_LONG).show();\\n"
-        "\t\t\t}\\n"
-        "\t\t\tif (workerRenderSurface != null && workerRenderSurface.getParent() instanceof ViewGroup) {\\n"
-        "\t\t\t\t((ViewGroup) workerRenderSurface.getParent()).removeView(workerRenderSurface);\\n"
-        "\t\t\t}\\n"
-        "\t\t\tworkerRenderSurface = null;\\n"
-        "\t\t\tworkerSurfaceProfileId = null;\\n"
-        "\t\t\tworkerHostController = null;\\n"
-        "\t\t} else {\\n"
-        "\t\t\t// Preserve the original RoleSlot process-scoped teardown path.\\n"
-        "\t\t\tMidletThread.destroyApp();\\n"
+        "if (sessionTabsOverlay != null) { sessionTabsOverlay.detach(); sessionTabsOverlay = null; }\n"
+        "        ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.detach();\n"
+        "\t\tif (workerHostController != null) {\n"
+        "\t\t\ttry { workerHostController.stopAll(); }\n"
+        "\t\t\tcatch (RuntimeException failure) {\n"
+        "\t\t\t\tToast.makeText(this, \"A worker session did not stop cleanly: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
+        "\t\t\t}\n"
+        "\t\t\tif (workerRenderSurface != null && workerRenderSurface.getParent() instanceof ViewGroup) {\n"
+        "\t\t\t\t((ViewGroup) workerRenderSurface.getParent()).removeView(workerRenderSurface);\n"
+        "\t\t\t}\n"
+        "\t\t\tworkerRenderSurface = null;\n"
+        "\t\t\tworkerSurfaceProfileId = null;\n"
+        "\t\t\tworkerHostController = null;\n"
+        "\t\t} else {\n"
+        "\t\t\t// Preserve the original RoleSlot process-scoped teardown path.\n"
+        "\t\t\tMidletThread.destroyApp();\n"
         "\t\t}",
         "Stop controller-owned workers without invoking the legacy process-kill timer",
     )
     replace_once(
         micro_activity,
         "hideSoftInput();\n\t\t\t\t\tMidletThread.destroyApp();\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);",
-        "hideSoftInput();\\n"
-        "\t\t\t\t\tif (workerHostController != null) {\\n"
-        "\t\t\t\t\t\tworkerHostController.stopAll();\\n"
-        "\t\t\t\t\t\tfinish();\\n"
-        "\t\t\t\t\t} else {\\n"
-        "\t\t\t\t\t\tMidletThread.destroyApp();\\n"
-        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\\n"
+        "hideSoftInput();\n"
+        "\t\t\t\t\tif (workerHostController != null) {\n"
+        "\t\t\t\t\t\tworkerHostController.stopAll();\n"
+        "\t\t\t\t\t\tfinish();\n"
+        "\t\t\t\t\t} else {\n"
+        "\t\t\t\t\t\tMidletThread.destroyApp();\n"
+        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
         "\t\t\t\t\t}",
         "Keep host Exit from starting the parent process-kill timer in worker mode",
     )
     replace_once(
         micro_activity,
         "hideSoftInput();\n\t\t\t\t\topenCurrentAppSettings();\n\t\t\t\t\tMidletThread.destroyApp();\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);",
-        "hideSoftInput();\\n"
-        "\t\t\t\t\tif (workerHostController != null) {\\n"
-        "\t\t\t\t\t\tToast.makeText(this, \\"Open profile settings from the Session Hub.\\", Toast.LENGTH_SHORT).show();\\n"
-        "\t\t\t\t\t} else {\\n"
-        "\t\t\t\t\t\topenCurrentAppSettings();\\n"
-        "\t\t\t\t\t\tMidletThread.destroyApp();\\n"
-        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\\n"
+        "hideSoftInput();\n"
+        "\t\t\t\t\tif (workerHostController != null) {\n"
+        "\t\t\t\t\t\tToast.makeText(this, \"Open profile settings from the Session Hub.\", Toast.LENGTH_SHORT).show();\n"
+        "\t\t\t\t\t} else {\n"
+        "\t\t\t\t\t\topenCurrentAppSettings();\n"
+        "\t\t\t\t\t\tMidletThread.destroyApp();\n"
+        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
         "\t\t\t\t\t}",
         "Keep worker host Settings away from the legacy parent MIDlet singleton",
     )
