@@ -5,6 +5,7 @@ import android.view.View;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 
 /**
  * Parent-loaded, Android-safe SPI between the manifest Activity and one
@@ -23,6 +24,7 @@ public final class SessionWorkerBridge {
         void reportFailure(String profileId, String message);
         void launchActivityForResult(String profileId, int requestCode, Intent intent);
         void requestPermissions(String profileId, int requestCode, String[] permissions);
+        void onWorkerDestroyed(String profileId);
     }
 
     /** Implemented by a class defined by the profile's child ClassLoader. */
@@ -149,6 +151,17 @@ public final class SessionWorkerBridge {
             throw new IllegalStateException(
                 "worker profile ID does not match its immutable launch context");
         }
+
+        // This helper is itself child-loaded so each worker has its own
+        // lifecycle bit and callback target, independent of parent statics.
+        Class<?> lifecycleType = Class.forName(
+            "javax.microedition.shell.SessionWorkerLifecycle", true, workerClassLoader);
+        if (lifecycleType.getClassLoader() != workerClassLoader) {
+            throw new IllegalStateException(
+                "worker lifecycle state was not defined by the profile ClassLoader");
+        }
+        Method bind = lifecycleType.getMethod("bind", String.class, Host.class);
+        bind.invoke(null, spec.profileId(), host);
         return new SessionWorkerHandle(spec.runtimeContext(), worker);
     }
 }
