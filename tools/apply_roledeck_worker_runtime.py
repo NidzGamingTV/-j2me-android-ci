@@ -56,6 +56,7 @@ def main() -> int:
         "SessionWorkerLauncher.java",
         "SessionWorkerHostController.java",
         "SessionTabsOverlay.java",
+        "SessionWorkerCommandReceiver.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
@@ -181,6 +182,23 @@ def main() -> int:
         raise RuntimeError("MicroActivity is not configured for singleTop host reuse")
     manifest.write_text(manifest_source, encoding="utf-8")
 
+    # The Manager runs in :main while the worker registry lives in :midlet.
+    # A package-scoped command reaches the existing host process without starting another Activity.
+    replace_once(
+        manifest,
+        "    </application>",
+        '        <receiver\n'
+        '            android:name="ru.playsoftware.j2meloader.sessions.SessionWorkerCommandReceiver"\n'
+        '            android:exported="false"\n'
+        '            android:process=":midlet">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="com.nidzgamingtv.roledeck.action.STOP_WORKER" />\n'
+        '            </intent-filter>\n'
+        '        </receiver>\n'
+        '    </application>',
+        "Declare the private stop-command receiver in the shared worker process",
+    )
+
     # Add the parent-loaded restore/loader API imports required by the Activity host methods.
     replace_once(
         activity,
@@ -230,6 +248,7 @@ def main() -> int:
         if (workerHostController == null) {
             installWorkerHostController(new SessionWorkerManager());
         }
+        ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.registerWorkerHost(this);
         if (roleDeckRestoreHandler == null) {
             roleDeckRestoreHandler = new android.os.Handler(android.os.Looper.getMainLooper());
         }
@@ -339,6 +358,20 @@ def main() -> int:
         roleDeckWorkerLoaders.put(profileId, workerLoader);
     }
 
+    /** Stop one profile in this host without affecting any other worker. */
+    public void stopRoleDeckProfile(String profileId) {
+        if (workerHostController == null || profileId == null) return;
+        try {
+            workerHostController.stop(profileId);
+        } catch (RuntimeException failure) {
+            android.widget.Toast.makeText(this,
+                "Could not stop profile " + profileId + ": " + failure.getMessage(),
+                android.widget.Toast.LENGTH_LONG).show();
+        }
+        if (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();
+        if (workerHostController.workerCount() == 0) finish();
+    }
+
     /** Public tab action: switch an existing worker or create a new worker in this process. */
     public void openRoleDeckProfile(String profileId) {
         if (workerHostController == null) {
@@ -388,7 +421,8 @@ def main() -> int:
     # child workers safely but intentionally preserves the last live-tab snapshot.
     replace_once(
         activity,
-        "try { workerHostController.stopAll(); }",
+        "ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.unregisterWorkerHost(this);\n"
+        + "\t\ttry { workerHostController.stopAll(); }",
         "try { workerHostController.shutdownHostPreservingSnapshot(); }",
         "Preserve session metadata when Android destroys the worker host Activity",
     )
@@ -456,6 +490,18 @@ def main() -> int:
         "Suppress auto-restore while the user intentionally opens Manager",
     )
 
+    for method in ("requestNewProfile", "requestGameLibrary"):
+        signature = "    public static void " + method + "(Context context"
+        manager_source_before = manager.read_text(encoding="utf-8")
+        position = manager_source_before.find(signature)
+        if position < 0:
+            raise RuntimeError("SessionLaunchManager is missing " + method)
+        body_start = manager_source_before.find("\n", position) + 1
+        line = "        SessionRestoreStore.markManagerNavigation(context);\n"
+        if line not in manager_source_before[body_start:body_start + 220]:
+            manager_source_before = manager_source_before[:body_start] + line + manager_source_before[body_start:]
+            manager.write_text(manager_source_before, encoding="utf-8")
+
     # MainActivity restores live tabs on its first resume; the one-shot manager
     # marker prevents this callback from bouncing straight back into the host.
     replace_once(
@@ -515,6 +561,13 @@ def main() -> int:
         raise RuntimeError("Manager launches are not routed to the one worker host")
     if "SessionWorkerLauncher.restorePreviousSessions(this)" not in main_source:
         raise RuntimeError("MainActivity does not restore previous live tabs")
+    receiver_source = (session_java / "SessionWorkerCommandReceiver.java").read_text(encoding="utf-8")
+    if "SessionWorkerLauncher.handleStopBroadcast" not in receiver_source:
+        raise RuntimeError("Manager stop receiver is not routed to the active worker host")
+    if "stopRoleDeckProfile(String profileId)" not in activity_source:
+        raise RuntimeError("MicroActivity does not expose targeted worker stop")
+    if "registerWorkerHost(this)" not in activity_source or "unregisterWorkerHost(this)" not in activity_source:
+        raise RuntimeError("The worker host is not registered for Manager stop commands")
     factory_source = (midlet_java / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
     if "RoleDeckMidletWorkerFactory" not in factory_source:
         raise RuntimeError("Production child-loaded MIDlet worker factory is missing")
