@@ -2,6 +2,7 @@ package ru.playsoftware.j2meloader.sessions;
 
 import android.content.Intent;
 import android.view.View;
+import android.view.View;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
@@ -21,6 +22,7 @@ public final class SessionWorkerBridge {
     /** Host services exposed to a worker without exposing an Activity instance. */
     public interface Host {
         void updateTitle(String profileId, String title);
+        void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
         void launchActivityForResult(String profileId, int requestCode, Intent intent);
         void requestPermissions(String profileId, int requestCode, String[] permissions);
