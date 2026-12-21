@@ -254,6 +254,11 @@ public final class SessionWorkerManager {
         return true;
     }
 
+    /** Snapshot stable profile IDs without invoking worker callbacks. */
+    public synchronized List<String> profileIds() {
+        return Collections.unmodifiableList(new ArrayList<>(workers.keySet()));
+    }
+
     public synchronized int workerCount() {
         return workers.size();
     }
