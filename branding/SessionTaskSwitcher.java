@@ -10,17 +10,16 @@ import java.util.List;
 import javax.microedition.shell.RoleSlotActivity;
 
 /**
- * Keeps RoleDeck profile Activities in the shared MainActivity task while
- * preserving each game's independent :roleN Android process.
+ * Each profile lane owns a dedicated, hidden Android task and its own :roleN
+ * process. Switching finds that lane's task root and brings it to the foreground.
  */
 public final class SessionTaskSwitcher {
     private SessionTaskSwitcher() { }
 
     /**
-     * Bring the existing RoleSlot to the foreground. Legacy versions may still
-     * have RoleSlot-rooted tasks, which can be moved directly. Modern versions
-     * keep every RoleSlot in MainActivity's shared task and reorder the existing
-     * activity in that same task.
+     * Bring the existing RoleSlot task to the foreground. Every lane has a
+     * unique taskAffinity and singleTask root, so Profile 1 can be moved directly
+     * even when another profile is currently visible.
      */
     public static boolean bringLaneToFront(Context context, int lane) {
         if (context == null || lane < 1 || lane > SessionLaunchManager.PROCESS_LANES) {
@@ -59,14 +58,12 @@ public final class SessionTaskSwitcher {
 
         try {
             Intent role = new Intent(context, RoleSlotActivity.activityClass(lane));
-            role.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            // NEW_TASK is required even when called from another RoleSlot Activity:
+            // each lane has a distinct taskAffinity. Without it Android may try to
+            // reorder the target Activity inside the caller's different lane task.
+            role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            // Overlay clicks originate from a RoleSlot/MainActivity window. Avoid
-            // NEW_TASK there: it can ask Android to resolve a different task instead
-            // of reordering the target Activity in the current shared task.
-            if (!(context instanceof Activity)) {
-                role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            }
             context.startActivity(role);
             return true;
         } catch (RuntimeException e) {
