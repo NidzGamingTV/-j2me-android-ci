@@ -89,6 +89,6 @@ public final class SessionWorkerHandle implements SessionWorker {
     }
 
     @Override public void stop() {
-        SessionRuntimeScope.run(runtimeContext, worker::stop);
+        SessionRuntimeScope.run(runtimeContext, () -> worker.stop());
     }
 }
