@@ -170,6 +170,24 @@ public final class SessionWorkerManagerTest {
         assertNull(SessionRuntimeScope.current());
     }
 
+    @Test public void terminatedWorkerCanBeForgottenWithoutCallingStopAgain() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        FakeWorker b = new FakeWorker("profile-b");
+        manager.register(a);
+        manager.register(b);
+        manager.select(a.id);
+
+        assertTrue(manager.forgetTerminatedWorker(a.id));
+        assertFalse(manager.forgetTerminatedWorker(a.id));
+        assertEquals(1, manager.workerCount());
+        assertNull(manager.worker(a.id));
+        assertSame(b, manager.worker(b.id));
+        assertNull(manager.activeProfileId());
+        assertEquals(0, a.stopCalls);
+        assertEquals(0, b.stopCalls);
+    }
+
     @Test public void duplicateProfileIdCannotReplaceALiveWorker() {
         SessionWorkerManager manager = new SessionWorkerManager();
         FakeWorker a = new FakeWorker("profile-a");
