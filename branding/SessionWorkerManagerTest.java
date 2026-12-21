@@ -12,26 +12,50 @@ import org.junit.Test;
 public final class SessionWorkerManagerTest {
     private static final class FakeWorker implements SessionWorker {
         final String id;
+        final SessionRuntimeContext context;
         boolean renderEnabled;
         boolean failActivation;
         int backgroundTicks;
         int stopCalls;
 
-        FakeWorker(String id) { this.id = id; }
+        FakeWorker(String id) {
+            this.id = id;
+            this.context = SessionRuntimeContextTest.context(id);
+        }
+
+        private void assertScoped() {
+            if (SessionRuntimeScope.requireCurrent() != context) {
+                throw new AssertionError("callback ran outside its worker runtime context");
+            }
+        }
 
         @Override public String profileId() { return id; }
-        @Override public Object renderSurface() { return null; }
+        @Override public SessionRuntimeContext runtimeContext() { return context; }
+        @Override public Object renderSurface() {
+            assertScoped();
+            return id + "-surface";
+        }
 
         @Override public void setRenderEnabled(boolean enabled) {
+            assertScoped();
             if (enabled && failActivation) throw new IllegalStateException("renderer failed");
             renderEnabled = enabled;
         }
 
-        @Override public boolean supportsBackgroundUpdates() { return true; }
+        @Override public boolean supportsBackgroundUpdates() {
+            assertScoped();
+            return true;
+        }
 
-        @Override public void onBackgroundUpdate(long now) { backgroundTicks++; }
+        @Override public void onBackgroundUpdate(long now) {
+            assertScoped();
+            backgroundTicks++;
+        }
 
-        @Override public void stop() { stopCalls++; }
+        @Override public void stop() {
+            assertScoped();
+            stopCalls++;
+        }
     }
 
     @Test public void addingAnotherWorkerDoesNotDisturbTheActiveWorker() {
@@ -48,6 +72,7 @@ public final class SessionWorkerManagerTest {
         assertEquals(2, manager.workerCount());
         assertEquals("profile-a", manager.activeProfileId());
         assertEquals(0, a.stopCalls);
+        assertNull(SessionRuntimeScope.current());
     }
 
     @Test public void tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered() {
@@ -67,9 +92,10 @@ public final class SessionWorkerManagerTest {
         assertEquals(0, b.stopCalls);
         assertEquals(SessionWorkerManager.State.INACTIVE, manager.stateOf(a.id));
         assertEquals(SessionWorkerManager.State.ACTIVE, manager.stateOf(b.id));
+        assertNull(SessionRuntimeScope.current());
     }
 
-    @Test public void inactiveWorkerReceivesBoundedTickWithoutRenderFocus() {
+    @Test public void inactiveWorkerReceivesBoundedTickInsideItsOwnContext() {
         SessionWorkerManager manager = new SessionWorkerManager();
         FakeWorker a = new FakeWorker("profile-a");
         FakeWorker b = new FakeWorker("profile-b");
@@ -83,6 +109,7 @@ public final class SessionWorkerManagerTest {
         assertEquals(1, b.backgroundTicks);
         assertFalse(b.renderEnabled);
         assertEquals(2, manager.workerCount());
+        assertNull(SessionRuntimeScope.current());
     }
 
     @Test public void hostPauseRemovesRenderFocusButDoesNotStopWorkers() {
@@ -99,6 +126,7 @@ public final class SessionWorkerManagerTest {
         manager.onHostResumed();
         assertTrue(a.renderEnabled);
         assertEquals(0, a.stopCalls);
+        assertNull(SessionRuntimeScope.current());
     }
 
     @Test public void explicitStopRemovesOnlyTheRequestedWorker() {
@@ -117,6 +145,7 @@ public final class SessionWorkerManagerTest {
         assertEquals(0, a.stopCalls);
         assertEquals(1, b.stopCalls);
         assertTrue(a.renderEnabled);
+        assertNull(SessionRuntimeScope.current());
     }
 
     @Test public void duplicateProfileIdCannotReplaceALiveWorker() {
@@ -127,6 +156,18 @@ public final class SessionWorkerManagerTest {
         assertThrows(IllegalStateException.class,
             () -> manager.register(new FakeWorker("profile-a")));
         assertSame(a, manager.worker(a.id));
+    }
+
+    @Test public void mismatchedRuntimeContextIsRejected() {
+        SessionWorker worker = new FakeWorker("profile-a") {
+            @Override public SessionRuntimeContext runtimeContext() {
+                return SessionRuntimeContextTest.context("profile-b");
+            }
+        };
+        SessionWorkerManager manager = new SessionWorkerManager();
+
+        assertThrows(IllegalArgumentException.class, () -> manager.register(worker));
+        assertEquals(0, manager.workerCount());
     }
 
     @Test public void failedActivationRestoresPreviouslyActiveWorker() {
@@ -145,5 +186,19 @@ public final class SessionWorkerManagerTest {
         assertFalse(b.renderEnabled);
         assertEquals(SessionWorkerManager.State.FAILED, manager.stateOf(b.id));
         assertEquals(2, manager.workerCount());
+        assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void snapshotReadsEachSurfaceInsideItsWorkerContext() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        manager.register(new FakeWorker("profile-a"));
+        manager.register(new FakeWorker("profile-b"));
+
+        java.util.List<SessionWorkerManager.Snapshot> snapshot = manager.snapshot();
+
+        assertEquals(2, snapshot.size());
+        assertEquals("profile-a-surface", snapshot.get(0).renderSurface);
+        assertEquals("profile-b-surface", snapshot.get(1).renderSurface);
+        assertNull(SessionRuntimeScope.current());
     }
 }
