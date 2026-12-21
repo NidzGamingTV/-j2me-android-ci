@@ -205,3 +205,16 @@ The new regression tests cover safe profile IDs and absolute paths, nested scope
 **This does not yet prove concurrent MIDlets.** No production worker implementation currently creates a `SessionRuntimeContext` from a saved profile or binds it around every MIDlet-created thread, timer, renderer callback, Android UI callback and event-queue task. Every asynchronous runtime callback must use `SessionRuntimeScope.wrap(...)` before a session-aware `Config` getter can be trusted.
 
 The `Config` path values are only one part of the state inventory. `AppClassLoader`, `MidletThread`, `Display`/`EventQueue`, `ContextHolder`, MIDlet properties, `Canvas`, `RecordStore`, media/native APIs and process-global Java properties still need worker ownership or explicit isolation. The RoleSlot process path remains the only supported live-session implementation until those gates pass and Android ART/device tests confirm two-worker separation.
+
+
+### Asynchronous callback propagation checkpoint
+
+The build patcher also captures the current context at three key dispatch boundaries:
+
+- `MidletThread` captures the context before its `HandlerThread` starts and binds it for the looper's full lifetime.
+- `EventQueue.startProcessing()` wraps the per-worker queue loop when a worker context is present.
+- `ViewHandler.postEvent()` and `postDelayed()` wrap Android main-looper callbacks with the context that scheduled them.
+
+When no context is bound, these wrappers leave the original RoleSlot fallback behavior unchanged. This closes the automatic propagation gap for those three paths only. It does not cover every `new Thread`, RxJava scheduler, timer, renderer/audio/native callback or Android callback entry point, and it does not change the process-kill behavior in the current MIDlet destroy path.
+
+The next source-audit gate is to enumerate all runtime-created asynchronous work and classify each callback as worker-scoped, immutable/shared, or unsupported. Worker mode must remain disabled until the complete callback map and lifecycle cleanup are verified.
