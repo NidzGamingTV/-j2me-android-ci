@@ -78,7 +78,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     /** Detach routing only; lifecycle/teardown remains an explicit owner action. */
     public synchronized boolean detachWorker(String profileId) {
         String id = normalize(profileId);
-        SessionWorkerHandle removed = workers.remove(id);
+        WorkerResultTarget removed = workers.remove(id);
         removePendingFor(id);
         return removed != null;
     }
