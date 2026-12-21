@@ -39,6 +39,29 @@ def main() -> int:
     if not (root / "app/build.gradle.kts").is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
 
+    replace_once(
+        config,
+        "\tpublic static String getAppDir() {\n"
+        "\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\n"
+        "\t\treturn scoped == null ? appDir : scoped.appDir();\n"
+        "\t}\n",
+        "\tpublic static String getAppDir() {\n"
+        "\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\n"
+        "\t\treturn scoped == null ? appDir : scoped.appDir();\n"
+        "\t}\n\n"
+        "\t/** Open first-time settings for a saved profile without allocating a legacy RoleSlot process. */\n"
+        "\tpublic static void configureAppForWorker(Context context, String name, String path, String profileId) {\n"
+        "\t\tif (context == null || profileId == null || !profileId.matches(\"[A-Za-z0-9_-]{1,40}\")) {\n"
+        "\t\t\tthrow new IllegalArgumentException(\"invalid worker profile setup request\");\n"
+        "\t\t}\n"
+        "\t\tIntent intent = new Intent(ACTION_EDIT, Uri.parse(path), context, ConfigActivity.class);\n"
+        "\t\tintent.putExtra(KEY_MIDLET_NAME, name);\n"
+        "\t\tintent.putExtra(RoleSessionContext.EXTRA_PROFILE_ID, profileId);\n"
+        "\t\tcontext.startActivity(intent);\n"
+        "\t}\n",
+        "Add a profile-scoped Studio route that does not allocate a RoleSlot lane",
+    )
+
     session_java = java / "ru/playsoftware/j2meloader/sessions"
     midlet_java = java / "javax/microedition/shell"
     canvas = java / "javax/microedition/lcdui/Canvas.java"
@@ -47,6 +70,8 @@ def main() -> int:
     activity = midlet_java / "MicroActivity.java"
     manifest = root / "app/src/main/AndroidManifest.xml"
     manager = session_java / "SessionLaunchManager.java"
+    config = java / "ru/playsoftware/j2meloader/config/Config.java"
+    config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
     main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
 
     for name in (
@@ -498,6 +523,87 @@ def main() -> int:
         "\t}",
         "Release worker ClassLoader references and refresh the tab rail on natural worker completion",
     )
+
+    # Manager Setup belongs to the shared worker path. The legacy RoleSlot
+    # lane is retained only as a rollback path for already-running old sessions.
+    manager_source = manager.read_text(encoding="utf-8")
+    configure_start = manager_source.find("    public static void configureProfile(Context context, String profileId) {")
+    configure_end = manager_source.find("\n    public static void stopProfile(", configure_start)
+    if configure_start < 0 or configure_end < 0:
+        raise RuntimeError("Could not locate SessionLaunchManager.configureProfile()")
+    configure_method = """    public static void configureProfile(Context context, String profileId) {
+        SessionAccountStore.Profile profile = SessionAccountStore.get(context, profileId);
+        if (profile == null) return;
+        if (!profile.hasGame() || profile.gamePath == null
+                || !new File(profile.gamePath).isDirectory()) {
+            requestGameLibrary(context, profile.id);
+            return;
+        }
+        if (SessionWorkerLauncher.isProfileWorkerRunning(context, profile.id)
+                || isProfileRunning(context, profile)) {
+            Toast.makeText(context, "Stop this game session before editing its settings.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Remove only stale legacy lane metadata; no live process is touched here.
+        if (profile.lane > 0) {
+            SessionAccountStore.clearLane(context, profile.id, profile.lane);
+        }
+        Config.configureAppForWorker(context, profile.gameName, profile.gamePath, profile.id);
+    }
+"""
+    manager_source = manager_source[:configure_start] + configure_method + manager_source[configure_end:]
+    manager.write_text(manager_source, encoding="utf-8")
+
+    replace_once(
+        config_activity,
+        """\tprivate void startMIDlet() {
+\t\tString profileId = getIntent().getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID);
+\t\tint lane = getIntent().getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1);
+\t\tif (profileId != null && !profileId.isEmpty() && lane > 0) {
+\t\t\tru.playsoftware.j2meloader.sessions.SessionAccountStore.setLane(this, profileId, lane);
+\t\t}
+\t\tif (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);
+\t\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;
+\t\tIntent i = new Intent(this, target);
+\t\ti.setData(getIntent().getData());
+\t\ti.putExtra(KEY_MIDLET_NAME, getIntent().getStringExtra(KEY_MIDLET_NAME));
+\t\tif (profileId != null) i.putExtra(RoleSessionContext.EXTRA_PROFILE_ID, profileId);
+\t\ti.putExtra(RoleSessionContext.EXTRA_ROLE_LANE, lane);
+\t\tstartActivity(i);
+\t\tfinish();
+\t}""",
+        """\tprivate void startMIDlet() {
+\t\tString profileId = getIntent().getStringExtra(RoleSessionContext.EXTRA_PROFILE_ID);
+\t\tif (profileId != null && !profileId.isEmpty()) {
+\t\t\t// Persist the latest Studio values before the worker checks config.json.
+\t\t\tsaveParams();
+\t\t\tru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.openProfile(this, profileId);
+\t\t\tfinish();
+\t\t\treturn;
+\t\t}
+\t\tint lane = getIntent().getIntExtra(RoleSessionContext.EXTRA_ROLE_LANE, -1);
+\t\tif (lane > 0) ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.ensureStarted(this);
+\t\tClass<?> target = lane > 0 ? RoleSlotActivity.activityClass(lane) : MicroActivity.class;
+\t\tIntent i = new Intent(this, target);
+\t\ti.setData(getIntent().getData());
+\t\ti.putExtra(KEY_MIDLET_NAME, getIntent().getStringExtra(KEY_MIDLET_NAME));
+\t\ti.putExtra(RoleSessionContext.EXTRA_ROLE_LANE, lane);
+\t\tstartActivity(i);
+\t\tfinish();
+\t}""",
+        "Route profile Save & Play into the existing worker-host launch flow",
+    )
+
+    manager_source = manager.read_text(encoding="utf-8")
+    if "Config.configureAppForWorker(context, profile.gameName, profile.gamePath, profile.id);" not in manager_source:
+        raise RuntimeError("Manager Setup still launches the legacy RoleSlot configuration flow")
+    config_activity_source = config_activity.read_text(encoding="utf-8")
+    if "SessionWorkerLauncher.openProfile(this, profileId);" not in config_activity_source:
+        raise RuntimeError("Profile Studio Save & Play does not route to the worker host")
+    config_source = config.read_text(encoding="utf-8")
+    if "configureAppForWorker(Context context" not in config_source:
+        raise RuntimeError("Lane-free worker Studio route is missing from Config")
 
     # Apply Manager-side worker status, stop and resource admission to the same registry.
     hub = java / "ru/playsoftware/j2meloader/AccountManagerFragment.java"
