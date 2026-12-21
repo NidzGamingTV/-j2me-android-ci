@@ -114,3 +114,14 @@ A PASS for the bridge's JVM contract or APK assembly does not count as ART ident
 - Repeat with M3G/JNI render callbacks and optional native audio backends. Record every unsupported callback path as NOT TESTED.
 
 A successful JVM policy test or source audit is not an ART class-identity, RMS-on-disk, or native callback isolation PASS.
+
+
+## Host router and teardown validation (implementation exists; device validation pending)
+
+- Create two workers with distinct child class loaders. Submit Activity and permission requests with identical original request codes from both profiles; verify each gets a distinct Android request code and each result returns to the correct profile and original request code.
+- Destroy one worker while it has pending Activity/permission requests. Verify the router discards only that profile's pending mappings and the other worker continues receiving its own results.
+- Verify host pause/resume callbacks are delivered to all non-failed workers, while tab switching only toggles render focus and does not pause/destroy either MIDlet.
+- Crash one MIDlet worker thread deliberately; verify the failure callback is delivered once, only that worker's thread references and pending requests are cleared, and the Android process plus the second worker remain alive.
+- Confirm worker `notifyDestroyed()` does not finish the parent Activity, relaunch a MIDlet, or kill the Android process. Confirm the unbound RoleSlot fallback still retains its original behavior.
+
+Passing JVM unit tests and APK assembly is not an Android ART/device PASS. The actual Activity callback adapter, two-worker test and physical/emulator run are still required.
