@@ -158,9 +158,12 @@ public final class SessionWorkerHostControllerTest {
 
         controller.onHostPaused();
         assertFalse(capture[0].hostVisible);
+        assertFalse(controller.dispatchKeyEvent(0, 42, 0, 0));
         controller.onHostResumed();
         assertTrue(capture[0].hostVisible);
+        assertTrue(controller.dispatchKeyEvent(0, 42, 0, 0));
         assertEquals(2, capture[0].visibilityCalls);
+        assertEquals(2, capture[0].keyCalls);
 
         assertTrue(controller.stop("profile-a"));
         assertEquals(1, capture[0].stopCalls);
