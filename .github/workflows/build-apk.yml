@@ -47,6 +47,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Audit pinned upstream J2ME isolation hotspots
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/audit_runtime_isolation.py
+          python3 tools/audit_runtime_isolation.py roledeck-engine --report "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json"
+
       - name: Apply RoleDeck runtime extension and branding
         shell: bash
         run: |
@@ -206,6 +213,8 @@ jobs:
           BUNDLE="$RUNNER_TEMP/roledeck-build-checkpoint"
           mkdir -p "$BUNDLE/config" "$BUNDLE/apk"
           [ ! -f README.md ] || cp README.md "$BUNDLE/config/README.md"
+          [ ! -f tools/audit_runtime_isolation.py ] || cp tools/audit_runtime_isolation.py "$BUNDLE/config/audit_runtime_isolation.py"
+          [ ! -f "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" ] || cp "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" "$BUNDLE/config/"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
           [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
@@ -266,7 +275,8 @@ jobs:
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
           - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, background-safe Game Vault conversion, role-aware in-game Settings/Save & Play routing, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Profile tabs keep stable click targets during status refresh, use shared-task Activity reordering, and disable hidden Canvas/GL rendering while retaining the background MIDlet process; rendering resumes on return without restarting the profile.
-          - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation. Normal Android Home/background lifecycle still uses J2ME pauseApp/resumeApp; Android may reclaim background processes under severe memory pressure, so uninterrupted execution after OS reclamation is not promised.
+          - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation.
+          - Runtime isolation audit: a read-only CI gate now checks the pinned upstream revision and known AppClassLoader, MIDlet lifecycle, Display/Canvas, property-map, RMS and Config static-state anchors before RoleDeck patching. The JSON inventory is included in the per-run recovery bundle. This is an anchor audit, not a complete Java AST scan or proof of isolation. Normal Android Home/background lifecycle still uses J2ME pauseApp/resumeApp; Android may reclaim background processes under severe memory pressure, so uninterrupted execution after OS reclamation is not promised.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
           ## Recovery contents
