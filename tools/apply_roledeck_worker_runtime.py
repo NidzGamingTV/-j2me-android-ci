@@ -158,8 +158,19 @@ def main() -> int:
         "Isolate MicroLoader cache cleanup by profile",
     )
 
-    # The manifest host remains the single game Activity/process. singleTop
-    # makes NEW_TASK|REORDER_TO_FRONT requests reuse the existing host instance.
+    # Put MicroActivity in the default application process with MainActivity.
+    # The old :midlet process was the source of a second app process even before
+    # any additional game tabs were opened.
+    replace_once(
+        manifest,
+        '            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"\n'
+        '            android:process=":midlet" />',
+        '            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />',
+        "Move MicroActivity into the one default RoleDeck process",
+    )
+
+    # The manifest host remains the single game Activity. singleTop makes
+    # NEW_TASK|REORDER_TO_FRONT requests reuse the existing host instance.
     manifest_source = manifest.read_text(encoding="utf-8")
     manifest_anchor = (
         'android:name="javax.microedition.shell.MicroActivity"\n'
