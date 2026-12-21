@@ -535,7 +535,7 @@ def main() -> int:
         "onHostPaused()",
         "onHostResumed()",
         "public synchronized boolean stop(String profileId)",
-        "workers.put(id, new Entry(worker))",
+        "workers.put(id, entry)",
     ):
         if token not in worker_manager_source:
             raise RuntimeError(f"NRO worker manager is missing contract behavior: {token}")
