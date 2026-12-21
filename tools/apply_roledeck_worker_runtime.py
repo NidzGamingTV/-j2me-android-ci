@@ -176,11 +176,22 @@ def main() -> int:
     activity_decl_start = manifest_source.rfind("<activity", 0, activity_decl_start)
     activity_decl_end = manifest_source.find(">", activity_decl_start)
     activity_decl = manifest_source[activity_decl_start:activity_decl_end]
-    if 'android:process=":midlet"' not in activity_decl:
-        raise RuntimeError("MicroActivity must remain in the single :midlet process")
+    if 'android:process=' in activity_decl:
+        raise RuntimeError("MicroActivity must share the default RoleDeck application process")
     if 'android:launchMode="singleTop"' not in activity_decl:
         raise RuntimeError("MicroActivity is not configured for singleTop host reuse")
     manifest.write_text(manifest_source, encoding="utf-8")
+
+    # The upstream Nokia notification component also lived in :midlet. Move it
+    # into the default app process so opening the Manager never leaves a second
+    # long-lived runtime process behind.
+    replace_once(
+        manifest,
+        '            android:name="com.nokia.mid.ui.NotificationBroadcastReceiver"\n'
+        '            android:process=":midlet" />',
+        '            android:name="com.nokia.mid.ui.NotificationBroadcastReceiver" />',
+        "Keep optional Nokia notifications in the single RoleDeck app process",
+    )
 
     # The Manager runs in :main while the worker registry lives in :midlet.
     # A package-scoped command reaches the existing host process without starting another Activity.
@@ -189,8 +200,7 @@ def main() -> int:
         "    </application>",
         '        <receiver\n'
         '            android:name="ru.playsoftware.j2meloader.sessions.SessionWorkerCommandReceiver"\n'
-        '            android:exported="false"\n'
-        '            android:process=":midlet">\n'
+        '            android:exported="false">\n'
         '            <intent-filter>\n'
         '                <action android:name="com.nidzgamingtv.roledeck.action.STOP_WORKER" />\n'
         '            </intent-filter>\n'
@@ -738,13 +748,15 @@ def main() -> int:
     if "registerWorkerHost(this)" not in activity_source or "unregisterWorkerHost(this)" not in activity_source:
         raise RuntimeError("The worker host is not registered for Manager stop commands")
     factory_source = (midlet_java / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+    if 'android:process=":midlet"' in manifest.read_text(encoding="utf-8"):
+        raise RuntimeError("The single-process worker build still declares a :midlet process")
     if "RoleDeckMidletWorkerFactory" not in factory_source:
         raise RuntimeError("Production child-loaded MIDlet worker factory is missing")
 
-    print("PASS: one manifest MicroActivity in the :midlet process hosts multiple child-loaded J2ME workers")
+    print("PASS: MainActivity/Manager and one MicroActivity host share the default Android application process")
     print("PASS: each worker owns MIDlet lifecycle, Display/Canvas, EventQueue, overlay and isolated ClassLoader")
     print("PASS: parent Activity receives only worker-owned Android View surfaces and platform-safe callbacks")
-    print("PASS: new manager launches use the shared worker host; legacy RoleSlot process lanes remain rollback-only")
+    print("PASS: new manager launches use the shared one-process worker host; legacy RoleSlot process lanes remain rollback-only")
     print("PASS: cross-process live-tab snapshot, stable restore ordering, duplicate prevention and staged auto-launch installed")
     print("PASS: worker restoration obeys RAM/thermal admission and leaves blocked tabs persisted")
     print("PASS: explicit close removes one profile; host shutdown preserves the last live-tab snapshot")
