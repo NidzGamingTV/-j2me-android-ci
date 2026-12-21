@@ -32,6 +32,7 @@ public final class SessionWorkerHostController
     private final Executor hostExecutor;
     private final Map<String, String> workerTitles = new LinkedHashMap<>();
     private boolean hostVisible = true;
+    private String displayedProfileId;
 
     public SessionWorkerHostController(
             SessionWorkerManager manager, HostCallbacks host, Executor hostExecutor) {
@@ -102,12 +103,7 @@ public final class SessionWorkerHostController
         boolean changed = manager.select(profileId);
         String active = manager.activeProfileId();
         router.setInputFocus(hostVisible ? active : null);
-        String title = active == null ? null : workerTitles.get(active);
-        if (hostVisible && active != null && title != null) {
-            hostExecutor.execute(() -> {
-                if (isActiveAndVisible(active)) host.updateTitle(active, title);
-            });
-        }
+        if (hostVisible && active != null) renderActiveWorker(active);
         return changed;
     }
 
@@ -122,7 +118,9 @@ public final class SessionWorkerHostController
     public synchronized void onHostResumed() {
         manager.onHostResumed();
         hostVisible = true;
-        router.setInputFocus(manager.activeProfileId());
+        String active = manager.activeProfileId();
+        router.setInputFocus(active);
+        if (active != null) renderActiveWorker(active);
     }
 
     /** User-requested worker-local teardown. */
@@ -204,7 +202,26 @@ public final class SessionWorkerHostController
     @Override public void onRenderSurfaceChanged(String profileId, View surface) {
         String id = normalize(profileId);
         hostExecutor.execute(() -> {
-            if (isActiveAndVisible(id)) host.onRenderSurfaceChanged(id, surface);
+            if (isActiveAndVisible(id)) {
+                host.onRenderSurfaceChanged(id, surface);
+                displayedProfileId = id;
+            }
+        });
+    }
+
+    private void renderActiveWorker(String profileId) {
+        String id = normalize(profileId);
+        Object candidate = manager.renderSurface(id);
+        View surface = candidate instanceof View ? (View) candidate : null;
+        String title;
+        synchronized (this) {
+            title = workerTitles.get(id);
+        }
+        hostExecutor.execute(() -> {
+            if (!isActiveAndVisible(id)) return;
+            if (title != null) host.updateTitle(id, title);
+            host.onRenderSurfaceChanged(id, surface);
+            displayedProfileId = id;
         });
     }
 
@@ -236,7 +253,13 @@ public final class SessionWorkerHostController
         synchronized (this) {
             workerTitles.remove(id);
         }
-        hostExecutor.execute(() -> host.onWorkerDestroyed(id));
+        hostExecutor.execute(() -> {
+            if (id.equals(displayedProfileId)) {
+                host.onRenderSurfaceChanged(id, null);
+                displayedProfileId = null;
+            }
+            host.onWorkerDestroyed(id);
+        });
     }
 
     private static String normalize(String profileId) {
