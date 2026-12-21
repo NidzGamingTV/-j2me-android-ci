@@ -1,5 +1,6 @@
 package ru.playsoftware.j2meloader.sessions;
 
+import java.util.TimerTask;
 import java.util.concurrent.Callable;
 
 /**
@@ -58,6 +59,26 @@ public final class SessionRuntimeScope {
         if (context == null) throw new IllegalArgumentException("runtime context is null");
         if (operation == null) throw new IllegalArgumentException("operation is null");
         return () -> call(context, operation);
+    }
+
+    /**
+     * Capture a possibly absent worker context for a long-lived executor
+     * thread. A null context preserves the legacy RoleSlot behavior.
+     */
+    public static Runnable wrapIfBound(SessionRuntimeContext context, Runnable operation) {
+        if (operation == null) throw new IllegalArgumentException("operation is null");
+        return context == null ? operation : wrap(context, operation);
+    }
+
+    /** Bind a TimerTask to the context that scheduled it. */
+    public static TimerTask wrapIfBound(SessionRuntimeContext context, TimerTask operation) {
+        if (operation == null) throw new IllegalArgumentException("operation is null");
+        if (context == null) return operation;
+        return new TimerTask() {
+            @Override public void run() {
+                SessionRuntimeScope.run(context, operation::run);
+            }
+        };
     }
 
     public static final class Scope implements AutoCloseable {
