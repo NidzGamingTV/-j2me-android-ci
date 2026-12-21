@@ -322,3 +322,27 @@ The Run #278 recovery bundle's source snapshot was checksum-verified before insp
 - Existing emulator root and templates remain shared. Resolution validates canonical paths and does not create or migrate any user directories.
 
 `SessionWorkerProfilePaths` can prepare a validated `LaunchSpec` once a MIDlet class is selected. It is installed by the patch pipeline with seven JVM regression tests. This remains a launch-input foundation only: no production worker factory exists yet, and the manifest `MicroActivity` still uses the legacy typed J2ME path. Keep worker launch disabled and RoleSlot as the fallback until the Activity bridge, worker lifecycle, RMS/JNI isolation and Android ART concurrency gates are complete.
+
+
+
+## Parent Activity host adapter — integration checkpoint
+
+The manifest `MicroActivity` now implements the parent-loaded `SessionWorkerHostController.HostCallbacks` interface. It can explicitly install the controller with a main-thread Executor and exposes callbacks for:
+- Android Context binding;
+- parent-visible View attach/detach in the existing display container;
+- active worker title and failure notifications;
+- Activity-result and permission APIs;
+- focused key input;
+- host pause/resume and worker-local teardown.
+
+The adapter is dormant by default. The current RoleSlot intent path does not install the controller, and its legacy MIDlet loading/teardown path remains unchanged when no controller is present. No child worker factory or automatic profile-tab launch is enabled by this integration step.
+
+## Newly confirmed production factory blockers
+
+Source inspection of the exact pinned runtime found:
+- `MicroLoader.loadMIDlet()` creates a nested game `AppClassLoader` with `context.getClassLoader()` as parent in the FULL_EMULATOR variant. For worker mode this would bypass the profile's child engine loader and can resolve parent-defined J2ME runtime classes. A worker-specific parent-loader route is required.
+- `MicroLoader.applyConfiguration()` writes per-game settings into `java.lang.System` properties. The Java platform `System` class is parent/bootstrap-loaded and shared across all child ClassLoaders. The child-local `MidletSystem` property map still falls back to `System.getProperty`; this is not sufficient isolation for arbitrary concurrent games.
+- `AppClassLoader.setDataDir()` and `MicroLoader.init()` still derive storage/config suffixes from `RoleSessionContext`, which is initialized by the current manifest Activity. Worker startup must instead derive those paths from its immutable `SessionRuntimeContext` without mutating the parent process's RoleSessionContext.
+- M3G/JNI/native-created threads and callbacks need a separate process-level concurrency audit.
+
+The next factory phase must correct and test the nested AppClassLoader parent, profile-scope AppClassLoader data/config roots, and virtualize or rewrite MIDlet System-property access before constructing a live worker. Do not infer classloader isolation merely from the outer DexClassLoader's child-first policy.
