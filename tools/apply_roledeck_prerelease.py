@@ -507,6 +507,124 @@ def main() -> int:
         "Bind delayed Android main-thread callbacks to the worker context",
     )
 
+    base_player = java / "javax/microedition/media/BasePlayer.java"
+    synth_player = java / "ru/woesss/j2me/mmapi/synth/SynthPlayer.java"
+    camera_controller = java / "javax/microedition/media/CameraController.java"
+    opgl_graphics = java / "com/mexa/opgl/OpglGraphics.java"
+    fps_counter = java / "javax/microedition/lcdui/overlay/FpsCounter.java"
+    discovery_agent = java / "javax/bluetooth/DiscoveryAgent.java"
+    location_provider = java / "javax/microedition/location/LocationProviderImpl.java"
+    virtual_keyboard = java / "javax/microedition/lcdui/keyboard/VirtualKeyboard.java"
+
+    # Media listeners, camera frames and optional GL render work use private
+    # executor threads. Capture the worker at object creation and bind the
+    # executor's worker loop, not just one submission from an arbitrary caller.
+    replace_once(
+        base_player,
+        '\tprivate final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {\n',
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext callbackContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\tprivate final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {\n',
+        "Capture the MIDlet context for BasePlayer listener callbacks",
+    )
+    replace_once(
+        base_player,
+        'new Thread(r, "MidletPlayerCallback")',
+        'new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(callbackContext, r), "MidletPlayerCallback")',
+        "Bind BasePlayer media listener executor",
+    )
+    replace_once(
+        synth_player,
+        '\tprivate final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {\n',
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext callbackContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\tprivate final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {\n',
+        "Capture the MIDlet context for SynthPlayer listener callbacks",
+    )
+    replace_once(
+        synth_player,
+        'new Thread(r, "MidletPlayerCallback")',
+        'new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(callbackContext, r), "MidletPlayerCallback")',
+        "Bind SynthPlayer media listener executor",
+    )
+    replace_once(
+        camera_controller,
+        '\tprivate final Object monitor = new Object();\n'
+        '\tprivate final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {\n',
+        '\tprivate final Object monitor = new Object();\n'
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\tprivate final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {\n',
+        "Capture the MIDlet context for camera frame callbacks",
+    )
+    replace_once(
+        camera_controller,
+        'new Thread(r, "MidletCameraExecutor")',
+        'new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(runtimeContext, r), "MidletCameraExecutor")',
+        "Bind CameraX analyzer and capture executor",
+    )
+    replace_once(
+        opgl_graphics,
+        '\tprivate final ExecutorService executor;\n',
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\tprivate final ExecutorService executor;\n',
+        "Capture the MIDlet context for the optional OpenGL bridge",
+    )
+    replace_once(
+        opgl_graphics,
+        'this.executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "OpglRenderer"));',
+        'this.executor = Executors.newSingleThreadExecutor(r -> new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(runtimeContext, r), "OpglRenderer"));',
+        "Bind the OpenGL bridge executor",
+    )
+    replace_once(
+        fps_counter,
+        '\tprivate final Timer timer;\n',
+        '\tprivate final Timer timer;\n'
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n',
+        "Capture the MIDlet context for its FPS TimerTask",
+    )
+    replace_once(
+        fps_counter,
+        'timer.scheduleAtFixedRate(this, 0, 1000);',
+        'timer.scheduleAtFixedRate(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(runtimeContext, this), 0, 1000);',
+        "Bind the FPS timer callback to its game worker",
+    )
+
+    # Direct threads created by optional APIs must capture context at creation.
+    replace_once(
+        location_provider,
+        'thread = new Thread(this, "LocationProvider Thread");',
+        'thread = new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current(), this), "LocationProvider Thread");',
+        "Bind location provider polling to the MIDlet worker",
+    )
+    replace_once(
+        discovery_agent,
+        '\t\tnew Thread(new Runnable() {\n',
+        '\t\tnew Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current(), new Runnable() {\n',
+        "Capture worker context for Bluetooth discovery timeout",
+    )
+    replace_once(
+        discovery_agent,
+        '\t\t}).start();\n',
+        '\t\t})).start();\n',
+        "Finish the scoped Bluetooth discovery timeout thread",
+    )
+    replace_once(
+        virtual_keyboard,
+        '\t\tHandlerThread thread = new HandlerThread("MidletVirtualKeyboard");\n',
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tHandlerThread thread = new HandlerThread("MidletVirtualKeyboard") {\n'
+        '\t\t\t@Override public void run() {\n'
+        '\t\t\t\tif (runtimeContext == null) super.run();\n'
+        '\t\t\t\telse ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.run(runtimeContext, super::run);\n'
+        '\t\t\t}\n'
+        '\t\t};\n',
+        "Bind the virtual keyboard handler thread to its profile",
+    )
+
     # The worker bridge remains opt-in. Host Activities and mutable runtime
     # objects are not yet fully separated, so the RoleSlot fallback stays active.
 
@@ -660,6 +778,29 @@ def main() -> int:
     for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event, delayMillis)"):
         if token not in view_handler_source:
             raise RuntimeError(f"Android view callback is missing worker context propagation: {token}")
+    async_sources = {
+        "BasePlayer media callback executor": (base_player, ("callbackContext =",
+            "SessionRuntimeScope.wrapIfBound(callbackContext, r)")),
+        "SynthPlayer media callback executor": (synth_player, ("callbackContext =",
+            "SessionRuntimeScope.wrapIfBound(callbackContext, r)")),
+        "CameraX callback executor": (camera_controller, ("runtimeContext =",
+            "SessionRuntimeScope.wrapIfBound(runtimeContext, r)")),
+        "OpenGL renderer executor": (opgl_graphics, ("runtimeContext =",
+            "SessionRuntimeScope.wrapIfBound(runtimeContext, r)")),
+        "FPS timer callback": (fps_counter, ("runtimeContext =",
+            "SessionRuntimeScope.wrapIfBound(runtimeContext, this)")),
+        "Bluetooth discovery timeout": (discovery_agent, ("SessionRuntimeScope.wrapIfBound(",
+            "})).start();")),
+        "location provider thread": (location_provider, ("SessionRuntimeScope.wrapIfBound(",
+            "LocationProvider Thread")),
+        "virtual keyboard HandlerThread": (virtual_keyboard, ("SessionRuntimeScope.run(runtimeContext, super::run)",
+            "MidletVirtualKeyboard")),
+    }
+    for label, (source_path, tokens) in async_sources.items():
+        source = source_path.read_text(encoding="utf-8")
+        for token in tokens:
+            if token not in source:
+                raise RuntimeError(f"{label} is missing worker context propagation: {token}")
     worker_context_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeContext.java").read_text(encoding="utf-8")
     worker_scope_source = (java / "ru/playsoftware/j2meloader/sessions/SessionRuntimeScope.java").read_text(encoding="utf-8")
     context_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionRuntimeContextTest.java"
