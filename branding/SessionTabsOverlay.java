@@ -107,7 +107,7 @@ public final class SessionTabsOverlay {
         managerTab = chip("Manager", false, Color.rgb(62, 79, 101));
         managerTab.setContentDescription("Return to the RoleDeck Manager menu");
         managerTab.setOnClickListener(v ->
-            SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId()));
+            SessionLaunchManager.requestSessionHub(context, selectedProfileId()));
         tabs.addView(managerTab);
 
         for (SessionAccountStore.Profile profile : profiles) {
