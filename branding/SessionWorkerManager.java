@@ -242,6 +242,18 @@ public final class SessionWorkerManager {
         if (firstFailure != null) throw firstFailure;
     }
 
+    /**
+     * Forget a worker that has already terminated itself and reported completion.
+     * This does not invoke stop() again or touch any other worker.
+     */
+    public synchronized boolean forgetTerminatedWorker(String profileId) {
+        String id = normalize(profileId);
+        Entry removed = workers.remove(id);
+        if (removed == null) return false;
+        if (id.equals(activeProfileId)) activeProfileId = null;
+        return true;
+    }
+
     public synchronized int workerCount() {
         return workers.size();
     }
