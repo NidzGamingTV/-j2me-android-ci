@@ -166,11 +166,13 @@ public final class SessionTabsOverlay {
         view.setSingleLine(true);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setGravity(Gravity.CENTER);
-        view.setMinWidth(dp(72));
-        view.setMinHeight(dp(36));
+        view.setMinWidth(dp(88));
+        view.setMinHeight(dp(48));
         view.setPadding(dp(11), 0, dp(11), 0);
         view.setFocusable(true);
         view.setClickable(true);
+        view.setEnabled(true);
+        view.setSoundEffectsEnabled(true);
         view.setBackground(background(
             color, selected ? Color.rgb(44, 214, 184) : Color.rgb(47, 83, 100)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
