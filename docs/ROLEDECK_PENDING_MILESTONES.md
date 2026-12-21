@@ -294,3 +294,31 @@ The successful Run #278 recovery bundle was checksum-verified and its generated 
 The patch pipeline now installs the resolver and seven JUnit regression tests for profile separation, path validation, launch-spec inputs and non-mutating behavior.
 
 **Scope limit:** this is a path-resolution foundation only. It does not implement the child-loaded MIDlet factory, construct `MicroLoader`, wire `MicroActivity`, or enable worker tabs. Those integration gates remain blocked; the existing RoleSlot process remains the only supported live-MIDlet path until the host/worker boundary and Android ART tests pass.
+
+
+
+## Parent MicroActivity worker-host adapter checkpoint — 2026-12-21
+
+The manifest-declared, parent-loaded `MicroActivity` now implements the parent-safe `SessionWorkerHostController.HostCallbacks` contract and exposes an explicit `installWorkerHostController(SessionWorkerManager)` entrypoint.
+
+The adapter provides:
+- A main-thread executor backed by `runOnUiThread`.
+- Parent Android `Context` for child `ContextHolder` binding.
+- Active-profile title updates and attach/detach of the worker's parent-visible Android `View` in the existing `displayableContainer`.
+- Worker-specific Activity-result and permission-request callbacks, with unique host request-code routing through the existing controller/router.
+- Focused key-event dispatch to the active worker.
+- Host pause/resume notification and worker-local stop during controller-owned Activity teardown.
+- Explicit separation from the original RoleSlot path: when no controller is installed, the original parent `MidletThread` lifecycle and teardown remain unchanged.
+
+The controller is **not installed by the existing RoleSlot launch path** and no live tab automatically creates a child worker. This commit makes the Android host callback endpoint available, but does not make multiple MIDlets safe to run concurrently.
+
+### Remaining worker-factory blockers found by source inspection
+
+Before creating a production MIDlet worker factory, the pinned runtime needs two critical loader/property changes:
+
+1. In the `FULL_EMULATOR` build, `MicroLoader.loadMIDlet()` creates an `AppClassLoader` whose parent is `context.getClassLoader()` (the parent Activity loader), not the profile's `SessionWorkerClassLoader`. That nested loader can therefore resolve J2ME classes from the parent and bypass child-worker class identity. The worker loader must become the parent of the game-specific AppClassLoader, while the RoleSlot fallback keeps its existing parent.
+2. `MicroLoader.applyConfiguration()` and MIDlet code use `java.lang.System.setProperty/getProperty`. `java.lang.System` is a process-wide platform class, not child-loaded, so profile-specific system properties can leak between workers. The `MidletSystem` map is child-local but falls back to global `System.getProperty`. Property isolation needs a documented compatibility layer or DEX call-site rewrite; worker mode must not run arbitrary concurrent MIDlets until that boundary is covered.
+
+Also required: initialize the worker's profile/config/RMS path from `SessionRuntimeContext` rather than relying on the parent Activity's `RoleSessionContext`; classify the M3G/JNI and native-thread state before claiming multi-worker compatibility.
+
+**CI and device status:** host adapter source/build validation is pending the next CI run. Android ART tests, two-concurrent-MIDlet tests, and physical-device validation remain **NOT TESTED**. RoleSlot stays the supported live-session path.
