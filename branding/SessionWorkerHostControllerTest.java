@@ -34,6 +34,16 @@ public final class SessionWorkerHostControllerTest {
             new File("/tmp/" + id + "/app-config"));
     }
 
+    private static SessionWorkerBridge.LaunchSpec spec(String id) {
+        return new SessionWorkerBridge.LaunchSpec(
+            FakeFactory.class.getName(),
+            "com.example.game.Main",
+            "/tmp/" + id + "/game.dex",
+            "/tmp/" + id + "/optimized",
+            null,
+            context(id));
+    }
+
     private static void resetLifecycle() throws Exception {
         Method reset = SessionWorkerLifecycle.class.getDeclaredMethod("resetForTests");
         reset.setAccessible(true);
@@ -42,10 +52,14 @@ public final class SessionWorkerHostControllerTest {
 
     @Before public void setUp() throws Exception {
         resetLifecycle();
+        FakeFactory.lastWorker = null;
+        FakeFactory.failInitialize = false;
     }
 
     @After public void tearDown() throws Exception {
         resetLifecycle();
+        FakeFactory.lastWorker = null;
+        FakeFactory.failInitialize = false;
     }
 
     private static final class FakeHost implements SessionWorkerHostController.HostCallbacks {
@@ -126,13 +140,21 @@ public final class SessionWorkerHostControllerTest {
         }
     }
 
-    private SessionWorkerHandle createHandle(
-            String id, SessionWorkerHostController controller, FakeWorker[] capture) {
-        SessionWorkerBridge.Host host = controller.routerForTests();
-        SessionWorkerLifecycle.bind(id, host);
-        FakeWorker worker = new FakeWorker(id, host);
-        capture[0] = worker;
-        return new SessionWorkerHandle(context(id), worker);
+    public static final class FakeFactory implements SessionWorkerBridge.Factory {
+        static FakeWorker lastWorker;
+        static boolean failInitialize;
+
+        @Override public SessionWorkerBridge.Worker create(
+                SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
+            lastWorker = new FakeWorker(spec.profileId(), host);
+            lastWorker.failInitialize = failInitialize;
+            return lastWorker;
+        }
+    }
+
+    private static SessionWorkerHandle createRegisteredWorker(
+            SessionWorkerHostController controller, String id) throws Exception {
+        return controller.createAndRegisterWorker(FakeFactory.class.getClassLoader(), spec(id));
     }
 
     @Test public void controllerCoordinatesInitializationFocusInputAndHostLifecycle()
@@ -141,34 +163,33 @@ public final class SessionWorkerHostControllerTest {
         SessionWorkerManager manager = new SessionWorkerManager();
         SessionWorkerHostController controller = new SessionWorkerHostController(
             manager, host, Runnable::run);
-        FakeWorker[] capture = new FakeWorker[1];
-        SessionWorkerHandle handle = createHandle("profile-a", controller, capture);
+        createRegisteredWorker(controller, "profile-a");
+        FakeWorker worker = FakeFactory.lastWorker;
 
-        controller.registerAndInitialize(handle);
         assertEquals(1, controller.workerCount());
-        assertEquals(1, capture[0].initializeCalls);
-        assertTrue(capture[0].hostVisible);
-        assertEquals(1, capture[0].visibilityCalls);
+        assertEquals(1, worker.initializeCalls);
+        assertTrue(worker.hostVisible);
+        assertEquals(1, worker.visibilityCalls);
         assertEquals(java.util.Arrays.asList("profile-a:Started"), host.titles);
 
         assertTrue(controller.select("profile-a"));
         assertEquals("profile-a", controller.activeProfileId());
         assertTrue(controller.dispatchKeyEvent(0, 42, 0, 0));
         assertTrue(controller.dispatchPointerEvent(1, 5.0f, 6.0f, 0, 99L));
-        assertEquals(1, capture[0].keyCalls);
-        assertEquals(1, capture[0].pointerCalls);
+        assertEquals(1, worker.keyCalls);
+        assertEquals(1, worker.pointerCalls);
 
         controller.onHostPaused();
-        assertFalse(capture[0].hostVisible);
+        assertFalse(worker.hostVisible);
         assertFalse(controller.dispatchKeyEvent(0, 42, 0, 0));
         controller.onHostResumed();
-        assertTrue(capture[0].hostVisible);
+        assertTrue(worker.hostVisible);
         assertTrue(controller.dispatchKeyEvent(0, 42, 0, 0));
-        assertEquals(3, capture[0].visibilityCalls);
-        assertEquals(2, capture[0].keyCalls);
+        assertEquals(3, worker.visibilityCalls);
+        assertEquals(2, worker.keyCalls);
 
         assertTrue(controller.stop("profile-a"));
-        assertEquals(1, capture[0].stopCalls);
+        assertEquals(1, worker.stopCalls);
         assertEquals(0, controller.workerCount());
         assertNull(controller.activeProfileId());
         assertEquals(java.util.Arrays.asList("profile-a"), host.destroyed);
@@ -181,14 +202,13 @@ public final class SessionWorkerHostControllerTest {
         SessionWorkerManager manager = new SessionWorkerManager();
         SessionWorkerHostController controller = new SessionWorkerHostController(
             manager, host, Runnable::run);
-        FakeWorker[] capture = new FakeWorker[1];
-        SessionWorkerHandle handle = createHandle("profile-stop-all", controller, capture);
-        controller.registerAndInitialize(handle);
+        createRegisteredWorker(controller, "profile-stop-all");
+        FakeWorker worker = FakeFactory.lastWorker;
         controller.select("profile-stop-all");
 
         controller.stopAll();
 
-        assertEquals(1, capture[0].stopCalls);
+        assertEquals(1, worker.stopCalls);
         assertEquals(0, controller.workerCount());
         assertFalse(controller.routerForTests().hasWorker("profile-stop-all"));
         assertNull(controller.activeProfileId());
@@ -200,15 +220,14 @@ public final class SessionWorkerHostControllerTest {
         SessionWorkerManager manager = new SessionWorkerManager();
         SessionWorkerHostController controller = new SessionWorkerHostController(
             manager, host, Runnable::run);
-        FakeWorker[] capture = new FakeWorker[1];
-        SessionWorkerHandle handle = createHandle("profile-fail", controller, capture);
-        capture[0].failInitialize = true;
+        FakeFactory.failInitialize = true;
 
         assertThrows(IllegalStateException.class,
-            () -> controller.registerAndInitialize(handle));
+            () -> createRegisteredWorker(controller, "profile-fail"));
+        FakeWorker worker = FakeFactory.lastWorker;
 
-        assertEquals(1, capture[0].initializeCalls);
-        assertEquals(1, capture[0].stopCalls);
+        assertEquals(1, worker.initializeCalls);
+        assertEquals(1, worker.stopCalls);
         assertEquals(0, controller.workerCount());
         assertFalse(controller.routerForTests().hasWorker("profile-fail"));
         assertEquals(java.util.Arrays.asList("profile-fail"), host.destroyed);
