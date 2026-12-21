@@ -344,8 +344,18 @@ def main() -> int:
         raise RuntimeError("Profile status refresh must not detach live tab buttons")
     if "updateTabStates(profiles)" not in refresh_method or "ids.equals(displayedProfileIds)" not in refresh_method:
         raise RuntimeError("Stable profile-tab refresh is missing its in-place update path")
-    if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in (java / "ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java").read_text(encoding="utf-8"):
-        raise RuntimeError("RoleDeck profile tab switching lost shared-task reordering")
+    for token in (
+        "strip.bringToFront();",
+        "strip.setElevation(dp(32));",
+        "view.setClickable(true);",
+        "view.setMinHeight(dp(48));",
+        "view.setMinWidth(dp(88));",
+    ):
+        if token not in overlay_source:
+            raise RuntimeError(f"In-game profile tab touch target is missing: {token}")
+    switcher_source = (java / "ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java").read_text(encoding="utf-8")
+    if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in switcher_source or "FLAG_ACTIVITY_NEW_TASK" not in switcher_source:
+        raise RuntimeError("RoleDeck profile tab switching lost dedicated-task routing")
 
     for token in ("com.nidzgamingtv.roledeck", "versionCode = 106", 'versionName = "1.9.2"'):
         if token not in gradle_source:
