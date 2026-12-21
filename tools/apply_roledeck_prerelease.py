@@ -795,6 +795,7 @@ def main() -> int:
         "onHostPaused()",
         "onHostResumed()",
         "public synchronized boolean stop(String profileId)",
+        "public synchronized boolean forgetTerminatedWorker(String profileId)",
         "workers.put(id, entry)",
         "entry.worker.onHostVisibilityChanged(false)",
         "entry.worker.onHostVisibilityChanged(true)",
@@ -826,7 +827,8 @@ def main() -> int:
         raise RuntimeError("NRO worker prototype unit tests were not copied into the runtime")
     worker_manager_test_source = worker_test_path.read_text(encoding="utf-8")
     for token in ("hostPauseAndResumeReachEveryWorkerWithoutStoppingThem",
-                  "tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered"):
+                  "tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered",
+                  "terminatedWorkerCanBeForgottenWithoutCallingStopAgain"):
         if token not in worker_manager_test_source:
             raise RuntimeError(f"Worker manager host lifecycle test is missing: {token}")
     loader_test_source = loader_test_path.read_text(encoding="utf-8")
