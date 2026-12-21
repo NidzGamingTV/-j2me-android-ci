@@ -500,8 +500,11 @@ def main() -> int:
         '\t\tthis.mainClass = mainClass;\n\t\tstart();',
         '\t\tthis.mainClass = mainClass;\n'
         '\t\tthis.runtimeContext = ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tif (SessionWorkerLifecycle.isWorkerMode()) {\n'
+        '\t\t\tsetUncaughtExceptionHandler((thread, error) -> SessionWorkerLifecycle.notifyWorkerFailed(error));\n'
+        '\t\t}\n'
         '\t\tstart();',
-        "Capture worker context before the MIDlet thread starts",
+        "Capture worker context and worker-local failure handler before the MIDlet thread starts",
     )
     replace_once(
         midlet_thread,
@@ -842,6 +845,8 @@ def main() -> int:
     for token in (
         'public static void bind(',
         'public static boolean isWorkerMode()',
+        'public static void notifyWorkerFailed(Throwable failure)',
+        'callback.reportFailure(id, message)',
         'public static void notifyWorkerDestroyed()',
         'callback.onWorkerDestroyed(id)',
     ):
@@ -851,6 +856,8 @@ def main() -> int:
         raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
     if 'SessionWorkerLifecycle.notifyWorkerDestroyed()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown does not report worker completion to the host")
+    if 'setUncaughtExceptionHandler((thread, error) -> SessionWorkerLifecycle.notifyWorkerFailed(error))' not in midlet_thread.read_text(encoding="utf-8"):
+        raise RuntimeError("MIDlet thread does not route worker crashes to its host callback")
     for token in (
         "SessionRuntimeScope.run(runtimeContext",
         "SessionRuntimeScope.call(runtimeContext",
@@ -867,6 +874,8 @@ def main() -> int:
     lifecycle_test_source = lifecycle_test_path.read_text(encoding="utf-8")
     for token in ("bindStoresOneImmutableWorkerIdentity",
                   "notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode",
+                  "workerFailureReportsFailureThenExactlyOneCompletion",
+                  "failedHostCallbacksCannotEscapeWorkerFailureNotification",
                   "destroyNotificationWithoutWorkerBindingIsANoOp"):
         if token not in lifecycle_test_source:
             raise RuntimeError(f"Worker lifecycle regression test is missing: {token}")
