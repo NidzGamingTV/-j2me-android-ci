@@ -277,3 +277,17 @@ The read-only CI inventory now covers all pinned Java source files plus native C
 - Native `std::thread` / `pthread_create`, JNI `AttachCurrentThread`, and Java callback invocation sites, including the MMAPI PlayerListener path.
 
 The inventory also records SHA-256 hashes for inspected source files. It is a line-oriented regex inventory, not AST parsing, JNI registration analysis or a complete call graph. A clean inventory means only that the scan completed against the pinned revision. It does not prove safe worker isolation or successful device execution.
+
+
+## Worker-local teardown, crash reporting and host request routing — 2026-12-21
+
+The parent/child boundary now includes the following additional executable primitives:
+
+- `SessionWorkerLifecycle` is copied into the child-loaded `javax.microedition.shell` namespace. A worker binds one profile ID and one parent `Host` callback after its factory/worker class-loader identity checks pass.
+- `MidletThread.notifyDestroyed()` and `destroyApp()` receive worker-mode entry guards. In worker mode, destruction avoids `Activity.finish()`, MIDlet relaunch and the process-wide ForceDestroyTimer/`Process.killProcess()` path; the legacy path remains unchanged when no child worker is bound.
+- The worker-mode `destroyApp()` path reads the child-loaded `Display` current displayable and sends the Canvas end-key events before posting the child MIDlet DESTROY message.
+- A worker thread uncaught-exception handler clears its child `MidletThread.instance` and `startAfterDestroy` references, reports the error to the parent Host, and reports one worker-destroyed callback. Host callback exceptions are contained so a failed host callback does not become an app-process failure.
+- `SessionWorkerManager.onHostPaused/onHostResumed` now notifies each non-failed worker through `onHostVisibilityChanged`, while render focus remains restricted to the selected worker. Tab switching still changes render focus only and does not invoke host pause/resume.
+- `SessionWorkerHostRouter` allocates unique Android request codes for worker Activity and runtime-permission requests, retains the originating profile and original worker request code, and routes results back through the selected handle's scoped callback. Worker destruction removes its pending request mappings.
+
+These are still **host/worker boundary primitives, not end-to-end Activity integration**. No production child-loaded factory/worker entrypoint is supplied; the manifest `MicroActivity` still owns typed J2ME UI paths and has not been converted to a host-only Activity adapter. The Android Activity must still implement `SessionWorkerHostRouter.PlatformCallbacks`, attach/detach the returned Android `View`, route actual Activity/permission results and input, and coordinate completion with the manager. Keep RoleSlot as the supported live-session path.
