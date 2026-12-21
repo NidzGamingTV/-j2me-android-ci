@@ -4,6 +4,7 @@ import ru.playsoftware.j2meloader.sessions.SessionRuntimeContext;
 import ru.playsoftware.j2meloader.sessions.SessionRuntimeScope;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerHandle;
+import ru.playsoftware.j2meloader.sessions.SessionWorkerHostRouter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
