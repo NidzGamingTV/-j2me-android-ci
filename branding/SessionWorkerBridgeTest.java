@@ -60,8 +60,11 @@ public final class SessionWorkerBridgeTest {
     private static final class FakeHost implements SessionWorkerBridge.Host {
         String destroyedProfileId;
         int destroyedCallbacks;
+        String lastSurfaceProfileId;
+        int surfaceCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
+        @Override public void onRenderSurfaceChanged(String profileId, View surface) { }
         @Override public void reportFailure(String profileId, String message) { }
         @Override public void launchActivityForResult(
                 String profileId, int requestCode, Intent intent) { }
@@ -81,6 +84,10 @@ public final class SessionWorkerBridgeTest {
         int destroyedCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
+        @Override public void onRenderSurfaceChanged(String profileId, View surface) {
+            lastSurfaceProfileId = profileId;
+            surfaceCallbacks++;
+        }
         @Override public void reportFailure(String profileId, String message) { }
         @Override public void launchActivityForResult(Intent intent, int hostRequestCode) {
             activityHostCodes.add(hostRequestCode);
