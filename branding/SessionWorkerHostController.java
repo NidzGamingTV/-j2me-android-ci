@@ -43,9 +43,12 @@ public final class SessionWorkerHostController
      * any startup callback has a stable profile target. Failed initialization
      * attempts worker-local cleanup and removes the partial registration.
      */
-    public void registerAndInitialize(SessionWorkerHandle worker) throws Exception {
+    public synchronized void registerAndInitialize(SessionWorkerHandle worker) throws Exception {
         if (worker == null) throw new IllegalArgumentException("worker handle is null");
         String id = worker.profileId();
+        if (router.hasWorker(id)) {
+            throw new IllegalStateException("worker is already attached to the host router: " + id);
+        }
         manager.register(worker);
         try {
             router.attachWorker(worker);
@@ -100,11 +103,12 @@ public final class SessionWorkerHostController
     }
 
     public void stopAll() {
+        List<SessionWorkerManager.Snapshot> beforeStop = manager.snapshot();
         try {
             manager.stopAll();
         } finally {
-            // Manager stopAll is explicit user/process shutdown, not tab switching.
-            for (SessionWorkerManager.Snapshot item : manager.snapshot()) {
+            // Use the pre-stop snapshot: manager.stopAll removes all entries.
+            for (SessionWorkerManager.Snapshot item : beforeStop) {
                 router.detachWorker(item.profileId);
             }
             router.setInputFocus(manager.activeProfileId());
