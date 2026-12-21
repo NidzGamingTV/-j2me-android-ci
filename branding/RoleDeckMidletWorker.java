@@ -1,6 +1,5 @@
 package javax.microedition.shell;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.view.KeyEvent;
@@ -35,7 +34,7 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
     private final SessionWorkerBridge.LaunchSpec spec;
     private final SessionWorkerBridge.Host host;
     private final SessionRuntimeContext runtimeContext;
-    private Activity activity;
+    private MicroActivity activity;
     private MicroLoader loader;
     private FrameLayout root;
     private OverlayView overlay;
@@ -112,7 +111,7 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
         RoleDeckMidletWorker worker = instance;
         if (worker == null || worker.stopped || worker.root == null) return;
         SessionRuntimeContext context = SessionRuntimeScope.current();
-        Activity hostActivity = worker.activity;
+        MicroActivity hostActivity = worker.activity;
         if (hostActivity == null) return;
         hostActivity.runOnUiThread(SessionRuntimeScope.wrapIfBound(context, () -> {
             if (worker.stopped || worker.root == null) return;
