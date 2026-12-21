@@ -39,6 +39,18 @@ def main() -> int:
     if not (root / "app/build.gradle.kts").is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
 
+    session_java = java / "ru/playsoftware/j2meloader/sessions"
+    midlet_java = java / "javax/microedition/shell"
+    canvas = java / "javax/microedition/lcdui/Canvas.java"
+    display = java / "javax/microedition/lcdui/Display.java"
+    context_holder = java / "javax/microedition/util/ContextHolder.java"
+    activity = midlet_java / "MicroActivity.java"
+    manifest = root / "app/src/main/AndroidManifest.xml"
+    manager = session_java / "SessionLaunchManager.java"
+    config = java / "ru/playsoftware/j2meloader/config/Config.java"
+    config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
+    main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
+
     replace_once(
         config,
         "\tpublic static String getAppDir() {\n"
@@ -62,17 +74,6 @@ def main() -> int:
         "Add a profile-scoped Studio route that does not allocate a RoleSlot lane",
     )
 
-    session_java = java / "ru/playsoftware/j2meloader/sessions"
-    midlet_java = java / "javax/microedition/shell"
-    canvas = java / "javax/microedition/lcdui/Canvas.java"
-    display = java / "javax/microedition/lcdui/Display.java"
-    context_holder = java / "javax/microedition/util/ContextHolder.java"
-    activity = midlet_java / "MicroActivity.java"
-    manifest = root / "app/src/main/AndroidManifest.xml"
-    manager = session_java / "SessionLaunchManager.java"
-    config = java / "ru/playsoftware/j2meloader/config/Config.java"
-    config_activity = java / "ru/playsoftware/j2meloader/config/ConfigActivity.java"
-    main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
 
     for name in (
         "SessionRestoreStore.java",
