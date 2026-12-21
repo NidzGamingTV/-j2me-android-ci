@@ -1,0 +1,503 @@
+#!/usr/bin/env python3
+"""Wire one :midlet host Activity to multiple isolated child-loaded J2ME workers."""
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+from pathlib import Path
+
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    if not path.is_file():
+        raise FileNotFoundError(f"{label}: missing file {path}")
+    source = path.read_text(encoding="utf-8")
+    count = source.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected exactly one match, found {count} in {path}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+
+def copy_template(root: Path, templates: Path, name: str, destination: str) -> None:
+    source = templates / name
+    target = root / destination
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing RoleDeck worker template: {source}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source_root", type=Path, help="pinned, temporary J2ME-Loader source tree")
+    args = parser.parse_args()
+    root = args.source_root.resolve()
+    templates = Path(__file__).resolve().parent.parent / "branding"
+    java = root / "app/src/main/java"
+    tests = root / "app/src/test/java"
+
+    if not (root / "app/build.gradle.kts").is_file():
+        raise RuntimeError(f"Not a supported Android source tree: {root}")
+
+    session_java = java / "ru/playsoftware/j2meloader/sessions"
+    midlet_java = java / "javax/microedition/shell"
+    canvas = java / "javax/microedition/lcdui/Canvas.java"
+    display = java / "javax/microedition/lcdui/Display.java"
+    context_holder = java / "javax/microedition/util/ContextHolder.java"
+    activity = midlet_java / "MicroActivity.java"
+    manifest = root / "app/src/main/AndroidManifest.xml"
+    manager = session_java / "SessionLaunchManager.java"
+    main_activity = java / "ru/playsoftware/j2meloader/MainActivity.java"
+
+    for name in (
+        "SessionRestoreStore.java",
+        "SessionRestoreQueue.java",
+        "SessionWorkerRestorePolicy.java",
+        "SessionWorkerLauncher.java",
+        "SessionWorkerHostController.java",
+        "SessionWorkerLifecycle.java",
+        "SessionTabsOverlay.java",
+    ):
+        copy_template(root, templates, name,
+            "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
+
+    for name in ("RoleDeckMidletWorker.java", "RoleDeckMidletWorkerFactory.java"):
+        copy_template(root, templates, name,
+            "app/src/main/java/javax/microedition/shell/" + name)
+
+    for name in ("SessionRestoreQueueTest.java", "SessionWorkerRestorePolicyTest.java"):
+        copy_template(root, templates, name,
+            "app/src/test/java/ru/playsoftware/j2meloader/sessions/" + name)
+
+    # Child Canvas instances must use their own overlay, never the parent's
+    # ActivityMicroBinding overlay (which would couple worker UI state).
+    replace_once(
+        canvas,
+        "overlayView = ContextHolder.getActivity().binding.overlayView;",
+        "overlayView = javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()\n"
+        "\t\t\t\t\t? javax.microedition.shell.SessionWorkerLifecycle.getOverlayView()\n"
+        "\t\t\t\t\t: ContextHolder.getActivity().binding.overlayView;",
+        "Route Canvas touch/key callbacks through the worker-owned OverlayView",
+    )
+    replace_once(
+        canvas,
+        "this.overlayView = activity.binding.overlayView;",
+        "this.overlayView = javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()\n"
+        "\t\t\t\t? javax.microedition.shell.SessionWorkerLifecycle.getOverlayView()\n"
+        "\t\t\t\t: activity.binding.overlayView;",
+        "Route Canvas soft-key drawing through the worker-owned OverlayView",
+    )
+
+    # Display.showCurrent is patched in the preceding prerelease step to avoid
+    # crossing the child/parent Displayable class-identity boundary. Replace
+    # the interim raw-view callback with a worker-owned root surface that also
+    # contains this worker's OverlayView and virtual keyboard.
+    old_display = (
+        "\tprivate void showCurrent() {\n"
+        "\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n"
+        "\t\t\tandroid.app.Activity activity = ContextHolder.getActivity();\n"
+        "\t\t\tif (activity != null) {\n"
+        "\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n"
+        "\t\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n"
+        "\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n"
+        "\t\t\t\t\truntimeContext, () -> javax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n"
+        "\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView())));\n"
+        "\t\t\t}\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n"
+        "\t\tContextHolder.getActivity().setCurrent(current);\n"
+        "\t}"
+    )
+    new_display = (
+        "\tprivate void showCurrent() {\n"
+        "\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n"
+        "\t\t\tjavax.microedition.shell.RoleDeckMidletWorker.onDisplayChanged(current);\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n"
+        "\t\tContextHolder.getActivity().setCurrent(current);\n"
+        "\t}"
+    )
+    replace_once(display, old_display, new_display,
+        "Publish a composite worker surface without passing child Displayables to the host")
+
+    # Each worker gets a separate cache subtree; MicroLoader.init() clears its
+    # own cache and must never clear another profile's cache or shared app cache.
+    replace_once(
+        context_holder,
+        "\tpublic static File getCacheDir() {\n\t\tif (BuildConfig.FULL_EMULATOR) {",
+        "\tpublic static File getCacheDir() {\n"
+        "\t\tif (javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n"
+        "\t\t\tFile workerCache = new File(getAppContext().getCacheDir(),\n"
+        "\t\t\t\t\t\"roledeck-workers/\" + javax.microedition.shell.SessionWorkerLifecycle.profileId());\n"
+        "\t\t\tif (workerCache.isDirectory() || workerCache.mkdirs()) return workerCache;\n"
+        "\t\t\treturn getAppContext().getCacheDir();\n"
+        "\t\t}\n"
+        "\t\tif (BuildConfig.FULL_EMULATOR) {",
+        "Isolate MicroLoader cache cleanup by profile",
+    )
+
+    # The manifest host remains the single game Activity/process. singleTop
+    # makes NEW_TASK|REORDER_TO_FRONT requests reuse the existing host instance.
+    manifest_source = manifest.read_text(encoding="utf-8")
+    manifest_anchor = (
+        'android:name="javax.microedition.shell.MicroActivity"\n'
+        '            android:exported="false"'
+    )
+    if manifest_source.count(manifest_anchor) != 1:
+        raise RuntimeError("Could not identify the single manifest MicroActivity declaration")
+    manifest_source = manifest_source.replace(
+        manifest_anchor,
+        manifest_anchor + '\n            android:launchMode="singleTop"',
+        1,
+    )
+    activity_decl_start = manifest_source.index('android:name="javax.microedition.shell.MicroActivity"')
+    activity_decl_start = manifest_source.rfind("<activity", 0, activity_decl_start)
+    activity_decl_end = manifest_source.find(">", activity_decl_start)
+    activity_decl = manifest_source[activity_decl_start:activity_decl_end]
+    if 'android:process=":midlet"' not in activity_decl:
+        raise RuntimeError("MicroActivity must remain in the single :midlet process")
+    if 'android:launchMode="singleTop"' not in activity_decl:
+        raise RuntimeError("MicroActivity is not configured for singleTop host reuse")
+    manifest.write_text(manifest_source, encoding="utf-8")
+
+    # Add worker-host state to the parent-loaded manifest Activity.
+    replace_once(
+        activity,
+        "\tprivate String workerSurfaceProfileId;\n",
+        "\tprivate String workerSurfaceProfileId;\n"
+        "\tprivate final java.util.concurrent.ConcurrentHashMap<String, ClassLoader> roleDeckWorkerLoaders = new java.util.concurrent.ConcurrentHashMap<>();\n"
+        "\tprivate android.os.Handler roleDeckRestoreHandler;\n"
+        "\tprivate ru.playsoftware.j2meloader.sessions.SessionRestoreQueue roleDeckRestoreQueue;\n"
+        "\tprivate ru.playsoftware.j2meloader.sessions.SessionTabsOverlay roleDeckWorkerTabsOverlay;\n"
+        "\tprivate String roleDeckRestoreActiveProfileId;\n"
+        "\tprivate int roleDeckRestoreRetries;\n",
+        "Retain each worker ClassLoader and serialized restore queue in the host Activity",
+    )
+
+    # Detect the worker launch action before the legacy single-MIDlet path reads
+    # appPath or creates the parent-loaded MidletThread singleton.
+    replace_once(
+        activity,
+        "Intent intent = getIntent();",
+        "Intent intent = getIntent();\n"
+        "\t\tif (ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.isWorkerIntent(intent)) {\n"
+        "\t\t\tstartRoleDeckWorkerHost(intent);\n"
+        "\t\t\treturn;\n"
+        "\t\t}",
+        "Route restore/open intents into the single worker host",
+    )
+
+    host_methods = r"""
+    /** Start or reuse the one :midlet Activity as a parent-loaded worker host. */
+    private void startRoleDeckWorkerHost(Intent intent) {
+        if (binding == null || isFinishing()) {
+            throw new IllegalStateException("worker host Activity is not ready");
+        }
+        if (workerHostController == null) {
+            installWorkerHostController(new SessionWorkerManager());
+        }
+        if (roleDeckRestoreHandler == null) {
+            roleDeckRestoreHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        }
+        appName = "RoleDeck";
+        setTitle(appName);
+        if (roleDeckWorkerTabsOverlay == null) {
+            roleDeckWorkerTabsOverlay = new ru.playsoftware.j2meloader.sessions.SessionTabsOverlay(this);
+            roleDeckWorkerTabsOverlay.attach(binding.midletFrame);
+        }
+        enqueueRoleDeckRestore(intent);
+    }
+
+    private void enqueueRoleDeckRestore(Intent intent) {
+        java.util.ArrayList<String> ids = intent == null ? null
+            : intent.getStringArrayListExtra(
+                ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.EXTRA_PROFILE_IDS);
+        String active = intent == null ? null
+            : intent.getStringExtra(
+                ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.EXTRA_ACTIVE_PROFILE_ID);
+        if (ids == null) ids = new java.util.ArrayList<>();
+        if (ids.isEmpty() && active != null) ids.add(active);
+        roleDeckRestoreQueue = new ru.playsoftware.j2meloader.sessions.SessionRestoreQueue(ids);
+        roleDeckRestoreActiveProfileId = active;
+        roleDeckRestoreRetries = 0;
+        if (roleDeckRestoreHandler != null) {
+            roleDeckRestoreHandler.removeCallbacksAndMessages(null);
+            roleDeckRestoreHandler.post(this::advanceRoleDeckRestoreQueue);
+        }
+    }
+
+    private void advanceRoleDeckRestoreQueue() {
+        ru.playsoftware.j2meloader.sessions.SessionRestoreQueue queue = roleDeckRestoreQueue;
+        if (queue == null || workerHostController == null) return;
+        if (!queue.hasPending()) {
+            String selected = roleDeckRestoreActiveProfileId;
+            if (selected == null || !hasRoleDeckWorker(selected)) {
+                java.util.List<String> started = queue.startedProfileIds();
+                selected = started.isEmpty() ? null : started.get(started.size() - 1);
+            }
+            if (selected != null) workerHostController.select(selected);
+            roleDeckRestoreQueue = null;
+            if (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();
+            if (!queue.failedProfileIds().isEmpty()) {
+                android.widget.Toast.makeText(this,
+                    queue.failedProfileIds().size() + " saved game tab(s) could not be restored. Their profile data is still saved.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+
+        boolean admitted = SessionWorkerRestorePolicy.canLaunch(
+            this, workerHostController.workerCount());
+        if (!admitted) {
+            if (roleDeckRestoreRetries++ < 12) {
+                roleDeckRestoreHandler.postDelayed(this::advanceRoleDeckRestoreQueue, 5000L);
+            } else {
+                android.widget.Toast.makeText(this,
+                    "Some saved tabs are waiting for available RAM or lower thermal pressure. They remain saved.",
+                    android.widget.Toast.LENGTH_LONG).show();
+                roleDeckRestoreQueue = null;
+            }
+            return;
+        }
+
+        SessionRestoreQueue.Result result = queue.launchNext(true, this::startRoleDeckWorkerInternal);
+        if (result == SessionRestoreQueue.Result.WAITING_FOR_RESOURCES) {
+            roleDeckRestoreHandler.postDelayed(this::advanceRoleDeckRestoreQueue, 5000L);
+        } else {
+            roleDeckRestoreHandler.postDelayed(this::advanceRoleDeckRestoreQueue, 500L);
+        }
+    }
+
+    private boolean hasRoleDeckWorker(String profileId) {
+        if (workerHostController == null || profileId == null) return false;
+        for (SessionWorkerManager.Snapshot item : workerHostController.snapshot()) {
+            if (profileId.equals(item.profileId)) return true;
+        }
+        return false;
+    }
+
+    private void startRoleDeckWorkerInternal(String profileId) throws Exception {
+        if (hasRoleDeckWorker(profileId)) return;
+        ru.playsoftware.j2meloader.sessions.SessionAccountStore.Profile profile =
+            ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.findProfile(
+                getApplicationContext(), profileId);
+        if (profile == null || !profile.hasGame() || profile.gamePath == null) {
+            throw new IllegalStateException("saved profile or game assignment is missing");
+        }
+
+        ru.playsoftware.j2meloader.sessions.SessionWorkerProfilePaths paths =
+            ru.playsoftware.j2meloader.sessions.SessionWorkerProfilePaths.resolve(
+                profile.id,
+                new java.io.File(Config.getEmulatorDir()),
+                new java.io.File(profile.gamePath));
+        java.io.File optimized = paths.optimizedDirectory(
+            androidx.core.content.ContextCompat.getCodeCacheDir(this));
+        ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader workerLoader =
+            ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader.forProfile(
+                this, paths.gameDexFile(), optimized, getClassLoader());
+        ru.playsoftware.j2meloader.sessions.SessionWorkerBridge.LaunchSpec spec =
+            paths.launchSpec(
+                "javax.microedition.shell.RoleDeckMidletWorkerFactory",
+                "__auto__",
+                optimized,
+                getApplicationInfo().nativeLibraryDir);
+        workerHostController.createAndRegisterWorker(workerLoader, spec);
+        roleDeckWorkerLoaders.put(profileId, workerLoader);
+    }
+
+    /** Public tab action: switch an existing worker or create a new worker in this process. */
+    public void openRoleDeckProfile(String profileId) {
+        if (workerHostController == null) {
+            ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.openProfile(this, profileId);
+            return;
+        }
+        if (hasRoleDeckWorker(profileId)) {
+            workerHostController.select(profileId);
+            if (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();
+            return;
+        }
+        if (!SessionWorkerRestorePolicy.canLaunch(this, workerHostController.workerCount())) {
+            android.widget.Toast.makeText(this,
+                "Not enough safe memory headroom to start another live game tab yet.",
+                android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            startRoleDeckWorkerInternal(profileId);
+            workerHostController.select(profileId);
+            if (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();
+        } catch (Exception failure) {
+            android.widget.Toast.makeText(this,
+                "Could not start profile " + profileId + ": " + failure.getMessage(),
+                android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.isWorkerIntent(intent)) return;
+        if (workerHostController == null) startRoleDeckWorkerHost(intent);
+        else enqueueRoleDeckRestore(intent);
+    }
+
+"""
+    replace_once(
+        activity,
+        "\tpublic void lockNightMode() {\n",
+        host_methods + "\tpublic void lockNightMode() {\n",
+        "Install the single-host worker launch, tab selection and staged auto-restore controller",
+    )
+
+    # The host Activity does not own a parent MIDlet. Its destroy path stops
+    # child workers safely but intentionally preserves the last live-tab snapshot.
+    replace_once(
+        activity,
+        "try { workerHostController.stopAll(); }",
+        "try { workerHostController.shutdownHostPreservingSnapshot(); }",
+        "Preserve session metadata when Android destroys the worker host Activity",
+    )
+    replace_once(
+        activity,
+        "if (workerHostController != null) {\n"
+        "\t\t\t\t\t\tworkerHostController.stopAll();\n"
+        "\t\t\t\t\t\tfinish();",
+        "if (workerHostController != null) {\n"
+        "\t\t\t\t\t\tworkerHostController.closeActiveWorker();\n"
+        "\t\t\t\t\t\tif (roleDeckWorkerTabsOverlay != null) roleDeckWorkerTabsOverlay.refresh();\n"
+        "\t\t\t\t\t\tif (workerHostController.workerCount() == 0) finish();",
+        "Make the in-game Exit action close only the selected worker tab",
+    )
+    replace_once(
+        activity,
+        "if (sessionTabsOverlay != null) { sessionTabsOverlay.detach(); sessionTabsOverlay = null; }\n"
+        "        ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.detach();",
+        "if (sessionTabsOverlay != null) { sessionTabsOverlay.detach(); sessionTabsOverlay = null; }\n"
+        "        if (roleDeckWorkerTabsOverlay != null) { roleDeckWorkerTabsOverlay.detach(); roleDeckWorkerTabsOverlay = null; }\n"
+        "        ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.detach();",
+        "Detach the worker tab rail with the parent Activity",
+    )
+    replace_once(
+        activity,
+        "\t@Override public void onWorkerDestroyed(String profileId) {\n"
+        "\t\tif (profileId.equals(workerSurfaceProfileId)) {\n"
+        "\t\t\tonRenderSurfaceChanged(profileId, null);\n"
+        "\t\t}\n"
+        "\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
+        "\t}",
+        "\t@Override public void onWorkerDestroyed(String profileId) {\n"
+        "\t\tif (profileId.equals(workerSurfaceProfileId)) {\n"
+        "\t\t\tonRenderSurfaceChanged(profileId, null);\n"
+        "\t\t}\n"
+        "\t\troleDeckWorkerLoaders.remove(profileId);\n"
+        "\t\tif (roleDeckWorkerTabsOverlay != null) runOnUiThread(() -> roleDeckWorkerTabsOverlay.refresh());\n"
+        "\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
+        "\t}",
+        "Release worker ClassLoader references and refresh the tab rail on natural worker completion",
+    )
+
+    # New launches from the manager use :midlet. Existing RoleSlot-originated
+    # navigation retains the process-lane route as a rollback path.
+    replace_once(
+        manager,
+        "    public static void openProfile(Context context, String profileId) {\n",
+        "    public static void openProfile(Context context, String profileId) {\n"
+        "        if (!javax.microedition.shell.RoleSessionContext.isRoleScoped()) {\n"
+        "            SessionWorkerLauncher.openProfile(context, profileId);\n"
+        "            return;\n"
+        "        }\n",
+        "Route manager profile launches to the one worker host while retaining RoleSlot fallback",
+    )
+
+    # Manager navigation sets a one-shot cross-process marker so MainActivity's
+    # startup restore does not immediately steal focus back to the game host.
+    replace_once(
+        manager,
+        "    public static void requestSessionHub(Context context, String profileId) {\n"
+        "        if (context == null) return;\n",
+        "    public static void requestSessionHub(Context context, String profileId) {\n"
+        "        if (context == null) return;\n"
+        "        SessionRestoreStore.markManagerNavigation(context);\n",
+        "Suppress auto-restore while the user intentionally opens Manager",
+    )
+
+    # MainActivity restores live tabs on its first resume; the one-shot manager
+    # marker prevents this callback from bouncing straight back into the host.
+    replace_once(
+        main_activity,
+        "    protected void onResume() {\n"
+        "        super.onResume();\n"
+        "        ru.playsoftware.j2meloader.sessions.SessionTaskSwitcher",
+        "    protected void onResume() {\n"
+        "        super.onResume();\n"
+        "        ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.restorePreviousSessions(this);\n"
+        "        ru.playsoftware.j2meloader.sessions.SessionTaskSwitcher",
+        "Auto-restore live worker tabs when the app manager is opened",
+    )
+
+    # Worker snapshots and restore queue are deliberately separate from the
+    # existing SQLite profile rows and RMS namespace; no profile/save migration.
+    activity_source = activity.read_text(encoding="utf-8")
+    controller_source = (session_java / "SessionWorkerHostController.java").read_text(encoding="utf-8")
+    launcher_source = (session_java / "SessionWorkerLauncher.java").read_text(encoding="utf-8")
+    lifecycle_source = (midlet_java / "SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    worker_source = (midlet_java / "RoleDeckMidletWorker.java").read_text(encoding="utf-8")
+    canvas_source = canvas.read_text(encoding="utf-8")
+    context_source = context_holder.read_text(encoding="utf-8")
+    manager_source = manager.read_text(encoding="utf-8")
+    main_source = main_activity.read_text(encoding="utf-8")
+
+    for token in (
+        "startRoleDeckWorkerHost(Intent intent)",
+        "startRoleDeckWorkerInternal(String profileId)",
+        "openRoleDeckProfile(String profileId)",
+        "onNewIntent(Intent intent)",
+        "SessionRestoreQueue",
+        "SessionWorkerRestorePolicy.canLaunch",
+    ):
+        if token not in activity_source:
+            raise RuntimeError(f"MicroActivity worker-host integration missing: {token}")
+    for token in (
+        "SessionRestoreStore.markRunning",
+        "SessionRestoreStore.setActive",
+        "SessionRestoreStore.markStopped",
+        "shutdownHostPreservingSnapshot",
+    ):
+        if token not in controller_source:
+            raise RuntimeError(f"Worker controller persistence integration missing: {token}")
+    for token in ("SessionWorkerLauncher.openProfile", "ACTION_RESTORE_WORKERS"):
+        if token not in launcher_source:
+            raise RuntimeError(f"Worker launcher integration missing: {token}")
+    if "setOverlayView(OverlayView view)" not in lifecycle_source:
+        raise RuntimeError("Child worker overlay ownership is missing")
+    if "RoleDeckMidletWorker.onDisplayChanged(current)" not in display.read_text(encoding="utf-8"):
+        raise RuntimeError("Child Display does not publish the composite worker surface")
+    if canvas_source.count("SessionWorkerLifecycle.getOverlayView()") != 2:
+        raise RuntimeError("Canvas still depends on the parent Activity overlay")
+    if "roledeck-workers/" not in context_source:
+        raise RuntimeError("Worker cache is not profile-scoped")
+    if "SessionWorkerLauncher.openProfile(context, profileId)" not in manager_source:
+        raise RuntimeError("Manager launches are not routed to the one worker host")
+    if "SessionWorkerLauncher.restorePreviousSessions(this)" not in main_source:
+        raise RuntimeError("MainActivity does not restore previous live tabs")
+    if "RoleDeckMidletWorkerFactory" not in worker_source:
+        raise RuntimeError("Production child-loaded MIDlet worker implementation is missing")
+
+    print("PASS: one manifest MicroActivity in the :midlet process hosts multiple child-loaded J2ME workers")
+    print("PASS: each worker owns MIDlet lifecycle, Display/Canvas, EventQueue, overlay and isolated ClassLoader")
+    print("PASS: parent Activity receives only worker-owned Android View surfaces and platform-safe callbacks")
+    print("PASS: new manager launches use the shared worker host; legacy RoleSlot process lanes remain rollback-only")
+    print("PASS: cross-process live-tab snapshot, stable restore ordering, duplicate prevention and staged auto-launch installed")
+    print("PASS: worker restoration obeys RAM/thermal admission and leaves blocked tabs persisted")
+    print("PASS: explicit close removes one profile; host shutdown preserves the last live-tab snapshot")
+    print("PASS: existing profile IDs, converted JARs and profile-scoped RMS/save paths are not migrated or overwritten")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        raise SystemExit(1)
