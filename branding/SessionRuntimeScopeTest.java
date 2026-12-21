@@ -2,6 +2,7 @@ package ru.playsoftware.j2meloader.sessions;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import java.util.concurrent.Callable;
@@ -70,6 +71,34 @@ public final class SessionRuntimeScopeTest {
                 throw new IllegalStateException("expected");
             }));
         assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void runnableWrapperWithoutContextPreservesLegacyCallback() {
+        Runnable original = () -> { };
+        assertSame(original, SessionRuntimeScope.wrapIfBound(null, original));
+    }
+
+    @Test public void timerTaskWrapperBindsAndRestoresContext() {
+        SessionRuntimeContext context = SessionRuntimeContextTest.context("profile-a");
+        AtomicReference<String> observed = new AtomicReference<>();
+        java.util.TimerTask callback = new java.util.TimerTask() {
+            @Override public void run() {
+                observed.set(SessionRuntimeScope.requireCurrent().profileId());
+            }
+        };
+
+        java.util.TimerTask wrapped = SessionRuntimeScope.wrapIfBound(context, callback);
+        wrapped.run();
+
+        assertEquals("profile-a", observed.get());
+        assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void timerTaskWrapperWithoutContextPreservesLegacyTask() {
+        java.util.TimerTask original = new java.util.TimerTask() {
+            @Override public void run() { }
+        };
+        assertSame(original, SessionRuntimeScope.wrapIfBound(null, original));
     }
 
     @Test public void scopeCannotBeClosedFromAnotherThread() throws Exception {
