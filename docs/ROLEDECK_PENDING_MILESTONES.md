@@ -243,3 +243,16 @@ The current test target validates the non-destructive worker-manager contract an
 - Expanded class-loader policy tests now explicitly assert that `AppClassLoader`, `MicroLoader`, `MidletSystem`, `MIDlet` and `AndroidRecordStoreManager` are child-first worker classes, while the host SPI remains parent-first.
 
 **Status:** audit/tests and CI integration committed; current workflow validation is pending. RMS path behavior is not yet proven under two actual ART child class loaders. Native thread/JNI callback identity is still not bound to a worker. RoleSlot remains the supported live runtime.
+
+
+## Worker teardown and host callback router checkpoint — 2026-12-21
+
+- Added child-loaded `SessionWorkerLifecycle` with one-time profile binding, exactly-once destruction callback and worker failure reporting.
+- Added worker-mode entry guards to the `MidletThread.notifyDestroyed()` and `destroyApp()` source patch. Worker teardown skips Activity finish/relaunch and process-wide kill behavior; the existing RoleSlot path remains unchanged when the child helper is not bound.
+- Added a worker-thread uncaught exception handler that clears its static thread references and reports failure + destruction through the Host SPI.
+- Expanded manager host pause/resume so every live worker receives the real Android host-visibility event; render focus is still delivered only to the active tab.
+- Added `SessionWorkerHostRouter` to map worker-local Activity/permission request codes onto unique Android request codes and route each result back to the originating worker through its scoped handle. Worker termination clears pending route entries.
+- Added regression tests for lifecycle failure callback isolation, host pause/resume delivery across workers, Activity/permission request-code remapping and pending-result cleanup.
+- The build patcher installs the host router and worker tests and statically checks the lifecycle and routing contract.
+
+**Still BLOCKED:** `MicroActivity` is not yet refactored to use a host-only surface adapter, no production worker factory/entrypoint constructs isolated MIDlets, and no actual Android Activity implements the router platform callbacks. No two-profile ART/RMS/JNI/device validation has been performed. Do not enable worker-mode tabs.
