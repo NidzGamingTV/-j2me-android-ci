@@ -816,7 +816,7 @@ def main() -> int:
     if not context_test_path.is_file() or not scope_test_path.is_file():
         raise RuntimeError("Per-worker runtime context/scope tests were not copied into the runtime")
     scope_test_source = scope_test_path.read_text(encoding="utf-8")
-    for token in ("wrapIfBound(context", "TimerTask wrapped", "withoutContext"):
+    for token in ("wrapIfBound(context", "TimerTask wrapped", "WithoutContext"):
         if token not in scope_test_source:
             raise RuntimeError(f"Scoped executor/timer regression test is missing: {token}")
     for token in ("activeSessionContext()", "scoped == null ? dataDir : scoped.dataDir()",
