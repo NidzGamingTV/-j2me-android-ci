@@ -291,3 +291,13 @@ The parent/child boundary now includes the following additional executable primi
 - `SessionWorkerHostRouter` allocates unique Android request codes for worker Activity and runtime-permission requests, retains the originating profile and original worker request code, and routes results back through the selected handle's scoped callback. Worker destruction removes its pending request mappings.
 
 These are still **host/worker boundary primitives, not end-to-end Activity integration**. No production child-loaded factory/worker entrypoint is supplied; the manifest `MicroActivity` still owns typed J2ME UI paths and has not been converted to a host-only Activity adapter. The Android Activity must still implement `SessionWorkerHostRouter.PlatformCallbacks`, attach/detach the returned Android `View`, route actual Activity/permission results and input, and coordinate completion with the manager. Keep RoleSlot as the supported live-session path.
+
+
+## Host request router and natural worker cleanup — 2026-12-21
+
+- `SessionWorkerHostRouter` now stores only a parent-safe `WorkerResultTarget` interface, implemented by `SessionWorkerHandle`. This keeps the router free from child MIDP/J2ME types and permits the JVM routing tests to use inert parent-owned targets.
+- The Activity's `PlatformCallbacks` implementation remains outstanding. It must marshal title/failure/destruction notifications onto the UI thread, invoke Android's Activity-result/permission APIs with the router-issued host request codes, attach/detach each returned Android `View`, and route the corresponding callbacks back to this router.
+- On a natural worker-destroy callback, the router removes that worker's pending Android request mappings. The Activity adapter must then call `SessionWorkerManager.forgetTerminatedWorker(profileId)` (not `stop(profileId)`), because the MIDlet has already ended itself. A user-requested stop still uses `stop(profileId)`.
+- The router allocates distinct host request IDs per outstanding request and translates each result back to the worker's original request ID. Destroying one worker clears only that worker's outstanding mappings; remaining profiles retain their routes.
+
+The router and cleanup methods are JVM/build-tested only after the current CI run completes. They do not constitute an Activity implementation or two-profile Android runtime validation.
