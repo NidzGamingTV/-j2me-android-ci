@@ -359,6 +359,7 @@ public final class SessionWorkerBridgeTest {
         int staleA = platform.activityHostCodes.get(2);
         int liveB = platform.activityHostCodes.get(3);
         router.onWorkerDestroyed("profile-a");
+        router.onWorkerDestroyed("profile-a");
         assertFalse(router.hasWorker("profile-a"));
         assertTrue(router.hasWorker("profile-b"));
         assertEquals(1, router.workerCount());
@@ -366,6 +367,7 @@ public final class SessionWorkerBridgeTest {
         assertFalse(router.onActivityResult(staleA, 400, null));
         assertTrue(router.onActivityResult(liveB, 401, null));
         assertEquals("profile-a", platform.destroyedProfileId);
+        assertEquals(1, platform.destroyedCallbacks);
         assertEquals(1, platform.destroyedCallbacks);
         assertEquals(java.util.Arrays.asList(66), b.activityCodes.subList(1, 2));
     }
