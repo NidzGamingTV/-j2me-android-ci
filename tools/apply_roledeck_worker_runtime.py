@@ -421,10 +421,10 @@ def main() -> int:
     # child workers safely but intentionally preserves the last live-tab snapshot.
     replace_once(
         activity,
+        "try { workerHostController.stopAll(); }",
         "ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher.unregisterWorkerHost(this);\n"
-        + "\t\ttry { workerHostController.stopAll(); }",
-        "try { workerHostController.shutdownHostPreservingSnapshot(); }",
-        "Preserve session metadata when Android destroys the worker host Activity",
+        + "\t\ttry { workerHostController.shutdownHostPreservingSnapshot(); }",
+        "Unregister and preserve session metadata when Android destroys the worker host Activity",
     )
     replace_once(
         activity,
@@ -463,6 +463,116 @@ def main() -> int:
         "\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\n"
         "\t}",
         "Release worker ClassLoader references and refresh the tab rail on natural worker completion",
+    )
+
+    # Apply Manager-side worker status, stop and resource admission to the same registry.
+    hub = java / "ru/playsoftware/j2meloader/AccountManagerFragment.java"
+    replace_once(
+        hub,
+        "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n",
+        "import ru.playsoftware.j2meloader.sessions.SessionLaunchManager;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerLauncher;\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\n",
+        "Import the shared worker session registry into the Manager UI",
+    )
+    replace_once(
+        hub,
+        "    private void renderProfiles() {",
+        """    private boolean isProfileActiveOrRestorable(SessionAccountStore.Profile profile) {
+        return profile != null && (SessionWorkerLauncher.isProfileWorkerRunning(
+            requireContext(), profile.id)
+            || SessionLaunchManager.isProfileRunning(requireContext(), profile));
+    }
+
+    private void stopProfileFromManager(SessionAccountStore.Profile profile) {
+        if (profile == null) return;
+        if (SessionWorkerLauncher.isProfileWorkerRunning(requireContext(), profile.id)) {
+            SessionWorkerLauncher.stopProfile(requireContext(), profile.id);
+        } else {
+            SessionLaunchManager.stopProfile(requireContext(), profile.id);
+        }
+    }
+
+    private void renderProfiles() {""",
+        "Add unified saved-worker/legacy-lane status and targeted stop helpers",
+    )
+    hub_source = hub.read_text(encoding="utf-8")
+    old_running = "SessionLaunchManager.isProfileRunning(requireContext(), profile)"
+    count_running = hub_source.count(old_running)
+    if count_running < 1:
+        raise RuntimeError("Manager UI has no legacy running-state checks to migrate")
+    hub_source = hub_source.replace(old_running, "isProfileActiveOrRestorable(profile)")
+    hub_source = hub_source.replace(
+        "SessionLaunchManager.stopProfile(requireContext(), profile.id);",
+        "stopProfileFromManager(profile);")
+    hub.write_text(hub_source, encoding="utf-8")
+
+    replace_once(
+        hub,
+        """        boolean running = isProfileActiveOrRestorable(profile);
+        String status;
+        int statusColor;
+        if (running) {
+            status = "RUNNING  •  LANE " + profile.lane;
+            statusColor = TEAL;""",
+        """        boolean workerSessionSaved = SessionWorkerLauncher.isProfileWorkerRunning(
+            requireContext(), profile.id);
+        boolean running = isProfileActiveOrRestorable(profile);
+        String status;
+        int statusColor;
+        if (workerSessionSaved) {
+            status = "SAVED SESSION  •  AUTO RESTORE";
+            statusColor = TEAL;
+        } else if (running) {
+            status = "RUNNING  •  LEGACY LANE " + profile.lane;
+            statusColor = TEAL;""",
+        "Distinguish persisted worker sessions from legacy process lanes",
+    )
+
+    replace_once(
+        hub,
+        """        int active = SessionLaunchManager.runningCount(requireContext());
+        int limit = SessionLaunchManager.maxConcurrentSessions(requireContext());
+        boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(requireContext());
+        activeValue.setText(active + " / " + limit + " active sessions");""",
+        """        int active = SessionWorkerLauncher.liveSessionCount(requireContext());
+        boolean canStartNext = SessionWorkerRestorePolicy.canLaunch(requireContext(), active);
+        boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(requireContext());
+        activeValue.setText(active + " saved/live worker sessions");""",
+        "Show unified single-process worker session counts and admission",
+    )
+    replace_once(
+        hub,
+        """        if (info.lowMemory || limit == 0) {
+            memoryHint.setText("Android is reporting memory pressure. Stop a running game before opening another.");
+        } else if (active > limit) {
+            memoryHint.setText("You are above the current memory target. Saved profiles remain safe; stop a session to reduce RAM use.");
+        } else if (lowRam) {
+            memoryHint.setText("Low RAM priority is on. Saved tabs stay open while inactive games release their process memory when stopped.");
+        } else {
+            memoryHint.setText("Balanced mode allows more active sessions when device memory permits. Android may still reclaim background processes.");
+        }""",
+        """        if (info.lowMemory || !canStartNext) {
+            memoryHint.setText("Some saved tabs may wait until RAM and thermal headroom are safe. Existing profile data remains saved.");
+        } else if (lowRam) {
+            memoryHint.setText("Low RAM priority is on. Saved game tabs restore sequentially and inactive workers stop rendering.");
+        } else {
+            memoryHint.setText("Single-process worker mode restores saved tabs in sequence and admits new games only when memory permits.");
+        }""",
+        "Explain worker restore queue and the single-process resource guard",
+    )
+
+    replace_once(
+        hub,
+        '.setMessage("The game process will close. Data already saved by the game remains in its profile storage, but unsaved live progress may be lost.")',
+        '.setMessage("This closes only the selected worker tab. Data already saved by the game remains in its profile storage, but unsaved live progress may be lost.")',
+        "Describe targeted worker stop accurately",
+    )
+    replace_once(
+        hub,
+        '.setMessage("This closes every active game process to release memory. Saved profile tabs and files remain. Unsaved live progress may be lost.")',
+        '.setMessage("This stops every saved/live worker and legacy game lane. Profile tabs and files remain; unsaved live progress may be lost.")',
+        "Describe Stop All across the worker host and legacy fallback",
     )
 
     # New launches from the manager use :midlet. Existing RoleSlot-originated
