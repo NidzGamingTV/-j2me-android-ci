@@ -855,6 +855,10 @@ def main() -> int:
         "implements SessionWorkerBridge.Host",
         "interface WorkerResultTarget",
         "attachWorkerTarget(",
+        "setInputFocus(String profileId)",
+        "dispatchKeyEvent(int action",
+        "dispatchPointerEvent(",
+        "focusedProfileId = null",
         "FIRST_ROUTED_REQUEST_CODE",
         "new PendingRequest(profileId, workerRequestCode, kind)",
         "onActivityResult(int hostRequestCode",
@@ -928,6 +932,7 @@ def main() -> int:
                   "resetLifecycleBeforeTest",
                   "hostRouterRemapsAndReturnsActivityAndPermissionResults",
                   "hostRouterKeepsSameRequestCodesIsolatedAcrossProfiles",
+                  "hostInputIsDeliveredOnlyToTheFocusedWorker",
                   "onWorkerDestroyed"):
         if token not in bridge_test_source:
             raise RuntimeError(f"Worker bridge regression test is missing: {token}")
