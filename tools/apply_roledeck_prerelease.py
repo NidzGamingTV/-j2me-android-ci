@@ -801,6 +801,7 @@ def main() -> int:
         "onHostResumed()",
         "public synchronized boolean stop(String profileId)",
         "public synchronized boolean forgetTerminatedWorker(String profileId)",
+        "public synchronized List<String> profileIds()",
         "workers.put(id, entry)",
         "entry.worker.onHostVisibilityChanged(false)",
         "entry.worker.onHostVisibilityChanged(true)",
@@ -833,7 +834,8 @@ def main() -> int:
     worker_manager_test_source = worker_test_path.read_text(encoding="utf-8")
     for token in ("hostPauseAndResumeReachEveryWorkerWithoutStoppingThem",
                   "tabSwitchChangesOnlyRenderFocusAndKeepsBothWorkersRegistered",
-                  "terminatedWorkerCanBeForgottenWithoutCallingStopAgain"):
+                  "terminatedWorkerCanBeForgottenWithoutCallingStopAgain",
+                  "profileIdsSnapshotDoesNotCallWorkerRenderMethods"):
         if token not in worker_manager_test_source:
             raise RuntimeError(f"Worker manager host lifecycle test is missing: {token}")
     loader_test_source = loader_test_path.read_text(encoding="utf-8")
@@ -886,6 +888,7 @@ def main() -> int:
         "router.setInputFocus(manager.activeProfileId())",
         "manager.onHostPaused()",
         "manager.onHostResumed()",
+        "manager.profileIds()",
         "dispatchKeyEvent(int action",
         "onActivityResult(int hostRequestCode",
         "onRequestPermissionsResult(",
@@ -944,6 +947,7 @@ def main() -> int:
         raise RuntimeError("NRO worker manager/loader/bridge/lifecycle regression tests were not copied into the runtime")
     controller_test_source = controller_test_path.read_text(encoding="utf-8")
     for token in ("controllerCoordinatesInitializationFocusInputAndHostLifecycle",
+                  "stopAllCleansRouterAndManagerRegistrations",
                   "failedInitializationCleansOnlyThePartialWorker"):
         if token not in controller_test_source:
             raise RuntimeError(f"Worker host controller regression test is missing: {token}")
