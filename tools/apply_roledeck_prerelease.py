@@ -338,6 +338,7 @@ def main() -> int:
         "SessionWorkerBridge.java",
         "SessionWorkerHandle.java",
         "SessionWorkerHostRouter.java",
+        "SessionWorkerHostController.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
@@ -784,11 +785,13 @@ def main() -> int:
     worker_bridge_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerBridge.java").read_text(encoding="utf-8")
     worker_handle_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHandle.java").read_text(encoding="utf-8")
     worker_router_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostRouter.java").read_text(encoding="utf-8")
+    worker_controller_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostController.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
     bridge_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java"
     lifecycle_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerLifecycleTest.java"
+    controller_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerHostControllerTest.java"
     for token in (
         "setRenderEnabled(false)",
         "runBackgroundUpdateTick",
@@ -871,6 +874,24 @@ def main() -> int:
             raise RuntimeError(f"Worker host router is missing request-routing behavior: {token}")
     if "import javax.microedition." in worker_router_source:
         raise RuntimeError("Parent-loaded worker router must not import child-loaded J2ME types")
+    for token in (
+        "implements SessionWorkerHostRouter.PlatformCallbacks",
+        "registerAndInitialize(SessionWorkerHandle worker)",
+        "manager.register(worker)",
+        "worker.initialize()",
+        "manager.forgetTerminatedWorker(id)",
+        "router.setInputFocus(manager.activeProfileId())",
+        "manager.onHostPaused()",
+        "manager.onHostResumed()",
+        "dispatchKeyEvent(int action",
+        "onActivityResult(int hostRequestCode",
+        "onRequestPermissionsResult(",
+        "hostExecutor.execute(",
+    ):
+        if token not in worker_controller_source:
+            raise RuntimeError(f"Worker host controller is missing coordinated behavior: {token}")
+    if "import javax.microedition." in worker_controller_source:
+        raise RuntimeError("Parent-loaded worker controller must not import child-loaded J2ME types")
     if "implements SessionWorker, SessionWorkerHostRouter.WorkerResultTarget" not in worker_handle_source:
         raise RuntimeError("SessionWorkerHandle must implement the parent-safe router result target")
     if "WorkerResultTarget removed = workers.remove(id)" not in worker_router_source:
@@ -915,8 +936,14 @@ def main() -> int:
         if token not in worker_handle_source:
             raise RuntimeError(f"Worker handle is missing scoped host callback behavior: {token}")
     if (not worker_test_path.is_file() or not loader_test_path.is_file()
-            or not bridge_test_path.is_file() or not lifecycle_test_path.is_file()):
+            or not bridge_test_path.is_file() or not lifecycle_test_path.is_file()
+            or not controller_test_path.is_file()):
         raise RuntimeError("NRO worker manager/loader/bridge/lifecycle regression tests were not copied into the runtime")
+    controller_test_source = controller_test_path.read_text(encoding="utf-8")
+    for token in ("controllerCoordinatesInitializationFocusInputAndHostLifecycle",
+                  "failedInitializationCleansOnlyThePartialWorker"):
+        if token not in controller_test_source:
+            raise RuntimeError(f"Worker host controller regression test is missing: {token}")
     lifecycle_test_source = lifecycle_test_path.read_text(encoding="utf-8")
     for token in ("bindStoresOneImmutableWorkerIdentity",
                   "notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode",
