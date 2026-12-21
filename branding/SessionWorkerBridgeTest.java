@@ -19,6 +19,8 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class SessionWorkerBridgeTest {
     @Before public void resetLifecycleBeforeTest() {
@@ -70,6 +72,27 @@ public final class SessionWorkerBridgeTest {
         }
     }
 
+    private static final class FakePlatform
+            implements SessionWorkerHostRouter.PlatformCallbacks {
+        final List<Integer> activityHostCodes = new ArrayList<>();
+        final List<Integer> permissionHostCodes = new ArrayList<>();
+        String destroyedProfileId;
+        int destroyedCallbacks;
+
+        @Override public void updateTitle(String profileId, String title) { }
+        @Override public void reportFailure(String profileId, String message) { }
+        @Override public void launchActivityForResult(Intent intent, int hostRequestCode) {
+            activityHostCodes.add(hostRequestCode);
+        }
+        @Override public void requestPermissions(String[] permissions, int hostRequestCode) {
+            permissionHostCodes.add(hostRequestCode);
+        }
+        @Override public void onWorkerDestroyed(String profileId) {
+            destroyedProfileId = profileId;
+            destroyedCallbacks++;
+        }
+    }
+
     public static final class FakeFactory implements SessionWorkerBridge.Factory {
         static FakeWorker lastWorker;
         static String nextWorkerProfileId;
@@ -92,6 +115,8 @@ public final class SessionWorkerBridgeTest {
         int pointerCalls;
         int activityResultCalls;
         int permissionResultCalls;
+        final List<Integer> activityRequestCodes = new ArrayList<>();
+        final List<Integer> permissionRequestCodes = new ArrayList<>();
         int backgroundCalls;
         int stopCalls;
         boolean renderEnabled;
@@ -133,11 +158,13 @@ public final class SessionWorkerBridgeTest {
         @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
             checkScope();
             activityResultCalls++;
+            activityRequestCodes.add(requestCode);
         }
         @Override public void onRequestPermissionsResult(
                 int requestCode, String[] permissions, int[] grantResults) {
             checkScope();
             permissionResultCalls++;
+            permissionRequestCodes.add(requestCode);
         }
         @Override public boolean supportsBackgroundUpdates() {
             checkScope();
@@ -226,6 +253,47 @@ public final class SessionWorkerBridgeTest {
         assertEquals("profile-b", host.destroyedProfileId);
         assertEquals(1, host.destroyedCallbacks);
         assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void hostRouterRemapsAndReturnsActivityAndPermissionResults() throws Exception {
+        FakePlatform platform = new FakePlatform();
+        SessionWorkerHostRouter router = new SessionWorkerHostRouter(platform);
+        SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
+            FakeFactory.class.getClassLoader(), spec("profile-a"), router);
+        router.attachWorker(handle);
+
+        router.launchActivityForResult("profile-a", 17, null);
+        router.launchActivityForResult("profile-a", 18, null);
+        int activityA = platform.activityHostCodes.get(0);
+        int activityB = platform.activityHostCodes.get(1);
+        assertTrue(activityA != activityB);
+        assertTrue(router.onActivityResult(activityB, 202, null));
+        assertTrue(router.onActivityResult(activityA, 101, null));
+
+        router.requestPermissions("profile-a", 27, new String[] {"camera"});
+        router.requestPermissions("profile-a", 28, new String[] {"location"});
+        int permissionA = platform.permissionHostCodes.get(0);
+        int permissionB = platform.permissionHostCodes.get(1);
+        assertTrue(permissionA != permissionB);
+        assertTrue(router.onRequestPermissionsResult(
+            permissionB, new String[] {"location"}, new int[] {0}));
+        assertTrue(router.onRequestPermissionsResult(
+            permissionA, new String[] {"camera"}, new int[] {0}));
+
+        FakeWorker worker = FakeFactory.lastWorker;
+        assertEquals(java.util.Arrays.asList(18, 17), worker.activityRequestCodes);
+        assertEquals(java.util.Arrays.asList(28, 27), worker.permissionRequestCodes);
+        assertEquals(0, router.pendingRequestCount());
+
+        router.launchActivityForResult("profile-a", 19, null);
+        int staleHostCode = platform.activityHostCodes.get(2);
+        handle.stop();
+        assertFalse(router.hasWorker("profile-a"));
+        assertEquals(0, router.workerCount());
+        assertEquals(0, router.pendingRequestCount());
+        assertEquals("profile-a", platform.destroyedProfileId);
+        assertEquals(1, platform.destroyedCallbacks);
+        assertFalse(router.onActivityResult(staleHostCode, 303, null));
     }
 
     @Test public void workerProfileMustMatchTheLaunchContext() {
