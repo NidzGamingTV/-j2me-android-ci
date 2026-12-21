@@ -189,3 +189,19 @@ Manifest-declared host components remain parent-loaded, including `MicroActivity
 **Known isolation blocker:** `ru.playsoftware.j2meloader.*` is still parent-loaded to preserve host Activities, services, resources and the `SessionWorker` bridge identity. This also leaves mutable engine state such as `config.Config` shared in the parent loader. Do not enable worker-mode MIDlet creation until host components are separated from session-owned engine configuration and that configuration is passed explicitly per worker.
 
 The five class-loading policy tests cover arbitrary game package names, known child-first MIDP/vendor namespaces, parent-loaded platform/host types and the explicit Config blocker. They validate the policy contract only; they are not an Android ART two-loader identity test and do not demonstrate concurrent live MIDlets.
+
+
+## Per-profile runtime context scope — Phase-1 follow-up
+
+The worker foundation now includes an immutable `SessionRuntimeContext` and a nestable `SessionRuntimeScope`:
+
+- The context carries the profile ID plus explicit absolute paths for emulator, data, config, profile, converted-game, internal/external file-system and per-game config roots. It validates the profile identifier and refuses relative paths. It does not create or migrate directories.
+- The scope binds a context to one thread, restores any previous context on close, and provides `Runnable` and `Callable` wrappers for executor, timer and event-queue callbacks. It intentionally uses a plain `ThreadLocal`; child threads do not silently inherit a profile's state.
+- `SessionWorker` now exposes its immutable context. `SessionWorkerManager` binds that context around render, host visibility, background-update, stop and render-surface callbacks, and rejects a context whose profile ID does not match the worker ID.
+- The build patcher routes `Config` filesystem getters through the active context while retaining the existing process-global defaults for host/UI operations and the RoleSlot fallback. The profile-specific game config helper uses the scoped app-config path only when its profile/game identity matches.
+
+The new regression tests cover safe profile IDs and absolute paths, nested scope restoration, exception cleanup, cross-thread isolation, callback wrappers, and manager callback binding. The expected suites are nine manager tests, five class-loader policy tests, three runtime-context tests and five runtime-scope tests.
+
+**This does not yet prove concurrent MIDlets.** No production worker implementation currently creates a `SessionRuntimeContext` from a saved profile or binds it around every MIDlet-created thread, timer, renderer callback, Android UI callback and event-queue task. Every asynchronous runtime callback must use `SessionRuntimeScope.wrap(...)` before a session-aware `Config` getter can be trusted.
+
+The `Config` path values are only one part of the state inventory. `AppClassLoader`, `MidletThread`, `Display`/`EventQueue`, `ContextHolder`, MIDlet properties, `Canvas`, `RecordStore`, media/native APIs and process-global Java properties still need worker ownership or explicit isolation. The RoleSlot process path remains the only supported live-session implementation until those gates pass and Android ART/device tests confirm two-worker separation.
