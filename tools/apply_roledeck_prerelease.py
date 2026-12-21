@@ -1080,7 +1080,7 @@ def main() -> int:
     lifecycle_helper_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
     for token in ("bindContextHolder(callbackHost.androidContext())",
                   'getMethod("setCurrentActivity", activityType)',
-                  "callback.androidContext()",
+                  "callbackHost.androidContext()",
                   "callback.launchActivityForResult(id, requestCode, intent)",
                   "callback.requestPermissions(id, requestCode, permissions.clone())"):
         if token not in lifecycle_helper_source:
