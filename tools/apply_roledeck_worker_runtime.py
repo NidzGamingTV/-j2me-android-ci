@@ -160,6 +160,19 @@ def main() -> int:
         raise RuntimeError("MicroActivity is not configured for singleTop host reuse")
     manifest.write_text(manifest_source, encoding="utf-8")
 
+    # Add the parent-loaded restore/loader API imports required by the Activity host methods.
+    replace_once(
+        activity,
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\\n",
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerManager;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionRestoreQueue;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerRestorePolicy;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerProfilePaths;\\n"
+        "import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;\\n",
+        "Import worker restore, class-loader and launch-spec types",
+    )
+
     # Add worker-host state to the parent-loaded manifest Activity.
     replace_once(
         activity,
