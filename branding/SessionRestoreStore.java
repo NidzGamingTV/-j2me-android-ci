@@ -71,20 +71,25 @@ public final class SessionRestoreStore {
     public static void setActive(Context context, String profileId) {
         final String id = requireId(profileId);
         withLock(context, (ids, state) -> {
-            if (ids.contains(id)) state.put("activeProfileId", id);
+            ids.add(id);
+            state.put("activeProfileId", id);
         });
     }
 
-    /** Explicit Stop or natural MIDlet completion removes only that worker. */
+    /**
+     * Record a stopped worker without removing its saved tab. The app restores
+     * all profiles with valid game assignments on next launch; only deleting
+     * the profile removes it from that restore set.
+     */
     public static void markStopped(Context context, String profileId) {
         if (context == null || profileId == null) return;
         final String id;
         try { id = requireId(profileId); }
         catch (IllegalArgumentException ignored) { return; }
         withLock(context, (ids, state) -> {
-            ids.remove(id);
-            if (id.equals(state.optString("activeProfileId", ""))) {
-                state.put("activeProfileId", ids.isEmpty() ? "" : last(ids));
+            if (ids.contains(id)) {
+                state.put("lastStoppedProfileId", id);
+                state.put("lastStoppedAt", System.currentTimeMillis());
             }
         });
     }
