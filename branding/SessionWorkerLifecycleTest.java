@@ -21,7 +21,6 @@ public final class SessionWorkerLifecycleTest {
         int failureCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
-        @Override public void reportFailure(String profileId, String message) { }
         @Override public void launchActivityForResult(
                 String profileId, int requestCode, Intent intent) { }
         @Override public void requestPermissions(
