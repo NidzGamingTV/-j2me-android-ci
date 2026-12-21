@@ -65,12 +65,17 @@ public final class SessionWorkerHostControllerTest {
     private static final class FakeHost implements SessionWorkerHostController.HostCallbacks {
         final List<String> titles = new ArrayList<>();
         final List<String> failures = new ArrayList<>();
+        final List<String> surfaces = new ArrayList<>();
         final List<Integer> activityCodes = new ArrayList<>();
         final List<Integer> permissionCodes = new ArrayList<>();
         final List<String> destroyed = new ArrayList<>();
 
         @Override public void updateTitle(String profileId, String title) {
             titles.add(profileId + ":" + title);
+        }
+        @Override public void onRenderSurfaceChanged(
+                String profileId, View surface) {
+            surfaces.add(profileId);
         }
         @Override public void reportFailure(String profileId, String message) {
             failures.add(profileId + ":" + message);
