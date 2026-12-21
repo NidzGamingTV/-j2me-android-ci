@@ -48,11 +48,8 @@ class RuntimeIsolationAuditTest(unittest.TestCase):
             root = Path(temp)
             paths = self.make_fixture(root)
             content = paths[0].read_text(encoding="utf-8")
-            first_marker = next(
-                marker
-                for groups in next(iter(audit.ANCHORS.values())).values()
-                for marker in groups
-            )
+            first_file_groups = next(iter(audit.ANCHORS.values()))
+            first_marker = next(iter(next(iter(first_file_groups.values()))))
             paths[0].write_text(
                 content.replace(first_marker, "", 1), encoding="utf-8"
             )
