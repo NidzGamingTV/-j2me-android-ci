@@ -200,24 +200,31 @@ The worker foundation now includes an immutable `SessionRuntimeContext` and a ne
 - `SessionWorker` now exposes its immutable context. `SessionWorkerManager` binds that context around render, host visibility, background-update, stop and render-surface callbacks, and rejects a context whose profile ID does not match the worker ID.
 - The build patcher routes `Config` filesystem getters through the active context while retaining the existing process-global defaults for host/UI operations and the RoleSlot fallback. The profile-specific game config helper uses the scoped app-config path only when its profile/game identity matches.
 
-The new regression tests cover safe profile IDs and absolute paths, nested scope restoration, exception cleanup, cross-thread isolation, callback wrappers, and manager callback binding. The expected suites are nine manager tests, seven class-loader policy tests, three runtime-context tests and five runtime-scope tests.
+The new regression tests cover safe profile IDs and absolute paths, nested scope restoration, exception cleanup, cross-thread isolation, callback wrappers, and manager callback binding. The expected suites are nine manager tests, seven class-loader policy tests, three runtime-context tests and nine runtime-scope tests.
 
-**This does not yet prove concurrent MIDlets.** No production worker implementation currently creates a `SessionRuntimeContext` from a saved profile or binds it around every MIDlet-created thread, timer, renderer callback, Android UI callback and event-queue task. Every asynchronous runtime callback must use `SessionRuntimeScope.wrap(...)` before a session-aware `Config` getter can be trusted.
+**This does not yet prove concurrent MIDlets.** No production worker implementation currently creates a `SessionRuntimeContext` from a saved profile or proves that every MIDlet callback enters the correct scope. The build patcher now wraps several known thread/executor/timer boundaries, but these are only the audited paths listed below; they do not establish full runtime propagation.
 
 The `Config` path values are only one part of the state inventory. `AppClassLoader`, `MidletThread`, `Display`/`EventQueue`, `ContextHolder`, MIDlet properties, `Canvas`, `RecordStore`, media/native APIs and process-global Java properties still need worker ownership or explicit isolation. The RoleSlot process path remains the only supported live-session implementation until those gates pass and Android ART/device tests confirm two-worker separation.
 
 
 ### Asynchronous callback propagation checkpoint
 
-The build patcher also captures the current context at three key dispatch boundaries:
+The build patcher now captures and restores the worker context at these audited dispatch boundaries:
 
 - `MidletThread` captures the context before its `HandlerThread` starts and binds it for the looper's full lifetime.
 - `EventQueue.startProcessing()` wraps the per-worker queue loop when a worker context is present.
-- `ViewHandler.postEvent()` and `postDelayed()` wrap Android main-looper callbacks with the context that scheduled them.
+- `ViewHandler.postEvent()` and `postDelayed()` wrap Android main-lo-looper callbacks with the context that scheduled them.
+- `BasePlayer` and `SynthPlayer` capture the context when created and bind it on their media-listener executor threads.
+- `CameraController` binds its CameraX analysis/capture executor; `OpglGraphics` binds its optional GL command executor.
+- `FpsCounter` wraps its periodic TimerTask with the context that created it.
+- The optional Bluetooth discovery timeout thread and location-provider polling thread capture the caller's context.
+- `VirtualKeyboard` binds its dedicated `HandlerThread` for the complete message loop.
 
-When no context is bound, these wrappers leave the original RoleSlot fallback behavior unchanged. This closes the automatic propagation gap for those three paths only. It does not cover every `new Thread`, RxJava scheduler, timer, renderer/audio/native callback or Android callback entry point, and it does not change the process-kill behavior in the current MIDlet destroy path.
+The new `SessionRuntimeScope.wrapIfBound(...)` helpers preserve the original RoleSlot behavior when no worker context exists. Runnable executor callbacks and TimerTask callbacks are tested for both scoped and unscoped cases.
 
-The next source-audit gate is to enumerate all runtime-created asynchronous work and classify each callback as worker-scoped, immutable/shared, or unsupported. Worker mode must remain disabled until the complete callback map and lifecycle cleanup are verified.
+**Known remaining gaps:** this is not a complete async call graph. Native detached JNI threads (including the MMAPI player listener callback), Android framework-owned BroadcastReceiver/NMEA callbacks, RxJava scheduler callbacks, M3G/JNI render callbacks, third-party/native audio callbacks and other runtime-created threads still need explicit context entry points or a declaration that they are process-shared/unsupported. The current MIDlet destroy path still has process-kill behavior and must be replaced before a worker can be safely stopped independently.
+
+The next source-audit gate is to enumerate all runtime-created asynchronous work and classify each callback as worker-scoped, immutable/shared, or unsupported. Worker mode must remain disabled until the complete callback map, callback cleanup and per-worker lifecycle are verified.
 
 
 ## Optional Java ME API loader boundary correction
