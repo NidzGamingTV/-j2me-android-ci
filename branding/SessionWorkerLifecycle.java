@@ -3,6 +3,7 @@ package javax.microedition.shell;
 import android.content.Context;
 import android.content.Intent;
 import android.view.View;
+import javax.microedition.lcdui.overlay.OverlayView;
 
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 
@@ -20,6 +21,7 @@ public final class SessionWorkerLifecycle {
     private static volatile String profileId;
     private static volatile boolean workerMode;
     private static volatile boolean hostVisible = true;
+    private static volatile OverlayView overlayView;
     private static boolean destructionReported;
 
     private SessionWorkerLifecycle() { }
@@ -41,6 +43,7 @@ public final class SessionWorkerLifecycle {
             host = callbackHost;
             destructionReported = false;
             hostVisible = true;
+            overlayView = null;
             workerMode = true;
         }
         try {
@@ -95,6 +98,14 @@ public final class SessionWorkerLifecycle {
         } catch (ReflectiveOperationException ignored) {
             // Best-effort release during terminal cleanup.
         }
+    }
+
+    public static void setOverlayView(OverlayView view) {
+        if (workerMode) overlayView = view;
+    }
+
+    public static OverlayView getOverlayView() {
+        return overlayView;
     }
 
     public static boolean isWorkerMode() {
@@ -198,6 +209,17 @@ public final class SessionWorkerLifecycle {
                 // Host cleanup failures must not escape into the worker thread.
             }
         }
+        try {
+            ClassLoader workerLoader = SessionWorkerLifecycle.class.getClassLoader();
+            Class<?> workerType = Class.forName(
+                "javax.microedition.shell.RoleDeckMidletWorker", true, workerLoader);
+            if (workerType.getClassLoader() == workerLoader) {
+                workerType.getDeclaredMethod("releaseWorkerReferences").invoke(null);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // A partially-created worker may not have reached factory initialization.
+        }
+        overlayView = null;
     }
 
     /** Package-private reset available only to same-package JVM regression tests. */
@@ -207,6 +229,7 @@ public final class SessionWorkerLifecycle {
             profileId = null;
             workerMode = false;
             hostVisible = true;
+            overlayView = null;
             destructionReported = false;
         }
     }
