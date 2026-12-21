@@ -1,0 +1,201 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Intent;
+import android.view.View;
+
+import org.junit.Test;
+
+import java.io.File;
+
+public final class SessionWorkerBridgeTest {
+    private static SessionRuntimeContext context(String profileId) {
+        return new SessionRuntimeContext(
+            profileId,
+            new File("/tmp/" + profileId + "/emulator"),
+            new File("/tmp/" + profileId + "/data"),
+            new File("/tmp/" + profileId + "/configs"),
+            new File("/tmp/" + profileId + "/profiles"),
+            new File("/tmp/" + profileId + "/app"),
+            new File("/tmp/" + profileId + "/internal"),
+            new File("/tmp/" + profileId + "/external"),
+            new File("/tmp/" + profileId + "/app-config"));
+    }
+
+    private static SessionWorkerBridge.LaunchSpec spec(String id) {
+        return new SessionWorkerBridge.LaunchSpec(
+            FakeFactory.class.getName(),
+            "com.example.game.Main",
+            "/tmp/" + id + "/game.dex",
+            "/tmp/" + id + "/optimized",
+            null,
+            context(id));
+    }
+
+    private static final class FakeHost implements SessionWorkerBridge.Host {
+        @Override public void updateTitle(String profileId, String title) { }
+        @Override public void reportFailure(String profileId, String message) { }
+        @Override public void launchActivityForResult(
+                String profileId, int requestCode, Intent intent) { }
+        @Override public void requestPermissions(
+                String profileId, int requestCode, String[] permissions) { }
+    }
+
+    public static final class FakeFactory implements SessionWorkerBridge.Factory {
+        @Override public SessionWorkerBridge.Worker create(
+                SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
+            return new FakeWorker(spec.profileId());
+        }
+    }
+
+    public static final class FakeWorker implements SessionWorkerBridge.Worker {
+        private final String id;
+        int initializeCalls;
+        int renderFocusCalls;
+        int visibilityCalls;
+        int keyCalls;
+        int pointerCalls;
+        int activityResultCalls;
+        int permissionResultCalls;
+        int backgroundCalls;
+        int stopCalls;
+        boolean renderEnabled;
+        boolean hostVisible;
+        boolean scopedCallbacks = true;
+
+        FakeWorker(String id) { this.id = id; }
+
+        private void checkScope() {
+            if (SessionRuntimeScope.current() == null
+                    || !id.equals(SessionRuntimeScope.current().profileId())) {
+                scopedCallbacks = false;
+            }
+        }
+
+        @Override public String profileId() { return id; }
+        @Override public void initialize() { checkScope(); initializeCalls++; }
+        @Override public View renderSurface() { checkScope(); return null; }
+        @Override public void setRenderEnabled(boolean enabled) {
+            checkScope();
+            renderEnabled = enabled;
+            renderFocusCalls++;
+        }
+        @Override public void onHostVisibilityChanged(boolean visible) {
+            checkScope();
+            hostVisible = visible;
+            visibilityCalls++;
+        }
+        @Override public void dispatchKeyEvent(
+                int action, int keyCode, int repeatCount, int metaState) {
+            checkScope();
+            keyCalls++;
+        }
+        @Override public void dispatchPointerEvent(
+                int action, float x, float y, int pointerId, long eventTimeMillis) {
+            checkScope();
+            pointerCalls++;
+        }
+        @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
+            checkScope();
+            activityResultCalls++;
+        }
+        @Override public void onRequestPermissionsResult(
+                int requestCode, String[] permissions, int[] grantResults) {
+            checkScope();
+            permissionResultCalls++;
+        }
+        @Override public boolean supportsBackgroundUpdates() {
+            checkScope();
+            return true;
+        }
+        @Override public void onBackgroundUpdate(long monotonicTimeMillis) {
+            checkScope();
+            backgroundCalls++;
+        }
+        @Override public void stop() {
+            checkScope();
+            stopCalls++;
+        }
+    }
+
+    @Test public void launchSpecRequiresValidClassNamesAndAbsolutePaths() {
+        SessionRuntimeContext context = context("profile-a");
+        assertThrows(IllegalArgumentException.class, () ->
+            new SessionWorkerBridge.LaunchSpec(
+                "not a class", "com.example.game.Main", "/tmp/game.dex",
+                "/tmp/optimized", null, context));
+        assertThrows(IllegalArgumentException.class, () ->
+            new SessionWorkerBridge.LaunchSpec(
+                FakeFactory.class.getName(), "com.example.game.Main", "relative.dex",
+                "/tmp/optimized", null, context));
+        assertEquals("profile-a", spec("profile-a").profileId());
+        assertEquals("/tmp/profile-a/game.dex", spec("profile-a").gameDexPath());
+    }
+
+    @Test public void factoryAndWorkerMustComeFromTheExactWorkerClassLoader() throws Exception {
+        ClassLoader parentOnly = new ClassLoader(FakeFactory.class.getClassLoader()) { };
+        assertThrows(IllegalStateException.class, () ->
+            SessionWorkerBridge.createWorker(parentOnly, spec("profile-a"), new FakeHost()));
+    }
+
+    @Test public void factoryCreatesAProfileBoundHandleAndInitializesInsideItsScope()
+            throws Exception {
+        SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
+            FakeFactory.class.getClassLoader(), spec("profile-a"), new FakeHost());
+
+        assertEquals("profile-a", handle.profileId());
+        assertEquals(context("profile-a").profileId(), handle.runtimeContext().profileId());
+        handle.initialize();
+
+        FakeWorker worker = (FakeWorker) getWorker(handle);
+        assertEquals(1, worker.initializeCalls);
+        assertTrue(worker.scopedCallbacks);
+        assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void everyHostCallbackIsScopedAndStopIsWorkerLocal() throws Exception {
+        SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
+            FakeFactory.class.getClassLoader(), spec("profile-b"), new FakeHost());
+
+        handle.setRenderEnabled(true);
+        handle.onHostVisibilityChanged(false);
+        handle.dispatchKeyEvent(0, 10, 1, 0);
+        handle.dispatchPointerEvent(1, 1.0f, 2.0f, 0, 123L);
+        handle.onActivityResult(2, 3, null);
+        handle.onRequestPermissionsResult(4, new String[] {"camera"}, new int[] {0});
+        assertTrue(handle.supportsBackgroundUpdates());
+        handle.onBackgroundUpdate(456L);
+        handle.stop();
+
+        FakeWorker worker = (FakeWorker) getWorker(handle);
+        assertTrue(worker.renderEnabled);
+        assertFalse(worker.hostVisible);
+        assertEquals(1, worker.renderFocusCalls);
+        assertEquals(1, worker.visibilityCalls);
+        assertEquals(1, worker.keyCalls);
+        assertEquals(1, worker.pointerCalls);
+        assertEquals(1, worker.activityResultCalls);
+        assertEquals(1, worker.permissionResultCalls);
+        assertEquals(1, worker.backgroundCalls);
+        assertEquals(1, worker.stopCalls);
+        assertTrue(worker.scopedCallbacks);
+        assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void workerProfileMustMatchTheLaunchContext() {
+        assertThrows(IllegalArgumentException.class,
+            () -> new SessionWorkerHandle(context("profile-a"), new FakeWorker("profile-b")));
+    }
+
+    private static SessionWorkerBridge.Worker getWorker(SessionWorkerHandle handle)
+            throws Exception {
+        java.lang.reflect.Field field = SessionWorkerHandle.class.getDeclaredField("worker");
+        field.setAccessible(true);
+        return (SessionWorkerBridge.Worker) field.get(handle);
+    }
+}
