@@ -1,8 +1,11 @@
 package ru.playsoftware.j2meloader.sessions;
 
 import android.content.Intent;
+import android.view.View;
 
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
@@ -16,6 +19,7 @@ public final class SessionWorkerHostController
         implements SessionWorkerHostRouter.PlatformCallbacks {
     public interface HostCallbacks {
         void updateTitle(String profileId, String title);
+        void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
         void launchActivityForResult(Intent intent, int hostRequestCode);
         void requestPermissions(String[] permissions, int hostRequestCode);
@@ -26,6 +30,7 @@ public final class SessionWorkerHostController
     private final SessionWorkerHostRouter router;
     private final HostCallbacks host;
     private final Executor hostExecutor;
+    private final Map<String, String> workerTitles = new LinkedHashMap<>();
     private boolean hostVisible = true;
 
     public SessionWorkerHostController(
@@ -95,7 +100,14 @@ public final class SessionWorkerHostController
     /** Switch render and input focus together; inactive MIDlets stay alive. */
     public synchronized boolean select(String profileId) {
         boolean changed = manager.select(profileId);
-        router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
+        String active = manager.activeProfileId();
+        router.setInputFocus(hostVisible ? active : null);
+        String title = active == null ? null : workerTitles.get(active);
+        if (hostVisible && active != null && title != null) {
+            hostExecutor.execute(() -> {
+                if (isActiveAndVisible(active)) host.updateTitle(active, title);
+            });
+        }
         return changed;
     }
 
@@ -181,7 +193,23 @@ public final class SessionWorkerHostController
 
     @Override public void updateTitle(String profileId, String title) {
         String id = normalize(profileId);
-        hostExecutor.execute(() -> host.updateTitle(id, title));
+        synchronized (this) {
+            workerTitles.put(id, title);
+        }
+        hostExecutor.execute(() -> {
+            if (isActiveAndVisible(id)) host.updateTitle(id, title);
+        });
+    }
+
+    @Override public void onRenderSurfaceChanged(String profileId, View surface) {
+        String id = normalize(profileId);
+        hostExecutor.execute(() -> {
+            if (isActiveAndVisible(id)) host.onRenderSurfaceChanged(id, surface);
+        });
+    }
+
+    private synchronized boolean isActiveAndVisible(String profileId) {
+        return hostVisible && profileId.equals(manager.activeProfileId());
     }
 
     @Override public void reportFailure(String profileId, String message) {
@@ -205,6 +233,9 @@ public final class SessionWorkerHostController
     @Override public void onWorkerDestroyed(String profileId) {
         String id = normalize(profileId);
         manager.forgetTerminatedWorker(id);
+        synchronized (this) {
+            workerTitles.remove(id);
+        }
         hostExecutor.execute(() -> host.onWorkerDestroyed(id));
     }
 
