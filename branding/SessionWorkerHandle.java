@@ -3,6 +3,8 @@ package ru.playsoftware.j2meloader.sessions;
 import android.content.Intent;
 import android.view.View;
 
+import java.lang.reflect.Method;
+
 /**
  * Parent-loaded adapter that binds every host-to-worker callback to the
  * worker's immutable runtime context and exposes it to SessionWorkerManager.
@@ -50,8 +52,24 @@ public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHo
 
     /** Host visibility is distinct from MIDlet pause/resume lifecycle. */
     @Override public void onHostVisibilityChanged(boolean visible) {
-        SessionRuntimeScope.run(runtimeContext,
-            () -> worker.onHostVisibilityChanged(visible));
+        SessionRuntimeScope.run(runtimeContext, () -> {
+            try {
+                ClassLoader workerLoader = worker.getClass().getClassLoader();
+                Class<?> lifecycle = Class.forName(
+                    "javax.microedition.shell.SessionWorkerLifecycle", true, workerLoader);
+                if (lifecycle.getClassLoader() != workerLoader) {
+                    throw new IllegalStateException(
+                        "worker lifecycle helper is not child-loaded");
+                }
+                Method callback = lifecycle.getMethod(
+                    "onHostVisibilityChanged", boolean.class);
+                callback.invoke(null, visible);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(
+                    "cannot update child worker host visibility", failure);
+            }
+            worker.onHostVisibilityChanged(visible);
+        });
     }
 
     @Override public void dispatchKeyEvent(int action, int keyCode, int repeatCount, int metaState) {
