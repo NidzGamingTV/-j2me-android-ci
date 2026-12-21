@@ -114,6 +114,16 @@ public final class SessionTabsOverlay {
             final String profileId = profile.id;
             TextView tab = chip(profile.name, false, Color.rgb(22, 47, 63));
             tab.setOnClickListener(v -> {
+                // In worker-host mode this is a render-focus selection only.
+                // Do not route through the legacy RoleSlot task switcher.
+                if (context instanceof MicroActivity) {
+                    SessionWorkerHostController controller =
+                        ((MicroActivity) context).getWorkerHostController();
+                    if (controller != null) {
+                        ((MicroActivity) context).openRoleDeckProfile(profileId);
+                        return;
+                    }
+                }
                 String activeProfileId = RoleSessionContext.getProfileId();
                 if (!profileId.equals(activeProfileId)) {
                     SessionLaunchManager.openProfile(context, profileId);
