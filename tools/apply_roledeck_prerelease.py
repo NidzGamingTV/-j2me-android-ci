@@ -798,6 +798,32 @@ def main() -> int:
         "\t\t}",
         "Stop controller-owned workers without invoking the legacy process-kill timer",
     )
+    replace_once(
+        micro_activity,
+        "hideSoftInput();\n\t\t\t\t\tMidletThread.destroyApp();\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);",
+        "hideSoftInput();\\n"
+        "\t\t\t\t\tif (workerHostController != null) {\\n"
+        "\t\t\t\t\t\tworkerHostController.stopAll();\\n"
+        "\t\t\t\t\t\tfinish();\\n"
+        "\t\t\t\t\t} else {\\n"
+        "\t\t\t\t\t\tMidletThread.destroyApp();\\n"
+        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\\n"
+        "\t\t\t\t\t}",
+        "Keep host Exit from starting the parent process-kill timer in worker mode",
+    )
+    replace_once(
+        micro_activity,
+        "hideSoftInput();\n\t\t\t\t\topenCurrentAppSettings();\n\t\t\t\t\tMidletThread.destroyApp();\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);",
+        "hideSoftInput();\\n"
+        "\t\t\t\t\tif (workerHostController != null) {\\n"
+        "\t\t\t\t\t\tToast.makeText(this, \\"Open profile settings from the Session Hub.\\", Toast.LENGTH_SHORT).show();\\n"
+        "\t\t\t\t\t} else {\\n"
+        "\t\t\t\t\t\topenCurrentAppSettings();\\n"
+        "\t\t\t\t\t\tMidletThread.destroyApp();\\n"
+        "\t\t\t\t\t\tru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService.refresh(this);\\n"
+        "\t\t\t\t\t}",
+        "Keep worker host Settings away from the legacy parent MIDlet singleton",
+    )
     # Child-loaded workers must never finish the manifest Activity or kill
     # the host process. Guard the method entrypoints so earlier upstream patchers
     # may refactor their bodies without invalidating these lifecycle boundaries.
@@ -1323,6 +1349,31 @@ def main() -> int:
                   "display.getCurrent() == this"):
         if token not in displayable_source:
             raise RuntimeError(f"Child Displayable host isolation is missing: {token}")
+    host_activity_source = micro_activity.read_text(encoding="utf-8")
+    for token in (
+        "implements SessionWorkerHostController.HostCallbacks",
+        "installWorkerHostController(",
+        "command -> runOnUiThread(command)",
+        "Context androidContext()",
+        "onRenderSurfaceChanged(String profileId, View surface)",
+        "binding.displayableContainer.addView(surface",
+        "ActivityCompat.requestPermissions(this, permissions, hostRequestCode)",
+        "workerHostController.dispatchKeyEvent(",
+        "workerHostController.onActivityResult(",
+        "workerHostController.onRequestPermissionsResult(",
+        "workerHostController.onHostPaused()",
+        "workerHostController.onHostResumed()",
+        "workerHostController.stopAll()",
+    ):
+        if token not in host_activity_source:
+            raise RuntimeError(f"Manifest Activity worker host adapter is missing: {token}")
+    if "workerHostController == null" not in host_activity_source:
+        raise RuntimeError("Manifest Activity must preserve the legacy RoleSlot fallback when no controller is installed")
+    destroy_start = host_activity_source.index("protected void onDestroy()")
+    destroy_end = host_activity_source.index("\n\t}", destroy_start)
+    destroy_body = host_activity_source[destroy_start:destroy_end]
+    if "if (workerHostController != null)" not in destroy_body or "MidletThread.destroyApp();" not in destroy_body:
+        raise RuntimeError("Activity teardown must choose between worker-local stop and the legacy RoleSlot path")
     if 'SessionWorkerLifecycle.notifyWorkerDestroyed()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown does not report worker completion to the host")
     midlet_thread_after = midlet_thread.read_text(encoding="utf-8")
