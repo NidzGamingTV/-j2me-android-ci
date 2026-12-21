@@ -1,6 +1,7 @@
 package ru.playsoftware.j2meloader.sessions;
 
 import android.content.Intent;
+import android.view.View;
 
 import java.util.LinkedHashMap;
 import java.util.Iterator;
@@ -32,6 +33,7 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
 
     public interface PlatformCallbacks {
         void updateTitle(String profileId, String title);
+        void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
         void launchActivityForResult(Intent intent, int hostRequestCode);
         void requestPermissions(String[] permissions, int hostRequestCode);
@@ -132,6 +134,12 @@ public final class SessionWorkerHostRouter implements SessionWorkerBridge.Host {
     @Override public void updateTitle(String profileId, String title) {
         requireAttached(profileId);
         platform.updateTitle(profileId, title);
+    }
+
+    @Override public void onRenderSurfaceChanged(String profileId, View surface) {
+        String id = normalize(profileId);
+        requireAttached(id);
+        platform.onRenderSurfaceChanged(id, surface);
     }
 
     @Override public void reportFailure(String profileId, String message) {
