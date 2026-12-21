@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -19,12 +18,36 @@ def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) 
     path.write_text(value.replace(old, new), encoding="utf-8")
 
 
-def set_gradle_string(path: Path, key: str, desired: str, accepted: set[str], label: str) -> None:
-    """Set a Kotlin-DSL string property while accepting an already-applied patch."""
+def set_gradle_property(path: Path, key: str, desired: str | int, accepted: set[str | int], label: str) -> None:
+    """Set one Kotlin-DSL property and accept its already-patched target value."""
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
-    value = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf'(?m)^([ \t]*{re.escape(key)}[ \t]*=[ \t]*")([^"]*)("[ \t]*)(root: Path, templates: Path, name: str, destination: str) -> None:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    matches = []
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if "=" not in stripped:
+            continue
+        left, right = stripped.split("=", 1)
+        if left.strip() == key:
+            matches.append((index, right.strip()))
+    if len(matches) != 1:
+        raise RuntimeError(f"{label}: expected exactly one {key} assignment, found {len(matches)} in {path}")
+    index, current = matches[0]
+    if current.startswith('"') and current.endswith('"'):
+        current = current[1:-1]
+    accepted_values = {str(value) for value in accepted}
+    if current not in accepted_values:
+        raise RuntimeError(f"{label}: unexpected {key} value {current!r} in {path}")
+    if current == str(desired):
+        return
+    indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
+    rendered = f'"{desired}"' if isinstance(desired, str) else str(desired)
+    lines[index] = f"{indent}{key} = {rendered}"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def copy_template(root: Path, templates: Path, name: str, destination: str) -> None:
     source = templates / name
     target = root / destination
     if not source.is_file():
@@ -57,16 +80,16 @@ def main() -> int:
     # A new Android application ID gives the app a RoleDeck-owned app-data directory.
     # The Java namespace and legacy backup file format stay unchanged for engine
     # compatibility; the migration wizard restores the previous app's ZIP backup.
-    set_gradle_string(
+    set_gradle_property(
         gradle, "applicationId", "com.nidzgamingtv.roledeck",
         {"ru.playsoftware.j2meloader", "com.nidzgamingtv.roledeck"},
         "Set the branded RoleDeck application ID",
     )
-    set_gradle_int(
-        gradle, "versionCode", 106, 103,
+    set_gradle_property(
+        gradle, "versionCode", 106, {103, 104, 105, 106},
         "Increment the pre-release version code",
     )
-    set_gradle_string(
+    set_gradle_property(
         gradle, "versionName", "1.9.2", {"1.9.1", "1.9.2"},
         "Set the RoleDeck pre-release version",
     )
