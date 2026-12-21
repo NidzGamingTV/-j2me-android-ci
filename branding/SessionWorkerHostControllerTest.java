@@ -176,6 +176,25 @@ public final class SessionWorkerHostControllerTest {
         assertNull(SessionRuntimeScope.current());
     }
 
+    @Test public void stopAllCleansRouterAndManagerRegistrations() throws Exception {
+        FakeHost host = new FakeHost();
+        SessionWorkerManager manager = new SessionWorkerManager();
+        SessionWorkerHostController controller = new SessionWorkerHostController(
+            manager, host, Runnable::run);
+        FakeWorker[] capture = new FakeWorker[1];
+        SessionWorkerHandle handle = createHandle("profile-stop-all", controller, capture);
+        controller.registerAndInitialize(handle);
+        controller.select("profile-stop-all");
+
+        controller.stopAll();
+
+        assertEquals(1, capture[0].stopCalls);
+        assertEquals(0, controller.workerCount());
+        assertFalse(controller.routerForTests().hasWorker("profile-stop-all"));
+        assertNull(controller.activeProfileId());
+        assertEquals(java.util.Arrays.asList("profile-stop-all"), host.destroyed);
+    }
+
     @Test public void failedInitializationCleansOnlyThePartialWorker() throws Exception {
         FakeHost host = new FakeHost();
         SessionWorkerManager manager = new SessionWorkerManager();
