@@ -47,9 +47,12 @@ public final class SessionWorkerBridgeTest {
     }
 
     public static final class FakeFactory implements SessionWorkerBridge.Factory {
+        static FakeWorker lastWorker;
+
         @Override public SessionWorkerBridge.Worker create(
                 SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
-            return new FakeWorker(spec.profileId());
+            lastWorker = new FakeWorker(spec.profileId());
+            return lastWorker;
         }
     }
 
@@ -152,7 +155,7 @@ public final class SessionWorkerBridgeTest {
         assertEquals(context("profile-a").profileId(), handle.runtimeContext().profileId());
         handle.initialize();
 
-        FakeWorker worker = (FakeWorker) getWorker(handle);
+        FakeWorker worker = FakeFactory.lastWorker;
         assertEquals(1, worker.initializeCalls);
         assertTrue(worker.scopedCallbacks);
         assertNull(SessionRuntimeScope.current());
@@ -192,10 +195,4 @@ public final class SessionWorkerBridgeTest {
             () -> new SessionWorkerHandle(context("profile-a"), new FakeWorker("profile-b")));
     }
 
-    private static SessionWorkerBridge.Worker getWorker(SessionWorkerHandle handle)
-            throws Exception {
-        java.lang.reflect.Field field = SessionWorkerHandle.class.getDeclaredField("worker");
-        field.setAccessible(true);
-        return (SessionWorkerBridge.Worker) field.get(handle);
-    }
 }
