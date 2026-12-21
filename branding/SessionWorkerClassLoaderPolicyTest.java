@@ -15,6 +15,10 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "ru.playsoftware.j2meloader.sessions.SessionWorker"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.sessions.SessionWorkerBridge"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.sessions.SessionWorkerHandle"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "ru.playsoftware.j2meloader.MainActivity"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "javax.microedition.shell.MicroActivity"));
@@ -34,6 +38,10 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst("javax.microedition.lcdui.Display"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "javax.microedition.shell.MidletThread"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.RoleDeckWorkerEntrypoint"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "javax.microedition.shell.RoleDeckWorkerEntrypoint"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "javax.microedition.rms.RecordStore"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
