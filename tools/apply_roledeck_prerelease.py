@@ -337,6 +337,7 @@ def main() -> int:
         "SessionWorkerClassLoader.java",
         "SessionWorkerBridge.java",
         "SessionWorkerHandle.java",
+        "SessionWorkerHostRouter.java",
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
@@ -782,6 +783,7 @@ def main() -> int:
     worker_policy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicy.java").read_text(encoding="utf-8")
     worker_bridge_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerBridge.java").read_text(encoding="utf-8")
     worker_handle_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHandle.java").read_text(encoding="utf-8")
+    worker_router_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostRouter.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
@@ -848,6 +850,20 @@ def main() -> int:
     if "import javax.microedition." in worker_bridge_source:
         raise RuntimeError("Parent-loaded host bridge must not import child-loaded J2ME types")
     for token in (
+        "implements SessionWorkerBridge.Host",
+        "FIRST_ROUTED_REQUEST_CODE",
+        "new PendingRequest(profileId, workerRequestCode, kind)",
+        "onActivityResult(int hostRequestCode",
+        "onRequestPermissionsResult(",
+        "handle.onActivityResult(request.workerRequestCode",
+        "handle.onRequestPermissionsResult(",
+        "removePendingFor(id)",
+    ):
+        if token not in worker_router_source:
+            raise RuntimeError(f"Worker host router is missing request-routing behavior: {token}")
+    if "import javax.microedition." in worker_router_source:
+        raise RuntimeError("Parent-loaded worker router must not import child-loaded J2ME types")
+    for token in (
         '"javax.microedition.shell.SessionWorkerLifecycle"',
         'lifecycleType.getClassLoader() != workerClassLoader',
         'bind.invoke(null, spec.profileId(), host)',
@@ -902,6 +918,7 @@ def main() -> int:
                   "everyHostCallbackIsScopedAndStopIsWorkerLocal",
                   "workerProfileMustMatchTheLaunchContext",
                   "resetLifecycleBeforeTest",
+                  "hostRouterRemapsAndReturnsActivityAndPermissionResults",
                   "onWorkerDestroyed"):
         if token not in bridge_test_source:
             raise RuntimeError(f"Worker bridge regression test is missing: {token}")
