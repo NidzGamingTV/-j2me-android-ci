@@ -340,12 +340,16 @@ def main() -> int:
     ):
         copy_template(root, templates, name,
             "app/src/main/java/ru/playsoftware/j2meloader/sessions/" + name)
+    copy_template(root, templates, "SessionWorkerLifecycle.java",
+        "app/src/main/java/javax/microedition/shell/SessionWorkerLifecycle.java")
     copy_template(root, templates, "SessionWorkerManagerTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java")
     copy_template(root, templates, "SessionWorkerClassLoaderPolicyTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java")
     copy_template(root, templates, "SessionWorkerBridgeTest.java",
-        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerBridgeTest.java")
+        "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java")
+    copy_template(root, templates, "SessionWorkerLifecycleTest.java",
+        "app/src/test/java/javax/microedition/shell/SessionWorkerLifecycleTest.java")
 
     # Explicit per-profile runtime paths and thread scope. These helpers do not
     # start MIDlets or change the current RoleSlot fallback architecture.
@@ -441,6 +445,57 @@ def main() -> int:
     midlet_thread = java / "javax/microedition/shell/MidletThread.java"
     event_queue = java / "javax/microedition/lcdui/event/EventQueue.java"
     view_handler = java / "javax/microedition/lcdui/ViewHandler.java"
+
+    # Bound child runtimes must end their own MIDlet thread without finishing
+    # the parent Activity, relaunching another MIDlet or killing the Android process.
+    replace_once(
+        midlet_thread,
+        '\\tpublic static void notifyDestroyed() {\\n\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n',
+        '\\tpublic static void notifyDestroyed() {\\n'
+        '\\t\\tif (SessionWorkerLifecycle.isWorkerMode()) {\\n'
+        '\\t\\t\\tMidletThread completed = instance;\\n'
+        '\\t\\t\\tinstance = null;\\n'
+        '\\t\\t\\tstartAfterDestroy = null;\\n'
+        '\\t\\t\\tif (completed != null) {\\n'
+        '\\t\\t\\t\\tcompleted.state = DESTROYED;\\n'
+        '\\t\\t\\t\\tcompleted.quitSafely();\\n'
+        '\\t\\t\\t}\\n'
+        '\\t\\t\\tSessionWorkerLifecycle.notifyWorkerDestroyed();\\n'
+        '\\t\\t\\treturn;\\n'
+        '\\t\\t}\\n'
+        '\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n',
+        "Keep MIDlet notifyDestroyed worker-local and report completion to the host",
+    )
+    replace_once(
+        midlet_thread,
+        '\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n'
+        '\\t\\tnew Thread(() -> {\\n'
+        '\\t\\t\\ttry {\\n'
+        '\\t\\t\\t\\tThread.sleep(1000);\\n'
+        '\\t\\t\\t} catch (InterruptedException e) {\\n'
+        '\\t\\t\\t\\te.printStackTrace();\\n'
+        '\\t\\t\\t}\\n'
+        '\\t\\t\\tProcess.killProcess(Process.myPid());\\n'
+        '\\t\\t}, "ForceDestroyTimer").start();\\n'
+        '\\t\\tMicroActivity activity = ContextHolder.getActivity();\\n'
+        '\\t\\tif (activity != null) {\\n'
+        '\\t\\t\\tDisplayable current = activity.getCurrent();\\n',
+        '\\t\\tif (!SessionWorkerLifecycle.isWorkerMode()) {\\n'
+        '\\t\\t\\tThread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);\\n'
+        '\\t\\t\\tnew Thread(() -> {\\n'
+        '\\t\\t\\t\\ttry {\\n'
+        '\\t\\t\\t\\t\\tThread.sleep(1000);\\n'
+        '\\t\\t\\t\\t} catch (InterruptedException e) {\\n'
+        '\\t\\t\\t\\t\\te.printStackTrace();\\n'
+        '\\t\\t\\t\\t}\\n'
+        '\\t\\t\\t\\tProcess.killProcess(Process.myPid());\\n'
+        '\\t\\t\\t}, "ForceDestroyTimer").start();\\n'
+        '\\t\\t}\\n'
+        '\\t\\tjavax.microedition.lcdui.Display display = javax.microedition.lcdui.Display.getDisplay(null);\\n'
+        '\\t\\tif (display != null) {\\n'
+        '\\t\\t\\tDisplayable current = display.getCurrent();\\n',
+        "Avoid process-wide kill timer and parent Displayable access in worker mode",
+    )
 
     replace_once(
         midlet_thread,
@@ -727,9 +782,11 @@ def main() -> int:
     worker_policy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicy.java").read_text(encoding="utf-8")
     worker_bridge_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerBridge.java").read_text(encoding="utf-8")
     worker_handle_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHandle.java").read_text(encoding="utf-8")
+    worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
-    bridge_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerBridgeTest.java"
+    bridge_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java"
+    lifecycle_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerLifecycleTest.java"
     for token in (
         "setRenderEnabled(false)",
         "runBackgroundUpdateTick",
@@ -784,6 +841,26 @@ def main() -> int:
     if "import javax.microedition." in worker_bridge_source:
         raise RuntimeError("Parent-loaded host bridge must not import child-loaded J2ME types")
     for token in (
+        '"javax.microedition.shell.SessionWorkerLifecycle"',
+        'lifecycleType.getClassLoader() != workerClassLoader',
+        'bind.invoke(null, spec.profileId(), host)',
+        'void onWorkerDestroyed(String profileId)',
+    ):
+        if token not in worker_bridge_source:
+            raise RuntimeError(f"Worker bridge is missing the worker lifecycle callback: {token}")
+    for token in (
+        'public static void bind(',
+        'public static boolean isWorkerMode()',
+        'public static void notifyWorkerDestroyed()',
+        'callback.onWorkerDestroyed(id)',
+    ):
+        if token not in worker_lifecycle_source:
+            raise RuntimeError(f"Child worker lifecycle is missing behavior: {token}")
+    if 'SessionWorkerLifecycle.isWorkerMode()' not in midlet_thread.read_text(encoding="utf-8"):
+        raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
+    if 'SessionWorkerLifecycle.notifyWorkerDestroyed()' not in midlet_thread.read_text(encoding="utf-8"):
+        raise RuntimeError("MIDlet teardown does not report worker completion to the host")
+    for token in (
         "SessionRuntimeScope.run(runtimeContext",
         "SessionRuntimeScope.call(runtimeContext",
         "worker.onHostVisibilityChanged(visible)",
@@ -793,12 +870,21 @@ def main() -> int:
     ):
         if token not in worker_handle_source:
             raise RuntimeError(f"Worker handle is missing scoped host callback behavior: {token}")
-    if not worker_test_path.is_file() or not loader_test_path.is_file() or not bridge_test_path.is_file():
-        raise RuntimeError("NRO worker manager/loader/bridge regression tests were not copied into the runtime")
+    if (not worker_test_path.is_file() or not loader_test_path.is_file()
+            or not bridge_test_path.is_file() or not lifecycle_test_path.is_file()):
+        raise RuntimeError("NRO worker manager/loader/bridge/lifecycle regression tests were not copied into the runtime")
+    lifecycle_test_source = lifecycle_test_path.read_text(encoding="utf-8")
+    for token in ("bindStoresOneImmutableWorkerIdentity",
+                  "notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode",
+                  "destroyNotificationWithoutWorkerBindingIsANoOp"):
+        if token not in lifecycle_test_source:
+            raise RuntimeError(f"Worker lifecycle regression test is missing: {token}")
     bridge_test_source = bridge_test_path.read_text(encoding="utf-8")
     for token in ("factoryAndWorkerMustComeFromTheExactWorkerClassLoader",
                   "everyHostCallbackIsScopedAndStopIsWorkerLocal",
-                  "workerProfileMustMatchTheLaunchContext"):
+                  "workerProfileMustMatchTheLaunchContext",
+                  "resetLifecycleBeforeTest",
+                  "onWorkerDestroyed"):
         if token not in bridge_test_source:
             raise RuntimeError(f"Worker bridge regression test is missing: {token}")
     print("PASS: NRO-style worker manager preserves inactive workers and changes render focus only")
