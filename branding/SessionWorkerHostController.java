@@ -1,5 +1,6 @@
 package ru.playsoftware.j2meloader.sessions;
 
+import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 
@@ -18,6 +19,7 @@ import java.util.concurrent.Executor;
 public final class SessionWorkerHostController
         implements SessionWorkerHostRouter.PlatformCallbacks {
     public interface HostCallbacks {
+        default Context androidContext() { return null; }
         void updateTitle(String profileId, String title);
         void onRenderSurfaceChanged(String profileId, View surface);
         void reportFailure(String profileId, String message);
@@ -187,6 +189,10 @@ public final class SessionWorkerHostController
 
     SessionWorkerHostRouter routerForTests() {
         return router;
+    }
+
+    @Override public Context androidContext() {
+        return host.androidContext();
     }
 
     @Override public void updateTitle(String profileId, String title) {
