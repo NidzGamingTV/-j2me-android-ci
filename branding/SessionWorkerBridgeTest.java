@@ -82,6 +82,8 @@ public final class SessionWorkerBridgeTest {
         final List<Integer> permissionHostCodes = new ArrayList<>();
         String destroyedProfileId;
         int destroyedCallbacks;
+        String lastSurfaceProfileId;
+        int surfaceCallbacks;
 
         @Override public void updateTitle(String profileId, String title) { }
         @Override public void onRenderSurfaceChanged(String profileId, View surface) {
