@@ -10,7 +10,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public final class SessionWorkerManagerTest {
-    private static final class FakeWorker implements SessionWorker {
+    private static class FakeWorker implements SessionWorker {
         final String id;
         final SessionRuntimeContext context;
         boolean renderEnabled;
