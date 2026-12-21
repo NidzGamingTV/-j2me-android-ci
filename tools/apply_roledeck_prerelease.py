@@ -408,28 +408,16 @@ def main() -> int:
         '\tpublic static String getSoundbanksDir() {\n\t\treturn getEmulatorDir() + SOUNDBANKS_DIR;\n\t}\n',
         "Resolve soundbank path through worker scope")
     replace_once(config,
-        '\tpublic static String getFsInternalDir() {\n\t\treturn emulatorDir + FS_DIR + "c/";\n\t}\n',
+        '\tpublic static String getFsInternalDir() {\n',
         '\tpublic static String getFsInternalDir() {\n'
         '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\n'
-        '\t\treturn scoped == null ? emulatorDir + FS_DIR + "c/" : scoped.fsInternalDir();\n'
-        '\t}\n',
+        '\t\tif (scoped != null) return scoped.fsInternalDir();\n',
         "Resolve per-worker internal file-system root")
     replace_once(config,
-        '\tpublic static String getFsExternalDir() {\n'
-        '\t\tif (FileUtils.isExternalStorageLegacy()) {\n'
-        '\t\t\treturn Environment.getExternalStorageDirectory().getPath() + "/";\n'
-        '\t\t} else {\n'
-        '\t\t\treturn emulatorDir + FS_DIR + "e/";\n'
-        '\t\t}\n'
-        '\t}\n',
+        '\tpublic static String getFsExternalDir() {\n',
         '\tpublic static String getFsExternalDir() {\n'
         '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped = activeSessionContext();\n'
-        '\t\tif (scoped != null) return scoped.fsExternalDir();\n'
-        '\t\tif (FileUtils.isExternalStorageLegacy()) {\n'
-        '\t\t\treturn Environment.getExternalStorageDirectory().getPath() + "/";\n'
-        '\t\t}\n'
-        '\t\treturn emulatorDir + FS_DIR + "e/";\n'
-        '\t}\n',
+        '\t\tif (scoped != null) return scoped.fsExternalDir();\n',
         "Resolve per-worker external file-system root")
     replace_once(
         config,
