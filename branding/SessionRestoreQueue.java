@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 /** Sequential, duplicate-safe restoration queue. Resource denial never discards pending tabs. */
 public final class SessionRestoreQueue {
@@ -22,6 +26,7 @@ public final class SessionRestoreQueue {
     private final ArrayDeque<String> pending = new ArrayDeque<>();
     private final LinkedHashSet<String> started = new LinkedHashSet<>();
     private final LinkedHashSet<String> failed = new LinkedHashSet<>();
+    private final Map<String, String> failureDetails = new LinkedHashMap<>();
 
     public SessionRestoreQueue(Iterable<String> profileIds) {
         if (profileIds == null) return;
@@ -44,6 +49,9 @@ public final class SessionRestoreQueue {
             return Result.STARTED;
         } catch (Exception failure) {
             failed.add(id);
+            StringWriter trace = new StringWriter();
+            failure.printStackTrace(new PrintWriter(trace));
+            failureDetails.put(id, trace.toString());
             return Result.FAILED;
         }
     }
@@ -61,5 +69,14 @@ public final class SessionRestoreQueue {
 
     public synchronized List<String> failedProfileIds() {
         return Collections.unmodifiableList(new ArrayList<>(failed));
+    }
+
+    /** Full original stack trace retained for diagnostics; no exception is silently discarded. */
+    public synchronized Map<String, String> failureDetails() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(failureDetails));
+    }
+
+    public synchronized String failureDetail(String profileId) {
+        return failureDetails.get(profileId);
     }
 }
