@@ -89,3 +89,17 @@ Expected behavior: each profile has its own `singleTask` affinity (`<application
 ## NRO-style worker Phase-1 prototype (not yet connected to live tabs)
 
 CI must pass the new SessionWorkerManager and SessionWorkerClassLoaderPolicy test suites. The prototype's current runtime tests are policy/manager JVM tests only; do not treat them as physical-device multi-MIDlet tests. The live acceptance matrix remains blocked until the host bridge, worker MIDlet lifecycle, render-surface routing and per-worker RMS context are integrated.
+
+
+## Parent host / worker SPI validation gate (not yet device-tested)
+
+Before any live-tab integration, add Android ART and device tests for the bridge contract:
+
+1. Load the same mutable MIDP/J2ME class through two `SessionWorkerClassLoader` instances and verify the resulting `Class` objects and static fields are distinct.
+2. Load the worker factory/entrypoint from each exact child loader; assert the Host/Factory/Worker SPI types and Android `View`/platform types resolve from the parent loader.
+3. Confirm a factory accidentally resolved by the parent loader is rejected and no host Activity, Displayable, Canvas, MIDlet or ContextHolder instance crosses the SPI.
+4. With a test Worker, attach/detach two Android Views to one host container; verify only the selected worker receives key/pointer input and Activity/permission results return to the originating profile.
+5. Stop worker B and verify worker A continues. Confirm B's stop path never calls Process.killProcess/System.exit and does not alter A's worker or RMS state.
+6. Repeat host pause/resume, tab switching, failed initialization and worker-stop flows while checking runtime-context identity on every callback.
+
+A PASS for the bridge's JVM contract or APK assembly does not count as ART identity, Activity integration or two-live-MIDlet validation. Physical-device and ART results must be recorded separately. Until those tests pass and all parent Activity J2ME-typed paths are removed, retain RoleSlot as the only supported live-session implementation.
