@@ -118,21 +118,74 @@ public final class SessionWorkerManager {
         }
     }
 
-    /** Keep all workers alive while removing render focus from the host surface. */
+    /**
+     * Notify every live runtime that the Android host is no longer visible.
+     * Tab selection is deliberately unchanged; only the active surface loses
+     * render focus, while every worker receives the host lifecycle signal.
+     */
     public synchronized void onHostPaused() {
         hostVisible = false;
+        RuntimeException firstFailure = null;
         Entry active = activeEntry();
-        if (active != null) {
-            runScoped(active, () -> active.worker.setRenderEnabled(false));
+        if (active != null && active.state != State.FAILED) {
+            try {
+                runScoped(active, () -> active.worker.setRenderEnabled(false));
+            } catch (RuntimeException failure) {
+                active.state = State.FAILED;
+                activeProfileId = null;
+                firstFailure = failure;
+            }
+        }
+        for (Map.Entry<String, Entry> item : workers.entrySet()) {
+            Entry entry = item.getValue();
+            if (entry.state == State.FAILED) continue;
+            try {
+                runScoped(entry, () -> entry.worker.onHostVisibilityChanged(false));
+            } catch (RuntimeException failure) {
+                entry.state = State.FAILED;
+                if (item.getKey().equals(activeProfileId)) activeProfileId = null;
+                if (firstFailure == null) firstFailure = failure;
+                else firstFailure.addSuppressed(failure);
+            }
+        }
+        if (firstFailure != null) {
+            throw new IllegalStateException("one or more workers failed during host pause", firstFailure);
         }
     }
 
-    /** Restore render focus to the selected worker without starting a new MIDlet. */
+    /**
+     * Notify every live runtime that the host is visible again, then restore
+     * render focus only to the selected worker. This does not create/relaunch
+     * any MIDlet and does not change the selected profile.
+     */
     public synchronized void onHostResumed() {
         hostVisible = true;
+        RuntimeException firstFailure = null;
+        for (Map.Entry<String, Entry> item : workers.entrySet()) {
+            Entry entry = item.getValue();
+            if (entry.state == State.FAILED) continue;
+            try {
+                runScoped(entry, () -> entry.worker.onHostVisibilityChanged(true));
+            } catch (RuntimeException failure) {
+                entry.state = State.FAILED;
+                if (item.getKey().equals(activeProfileId)) activeProfileId = null;
+                if (firstFailure == null) firstFailure = failure;
+                else firstFailure.addSuppressed(failure);
+            }
+        }
         Entry active = activeEntry();
         if (active != null && active.state != State.FAILED) {
-            runScoped(active, () -> active.worker.setRenderEnabled(true));
+            try {
+                runScoped(active, () -> active.worker.setRenderEnabled(true));
+            } catch (RuntimeException failure) {
+                active.state = State.FAILED;
+                activeProfileId = null;
+                if (firstFailure == null) firstFailure = failure;
+                else firstFailure.addSuppressed(failure);
+            }
+        }
+        if (firstFailure != null) {
+            throw new IllegalStateException("one or more workers failed during host resume", firstFailure);
         }
     }
 
