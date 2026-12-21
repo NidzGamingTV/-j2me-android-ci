@@ -26,6 +26,7 @@ public final class SessionWorkerHostController
     private final SessionWorkerHostRouter router;
     private final HostCallbacks host;
     private final Executor hostExecutor;
+    private boolean hostVisible = true;
 
     public SessionWorkerHostController(
             SessionWorkerManager manager, HostCallbacks host, Executor hostExecutor) {
@@ -75,18 +76,22 @@ public final class SessionWorkerHostController
     /** Switch render and input focus together; inactive MIDlets stay alive. */
     public boolean select(String profileId) {
         boolean changed = manager.select(profileId);
-        router.setInputFocus(manager.activeProfileId());
+        router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
         return changed;
     }
 
     /** Android host pause is broadcast to every live worker. */
-    public void onHostPaused() {
+    public synchronized void onHostPaused() {
+        hostVisible = false;
+        router.setInputFocus(null);
         manager.onHostPaused();
     }
 
     /** Android host resume is broadcast to every live worker. */
-    public void onHostResumed() {
+    public synchronized void onHostResumed() {
         manager.onHostResumed();
+        hostVisible = true;
+        router.setInputFocus(manager.activeProfileId());
     }
 
     /** User-requested worker-local teardown. */
@@ -97,7 +102,7 @@ public final class SessionWorkerHostController
             stopped = manager.stop(id);
         } finally {
             router.detachWorker(id);
-            router.setInputFocus(manager.activeProfileId());
+            router.setInputFocus(hostVisible ? manager.activeProfileId() : null);
         }
         return stopped;
     }
