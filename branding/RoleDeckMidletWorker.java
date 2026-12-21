@@ -208,10 +208,6 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
         stopped = true;
         setRenderEnabled(false);
         MidletThread.destroyApp();
-        if (keyboard != null) {
-            keyboard.release();
-            keyboard = null;
-        }
     }
 
     /** Called only by this child ClassLoader's lifecycle helper after host detachment. */
@@ -220,6 +216,21 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
         instance = null;
         if (worker == null) return;
         worker.stopped = true;
+        try {
+            Display.shutdownWorkerRuntime();
+        } catch (RuntimeException ignored) {
+            // A partially initialized display must not retain the worker ClassLoader.
+        }
+        try {
+            if (worker.keyboard != null) worker.keyboard.release();
+        } catch (RuntimeException ignored) {
+            // Keyboard cleanup is isolated from other profile workers.
+        }
+        try {
+            ContextHolder.setVk(null);
+        } catch (RuntimeException ignored) {
+            // The worker context holder may already be clearing during failure.
+        }
         worker.current = null;
         worker.root = null;
         worker.overlay = null;
