@@ -332,20 +332,20 @@ def main() -> int:
     # Manager, Add Profile, or Game Vault is in front.
     replace_once(
         manager,
-        "    public static void requestGameLibrary(Context context, String profileId) {\\n",
-        "    public static void requestGameLibrary(Context context, String profileId) {\\n"
-        "        if (RoleSessionContext.isRoleScoped()) {\\n"
-        "            RoleSessionContext.preserveNextPauseForTabSwitch();\\n"
-        "        }\\n",
+        "    public static void requestGameLibrary(Context context, String profileId) {\n",
+        "    public static void requestGameLibrary(Context context, String profileId) {\n"
+        "        if (RoleSessionContext.isRoleScoped()) {\n"
+        "            RoleSessionContext.preserveNextPauseForTabSwitch();\n"
+        "        }\n",
         "Preserve live MIDlets when a game is selected from the in-game deck",
     )
     replace_once(
         manager,
-        "    public static void requestNewProfile(Context context) {\\n",
-        "    public static void requestNewProfile(Context context) {\\n"
-        "        if (RoleSessionContext.isRoleScoped()) {\\n"
-        "            RoleSessionContext.preserveNextPauseForTabSwitch();\\n"
-        "        }\\n",
+        "    public static void requestNewProfile(Context context) {\n",
+        "    public static void requestNewProfile(Context context) {\n"
+        "        if (RoleSessionContext.isRoleScoped()) {\n"
+        "            RoleSessionContext.preserveNextPauseForTabSwitch();\n"
+        "        }\n",
         "Preserve live MIDlets when Add Profile is opened from the in-game deck",
     )
 
@@ -362,8 +362,8 @@ def main() -> int:
     replace_once(
         micro_activity,
         "actionBar.setTitle(title == null ? appName : title);",
-        "String resolvedTitle = title == null ? appName : title;\\n"
-        "                    ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.setTitle(resolvedTitle);\\n"
+        "String resolvedTitle = title == null ? appName : title;\n"
+        "                    ru.playsoftware.j2meloader.sessions.RoleDeckPerformanceMonitor.setTitle(resolvedTitle);\n"
         "                    actionBar.setTitle(resolvedTitle);",
         "Keep the custom MIDlet title synchronized with displayable changes",
         expected=2,
@@ -371,7 +371,7 @@ def main() -> int:
     replace_once(
         micro_activity,
         "toolbarHeight = (int) (getToolBarHeight() / 1.5);",
-        "toolbarHeight = Math.max((int) (50f * getResources().getDisplayMetrics().density),\\n"
+        "toolbarHeight = Math.max((int) (50f * getResources().getDisplayMetrics().density),\n"
         "                        (int) (getToolBarHeight() / 1.5));",
         "Give the redesigned game toolbar enough height for title and telemetry",
     )
@@ -389,7 +389,7 @@ def main() -> int:
         "public static void requestNewProfile(Context context) {",
     ):
         method_start = manager_source.index(method_signature)
-        next_method = manager_source.find("\\n    public static void ", method_start + len(method_signature))
+        next_method = manager_source.find("\n    public static void ", method_start + len(method_signature))
         if next_method < 0:
             next_method = len(manager_source)
         method_body = manager_source[method_start:next_method]
