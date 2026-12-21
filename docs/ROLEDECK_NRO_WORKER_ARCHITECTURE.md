@@ -175,7 +175,7 @@ The following executable foundation is added to the RoleDeck source tree:
 - `SessionWorker`: parent-loaded contract for a profile worker and its host-visible render surface.
 - `SessionWorkerManager`: persistent worker registry; tab selection changes render focus only; adding a worker does not disturb the active worker; inactive workers can receive explicit bounded update ticks; explicit Stop is scoped to the requested worker.
 - `SessionWorkerClassLoader`: Android DexClassLoader wrapper that searches the selected game's DEX before the installed engine APK. Android/AndroidX/host application classes remain parent-loaded; mutable MIDP/J2ME and known vendor APIs are child-first.
-- Seven manager unit tests and **five** class-loading policy tests.
+- Seven manager unit tests and **seven** class-loading policy tests.
 - The existing RoleSlot launch path is deliberately unchanged. The new worker primitives are not yet connected to MIDlet creation, the Android host Activity, display/input routing or RMS.
 
 This checkpoint proves the manager contract and class-loading namespace policy compile and pass local JVM tests. It does **not** yet prove two live MIDlets can run concurrently in one process. A real loader proof must next load the same runtime class through two worker loaders and confirm distinct Class identities and isolated static state on Android ART.
@@ -188,7 +188,7 @@ Manifest-declared host components remain parent-loaded, including `MicroActivity
 
 **Known isolation blocker:** `ru.playsoftware.j2meloader.*` is still parent-loaded to preserve host Activities, services, resources and the `SessionWorker` bridge identity. This also leaves mutable engine state such as `config.Config` shared in the parent loader. Do not enable worker-mode MIDlet creation until host components are separated from session-owned engine configuration and that configuration is passed explicitly per worker.
 
-The five class-loading policy tests cover arbitrary game package names, known child-first MIDP/vendor namespaces, parent-loaded platform/host types and the explicit Config blocker. They validate the policy contract only; they are not an Android ART two-loader identity test and do not demonstrate concurrent live MIDlets.
+The seven class-loading policy tests cover arbitrary game package names, worker-loaded MIDP and optional J2ME APIs (`javax.bluetooth`, `javax.obex`, `javax.wireless.messaging`), parent-loaded Java SE APIs and host components, and the explicit Config blocker. They validate the policy contract only; they are not an Android ART two-loader identity test and do not demonstrate concurrent live MIDlets.
 
 
 ## Per-profile runtime context scope — Phase-1 follow-up
@@ -200,7 +200,7 @@ The worker foundation now includes an immutable `SessionRuntimeContext` and a ne
 - `SessionWorker` now exposes its immutable context. `SessionWorkerManager` binds that context around render, host visibility, background-update, stop and render-surface callbacks, and rejects a context whose profile ID does not match the worker ID.
 - The build patcher routes `Config` filesystem getters through the active context while retaining the existing process-global defaults for host/UI operations and the RoleSlot fallback. The profile-specific game config helper uses the scoped app-config path only when its profile/game identity matches.
 
-The new regression tests cover safe profile IDs and absolute paths, nested scope restoration, exception cleanup, cross-thread isolation, callback wrappers, and manager callback binding. The expected suites are nine manager tests, five class-loader policy tests, three runtime-context tests and five runtime-scope tests.
+The new regression tests cover safe profile IDs and absolute paths, nested scope restoration, exception cleanup, cross-thread isolation, callback wrappers, and manager callback binding. The expected suites are nine manager tests, seven class-loader policy tests, three runtime-context tests and five runtime-scope tests.
 
 **This does not yet prove concurrent MIDlets.** No production worker implementation currently creates a `SessionRuntimeContext` from a saved profile or binds it around every MIDlet-created thread, timer, renderer callback, Android UI callback and event-queue task. Every asynchronous runtime callback must use `SessionRuntimeScope.wrap(...)` before a session-aware `Config` getter can be trusted.
 
@@ -218,3 +218,10 @@ The build patcher also captures the current context at three key dispatch bounda
 When no context is bound, these wrappers leave the original RoleSlot fallback behavior unchanged. This closes the automatic propagation gap for those three paths only. It does not cover every `new Thread`, RxJava scheduler, timer, renderer/audio/native callback or Android callback entry point, and it does not change the process-kill behavior in the current MIDlet destroy path.
 
 The next source-audit gate is to enumerate all runtime-created asynchronous work and classify each callback as worker-scoped, immutable/shared, or unsupported. Worker mode must remain disabled until the complete callback map and lifecycle cleanup are verified.
+
+
+## Optional Java ME API loader boundary correction
+
+The first worker loader policy treated every non-MIDP `javax.*` package as Java SE parent-first. The pinned upstream runtime contains Java ME optional API implementations outside `javax.microedition.*`, notably `javax.bluetooth` (JSR-82) and `javax.obex`; the repository also contains `javax.wireless.messaging` API types. These are now child-first worker namespaces. Java SE packages that must preserve platform identity—such as `javax.crypto`, `javax.net`, `javax.security` and `javax.sql`—remain explicitly parent-first.
+
+Regression tests cover both sides of the boundary. This is a class identity policy correction only; Bluetooth radio state, OBEX sockets, WMA permissions, native callbacks and per-worker resource cleanup still need separate audits before live worker compatibility can be claimed.
