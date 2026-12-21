@@ -151,3 +151,29 @@ Version code 106 (version name 1.9.2); Android API 29 minimum; four ABI checks r
 | Java HTTP/SOCKS profile proxy | Implemented within documented scope |
 | Low-RAM policy unit coverage | Implemented |
 | Physical-device tuning | Not tested |
+
+
+---
+
+## Continuation checkpoint — 2026-12-21 (CI #132 and runtime audit gate)
+
+- CI run #132 **PASS** on commit `a30c9766ea8ba251354da0ab357b662d1f736d2d`: source pin verification, patch pipeline, Java 21/Android SDK setup, Gradle wrapper, JUnit, universal Open Debug APK assembly, package/version/API checks and all four ABI checks.
+- Run #132 produced `roledeck-universal-prerelease-apk` (artifact ID `17397346502`, SHA-256 `245c7a318e5a7ee87766864385b4454b520ad0ecdcd787e3947761ce17ab1b72`) and a recovery bundle (artifact ID `17397027576`). Both are retained until 2027-03-21.
+- Added `tools/audit_runtime_isolation.py`, a read-only audit that verifies the exact upstream source revision and 8 known static-state hotspot files before any RoleDeck patcher runs.
+- The CI workflow now runs the audit before patching and copies its JSON report into the per-run recovery bundle. The audit intentionally checks documented anchors only; it is not a complete Java AST scan and does not prove that a shared-process runtime is safe.
+- CI validation of the new audit gate is pending the next workflow run. The last passing build #132 predates this gate.
+- Physical-device low-RAM, thermal, rendering, proxy and migration validation remains **NOT TESTED**. No reserve thresholds or session limits were tuned from CI-only data.
+
+### Current milestone status
+
+| Milestone | Status |
+|---|---|
+| CI #132 on existing branch head | PASS |
+| Extreme PSS arithmetic guard and unit tests | PASS in CI #130/#132 |
+| Pinned-source runtime hotspot audit gate | Implemented; pending CI |
+| Per-session J2ME runtime context | Design + known-source audit; implementation pending |
+| Remove 32-lane ceiling | Blocked on the complete runtime-context refactor and multi-MIDlet regression gates |
+| Native/UDP per-profile network isolation | Not implemented |
+| Java HTTP/SOCKS profile proxy | Implemented within documented Java ProxySelector scope |
+| Low-RAM policy automated coverage | Implemented; device tuning pending |
+| Physical-device validation | NOT TESTED |
