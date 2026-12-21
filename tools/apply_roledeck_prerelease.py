@@ -1031,6 +1031,8 @@ def main() -> int:
         "onActivityResult(int hostRequestCode",
         "onRequestPermissionsResult(",
         "hostExecutor.execute(",
+        "Context androidContext()",
+        "return host.androidContext()",
     ):
         if token not in worker_controller_source:
             raise RuntimeError(f"Worker host controller is missing coordinated behavior: {token}")
@@ -1142,6 +1144,7 @@ def main() -> int:
                   "hostRouterRemapsAndReturnsActivityAndPermissionResults",
                   "hostRouterKeepsSameRequestCodesIsolatedAcrossProfiles",
                   "hostInputIsDeliveredOnlyToTheFocusedWorker",
+                  "lifecycleRenderSurfaceNotificationRoutesToAttachedHostWorker",
                   "onWorkerDestroyed"):
         if token not in bridge_test_source:
             raise RuntimeError(f"Worker bridge regression test is missing: {token}")
