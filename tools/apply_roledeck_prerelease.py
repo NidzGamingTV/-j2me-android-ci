@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -74,6 +75,11 @@ def main() -> int:
     tab_overlay = java / "ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java"
     micro_activity = java / "javax/microedition/shell/MicroActivity.java"
     micro_loader = java / "javax/microedition/shell/MicroLoader.java"
+    app_class_loader = java / "javax/microedition/shell/AppClassLoader.java"
+    midlet_system = java / "javax/microedition/shell/MidletSystem.java"
+    midlet_api = java / "javax/microedition/midlet/MIDlet.java"
+    siemens_file = java / "com/siemens/mp/io/File.java"
+    android_method_visitor = root / "dexlib/src/main/java/org/microemu/android/asm/AndroidMethodVisitor.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
 
     if not gradle.is_file() or not manifest.is_file():
@@ -356,6 +362,16 @@ def main() -> int:
     copy_template(root, templates, "SessionWorkerHostControllerTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerHostControllerTest.java")
 
+    # Worker-local System property storage and bytecode instrumentation.
+    copy_template(root, templates, "SessionSystemProperties.java",
+        "app/src/main/java/javax/microedition/shell/SessionSystemProperties.java")
+    copy_template(root, templates, "MidletSystem.java",
+        "app/src/main/java/javax/microedition/shell/MidletSystem.java")
+    copy_template(root, templates, "SessionSystemPropertiesTest.java",
+        "app/src/test/java/javax/microedition/shell/SessionSystemPropertiesTest.java")
+    copy_template(root, templates, "SessionPropertyBytecodeRewriteTest.java",
+        "dexlib/src/test/java/org/microemu/android/asm/SessionPropertyBytecodeRewriteTest.java")
+
     # The nested game AppClassLoader must inherit from the worker runtime loader.
     # The legacy RoleSlot path keeps the parent Activity loader unchanged.
     replace_once(
@@ -363,6 +379,94 @@ def main() -> int:
         "\t\t\tClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),\n\t\t\t\t\tdexOptDir.getAbsolutePath(), context.getClassLoader(), appDir);",
         "\t\t\tClassLoader appParent =\n\t\t\t\t\tru.playsoftware.j2meloader.sessions.SessionWorkerClassLoaderPolicy\n\t\t\t\t\t\t.nestedAppClassLoaderParent(\n\t\t\t\t\t\t\tSessionWorkerLifecycle.isWorkerMode(),\n\t\t\t\t\t\t\tcontext.getClassLoader(),\n\t\t\t\t\t\t\tMicroLoader.class.getClassLoader());\n\t\t\tClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),\n\t\t\t\t\tdexOptDir.getAbsolutePath(), appParent, appDir);",
         "Route nested AppClassLoader through the worker runtime loader",
+    )
+
+    # The worker scope, rather than parent Activity RoleSessionContext, owns RMS/config paths.
+    replace_once(
+        app_class_loader,
+        "\\tpublic static void setDataDir(File appDir) {\\n\\t\\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\\n\\t\\t\\t\\t+ RoleSessionContext.getStoragePathSuffix();\\n\\t}",
+        "\\tpublic static void setDataDir(File appDir) {\\n"
+        "\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\\n"
+        "\\t\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
+        "\\t\\tif (scoped != null) {\\n"
+        "\\t\\t\\tdataDir = new File(new File(scoped.dataDir(), appDir.getName()),\\n"
+        "\\t\\t\\t\\t\\t\"roles/\" + scoped.profileId()).getAbsolutePath();\\n"
+        "\\t\\t\\treturn;\\n"
+        "\\t\\t}\\n"
+        "\\t\\tdataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName()\\n"
+        "\\t\\t\\t\\t+ RoleSessionContext.getStoragePathSuffix();\\n"
+        "\\t}",
+        "Resolve AppClassLoader RMS root from the worker profile context",
+    )
+    replace_once(
+        micro_loader,
+        "        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());",
+        "        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\\n"
+        "            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
+        "        String profileId = runtimeContext == null ? RoleSessionContext.getProfileId() : runtimeContext.profileId();\\n"
+        "        File config = Config.getAppConfigDir(workDir, appDirName, profileId);",
+        "Resolve MicroLoader config profile from worker context",
+    )
+    replace_once(
+        micro_loader,
+        '        String dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
+        "        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\\n"
+        "            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n"
+        '        String storageSuffix = scoped == null ? RoleSessionContext.getStoragePathSuffix() : "/roles/" + scoped.profileId();\\n'
+        '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
+        "Resolve MIDlet file-connection path from worker context",
+    )
+    # Route engine property accesses through the worker-aware facade. A worker-loaded
+    # MidletSystem owns its own SessionSystemProperties instance; legacy mode delegates
+    # to the ordinary process properties to retain the RoleSlot behavior.
+    for source_path, old, new, label in (
+        (midlet_api, "System.getProperty(k)", "MidletSystem.getProperty(k)", "Route MIDlet protocol property lookup through the session facade"),
+        (midlet_api, "System.getProperty(s)", "MidletSystem.getProperty(s)", "Route MIDlet protocol option lookup through the session facade"),
+        (siemens_file, "new java.io.File(System.getProperty(\\"user.home\\"), fileName)", "new java.io.File(javax.microedition.shell.MidletSystem.getProperty(\\"user.home\\"), fileName)", "Route Siemens file API to the session user.home property"),
+    ):
+        replace_once(source_path, old, new, label)
+    micro_loader_source = micro_loader.read_text(encoding="utf-8")
+    direct_set_calls = len(re.findall(r"(?<![A-Za-z0-9_])System\\.setProperty\\(", micro_loader_source))
+    direct_get_calls = len(re.findall(r"(?<![A-Za-z0-9_])System\\.getProperty\\(", micro_loader_source))
+    if direct_set_calls != 8 or direct_get_calls != 1:
+        raise RuntimeError(f"Unexpected MicroLoader global property call count: set={direct_set_calls}, get={direct_get_calls}")
+    micro_loader_source = re.sub(r"(?<![A-Za-z0-9_])System\\.setProperty\\(", "MidletSystem.setProperty(", micro_loader_source)
+    micro_loader_source = re.sub(r"(?<![A-Za-z0-9_])System\\.getProperty\\(", "MidletSystem.getProperty(", micro_loader_source)
+    micro_loader_source = micro_loader_source.replace(
+        "\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);\\n\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);",
+        "\\t\\t\\t\\t\\tMidletSystem.setProperty(prop[0], prop[1]);")
+    micro_loader_source = micro_loader_source.replace(
+        "\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");\\n\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");",
+        "\\t\\t\\t\\tMidletSystem.setProperty(\"microedition.encoding\", \"ISO-8859-1\");")
+    micro_loader.write_text(micro_loader_source, encoding="utf-8")
+    replace_once(
+        android_method_visitor,
+        "            case \\"java/lang/System\\":\\n"
+        "                if (opcode == INVOKESTATIC && name.equals(\\"getProperty\\")) {\\n"
+        "                    mv.visitMethodInsn(opcode, \\"javax/microedition/shell/MidletSystem\\", name, desc, itf);\\n"
+        "                    return;\\n"
+        "                }\\n"
+        "                break;",
+        "            case \\"java/lang/System\\":\\n"
+        "                if (opcode == INVOKESTATIC) {\\n"
+        "                    switch (name) {\\n"
+        "                        case \\"getProperty\\":\\n"
+        "                        case \\"setProperty\\":\\n"
+        "                        case \\"clearProperty\\":\\n"
+        "                        case \\"getProperties\\":\\n"
+        "                        case \\"setProperties\\":\\n"
+        "                            mv.visitMethodInsn(opcode, \\"javax/microedition/shell/MidletSystem\\", name, desc, itf);\\n"
+        "                            return;\\n"
+        "                    }\\n"
+        "                }\\n"
+        "                break;",
+        "Route all converted MIDlet Java System property methods through MidletSystem",
+    )
+    replace_once(
+        android_method_visitor,
+        '"java/lang/System", "getProperty",',
+        '"javax/microedition/shell/MidletSystem", "getProperty",',
+        "Route automatic character encoding lookup through worker-local properties",
     )
 
     # Explicit per-profile runtime paths and thread scope. These helpers do not
@@ -1175,6 +1279,12 @@ def main() -> int:
     worker_controller_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostController.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
     micro_loader_source = micro_loader.read_text(encoding="utf-8")
+    app_class_loader_source = app_class_loader.read_text(encoding="utf-8")
+    midlet_system_source = midlet_system.read_text(encoding="utf-8")
+    android_method_visitor_source = android_method_visitor.read_text(encoding="utf-8")
+    system_properties_test_path = root / "app/src/test/java/javax/microedition/shell/SessionSystemPropertiesTest.java"
+    property_rewrite_test_path = root / "dexlib/src/test/java/org/microemu/android/asm/SessionPropertyBytecodeRewriteTest.java"
+    micro_loader_source = micro_loader.read_text(encoding="utf-8")
     worker_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerManagerTest.java"
     loader_test_path = root / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderPolicyTest.java"
     bridge_test_path = root / "app/src/test/java/javax/microedition/shell/SessionWorkerBridgeTest.java"
@@ -1240,6 +1350,31 @@ def main() -> int:
                   "MicroLoader.class.getClassLoader()", "dexOptDir.getAbsolutePath(), appParent, appDir"):
         if token not in micro_loader_source:
             raise RuntimeError(f"Nested AppClassLoader worker parent route is missing: {token}")
+    for token in ("SessionRuntimeScope.current()", "scoped.profileId()", "roles/", "scoped.dataDir()"):
+        if token not in app_class_loader_source:
+            raise RuntimeError(f"AppClassLoader worker RMS path is missing: {token}")
+    for token in ("runtimeContext.profileId()", "storageSuffix", "MidletSystem.setProperty(", "MidletSystem.getProperty("):
+        if token not in micro_loader_source:
+            raise RuntimeError(f"MicroLoader worker config/property isolation is missing: {token}")
+    for token in ("SessionSystemProperties(System.getProperties())", "workerProperties().getProperty(key)",
+                  "workerProperties().setProperty(key, value)", "workerProperties().clearProperty(key)",
+                  "workerProperties().getProperties()", "workerProperties().setProperties(properties)"):
+        if token not in midlet_system_source:
+            raise RuntimeError(f"Worker-local System property facade is missing: {token}")
+    for token in ("case \\"getProperty\\":", "case \\"setProperty\\":", "case \\"clearProperty\\":",
+                  "case \\"getProperties\\":", "case \\"setProperties\\":",
+                  "javax/microedition/shell/MidletSystem", 
+                  '"javax/microedition/shell/MidletSystem", "getProperty",'):
+        if token not in android_method_visitor_source:
+            raise RuntimeError(f"Converted MIDlet property bytecode rewrite is missing: {token}")
+    if not system_properties_test_path.is_file() or not property_rewrite_test_path.is_file():
+        raise RuntimeError("Worker-local property and ASM rewrite tests were not installed")
+    for token in ("profilesHaveIndependentPropertySnapshots", "systemPropertyApiSupportsDefaultsClearingAndLiveProperties"):
+        if token not in system_properties_test_path.read_text(encoding="utf-8"):
+            raise RuntimeError(f"Worker property store test is missing: {token}")
+    for token in ("allSystemPropertyApisAreRoutedToWorkerFacade", "injectedDefaultEncodingLookupUsesWorkerScopedFacade"):
+        if token not in property_rewrite_test_path.read_text(encoding="utf-8"):
+            raise RuntimeError(f"Worker bytecode rewrite test is missing: {token}")
     for token in (
         "interface Host",
         "interface Worker",

@@ -341,11 +341,11 @@ The adapter is dormant by default. The current RoleSlot intent path does not ins
 
 Source inspection of the exact pinned runtime found:
 - `MicroLoader.loadMIDlet()` originally created the nested game `AppClassLoader` with `context.getClassLoader()` as parent, which bypassed the profile worker loader. The current candidate changes this to `SessionWorkerClassLoaderPolicy.nestedAppClassLoaderParent(...)`: worker mode uses `MicroLoader.class.getClassLoader()` (the exact profile `SessionWorkerClassLoader`), while legacy RoleSlot mode retains `context.getClassLoader()`. Three JUnit tests cover worker identity, legacy preservation and fail-closed null handling. Android ART identity remains NOT TESTED.
-- `MicroLoader.applyConfiguration()` writes per-game settings into `java.lang.System` properties. The Java platform `System` class is parent/bootstrap-loaded and shared across all child ClassLoaders. The child-local `MidletSystem` property map still falls back to `System.getProperty`; this is not sufficient isolation for arbitrary concurrent games.
-- `AppClassLoader.setDataDir()` and `MicroLoader.init()` still derive storage/config suffixes from `RoleSessionContext`, which is initialized by the current manifest Activity. Worker startup must instead derive those paths from its immutable `SessionRuntimeContext` without mutating the parent process's RoleSessionContext.
+- The candidate `MidletSystem` now uses a child-loaded `SessionSystemProperties` snapshot in worker mode. Converted MIDlet bytecode routes `System.getProperty` (both overloads), `setProperty`, `clearProperty`, `getProperties` and `setProperties` through the facade; converter-injected charset lookup uses it too. `MicroLoader` seeds worker defaults without writing process-global properties. Legacy RoleSlot mode still delegates to ordinary System properties. ASM/store regression tests are added; pre-existing `converted.dex` may need re-conversion before worker launch because old DEX may lack these rewrites.
+- `AppClassLoader.setDataDir()` and `MicroLoader.init()` now use the worker's immutable `SessionRuntimeContext` for the per-profile RMS root, config profile ID and `file:///sys/.../roles/<profileId>` URI. Legacy RoleSlot mode still falls back to `RoleSessionContext`. Actual worker launch under ART remains NOT TESTED.
 - M3G/JNI/native-created threads and callbacks need a separate process-level concurrency audit.
 
-The nested AppClassLoader parent selection is now implemented and has JVM regression coverage, but still requires Android ART verification. The next factory phase must profile-scope AppClassLoader data/config roots and virtualize or rewrite MIDlet System-property access before constructing a live worker. Do not infer full classloader isolation merely from the outer DexClassLoader's child-first policy.
+The nested AppClassLoader parent, profile-scoped RMS/config paths and worker-local Java System-property overlay now have JVM/ASM regression coverage, but remain prerequisites rather than a production worker factory. Existing converted DEX compatibility, native/JNI/global renderer state, worker construction and Android ART concurrency tests remain open. Do not infer full runtime isolation merely from the outer DexClassLoader policy.
 
 
 ## Armageddon reference-app tab lifecycle audit — 2026-12-21
@@ -359,3 +359,12 @@ The supplied `J2ME-ARMAGEDDON-3.2.32-TAB-MANAGEMENT-ALIGNED-UNSIGNED_sign.apk` w
 - The reference still writes some game settings to process-global `java.lang.System` properties and has other static runtime state. Therefore its overall implementation is not a safe copy-and-paste template for isolated workers.
 
 **RoleDeck adoption:** keep the existing `SessionWorkerManager` contract that changes render focus without pausing/destroying inactive workers, and add the nested `AppClassLoader` parent fix above. Do not enable worker tabs until the remaining property/config/RMS/native boundaries and real ART multi-worker tests pass. The existing production RoleSlot runtime remains the supported path in this build.
+
+
+## Worker-scoped properties and profile data paths — candidate checkpoint
+
+`MidletSystem` is now backed by a `SessionSystemProperties` snapshot in worker mode. The store has independent property read/write/clear and map replacement semantics. Converted MIDlet bytecode redirects the Java System property APIs, including automatic charset lookup, to the child-loaded facade; `MicroLoader`, MIDlet protocol lookup and the Siemens file API also use that worker-local property view. Legacy RoleSlot mode retains process System behavior.
+
+`MicroLoader.init()` selects profile configuration from `SessionRuntimeContext`; file-connection URIs use `/roles/<profileId>`; `AppClassLoader.setDataDir()` maps RMS to `data/<gameDirectoryName>/roles/<profileId>`, matching `SessionWorkerProfilePaths`.
+
+Existing `converted.dex` generated before this bytecode instrumentation may not contain the new rewrites. A future worker factory must reject, safely migrate or reconvert stale DEX before loading it. This candidate does not enable worker tabs and does not claim Android ART class identity, native/JNI safety or multi-MIDlet device validation.

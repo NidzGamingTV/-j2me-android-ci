@@ -55,6 +55,10 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "javax.microedition.shell.MidletSystem"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.SessionSystemProperties"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "javax.microedition.shell.SessionSystemProperties"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "javax.microedition.midlet.MIDlet"));
         assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
             "org.microemu.microedition.ImplFactory"));

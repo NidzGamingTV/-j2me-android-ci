@@ -329,3 +329,11 @@ Also required: initialize the worker's profile/config/RMS path from `SessionRunt
 - Inactive tabs suppress Canvas rendering and use a low FPS cap. This keeps game logic running while reducing drawing cost; it does not mean unlimited memory or process immortality. The reference app also destroys all contexts from `onDestroy()` and retains process-global property/static-state risks.
 - RoleDeck now selects the nested game `AppClassLoader` parent explicitly: worker mode inherits from the exact `SessionWorkerClassLoader` that defined `MicroLoader`; legacy RoleSlot mode still inherits from the Activity context loader. Added three regression tests and patch-pipeline assertions.
 - This closes one known factory blocker only. Production worker creation, Java System-property isolation, RoleSessionContext/AppClassLoader data-root isolation, native/JNI concurrency audit and Android ART/device tests remain BLOCKED or NOT TESTED. Keep worker tabs disabled and preserve RoleSlot fallback.
+
+
+## Worker-local System properties and profile RMS paths — 2026-12-21
+
+- Added a child-loaded `SessionSystemProperties` overlay backed by an initial platform-property snapshot. In worker mode, `MidletSystem` implements worker-local get/set/clear/getProperties/setProperties; RoleSlot mode retains process System semantics.
+- Extended the JAR-to-DEX ASM visitor to redirect the full Java System property API (both getProperty overloads, setProperty, clearProperty, getProperties and setProperties), including injected character-encoding lookups. Added property-store and bytecode rewrite JUnit tests, and CI now runs `:dexlib:test`.
+- `MicroLoader` resolves the config profile, MIDlet file-connection roots and system defaults from `SessionRuntimeContext`; `AppClassLoader.setDataDir()` resolves RMS at `data/<game>/roles/<profileId>`. MIDlet protocol and Siemens file APIs use the worker facade.
+- Old `converted.dex` may lack the new bytecode rewrites; worker launch must add a version/compatibility gate or reconvert before it is safe to load. Production worker factory, native/JNI/global-state audit and Android ART concurrent-session validation remain NOT IMPLEMENTED / NOT TESTED. RoleSlot remains the live runtime path.
