@@ -49,6 +49,27 @@ public final class SessionWorkerLifecycle {
      * Report natural MIDlet termination once. Keep workerMode set after the
      * callback so a late callback can never fall back to process termination.
      */
+    public static void notifyWorkerFailed(Throwable failure) {
+        SessionWorkerBridge.Host callback;
+        String id;
+        synchronized (LOCK) {
+            if (!workerMode || destructionReported) return;
+            callback = host;
+            id = profileId;
+        }
+        if (callback != null) {
+            String message = failure == null
+                ? "MIDlet worker failed with an unknown error"
+                : failure.getClass().getName() + ": " + String.valueOf(failure.getMessage());
+            try {
+                callback.reportFailure(id, message);
+            } catch (Throwable ignored) {
+                // A faulty host callback must not turn one worker crash into a process crash.
+            }
+        }
+        notifyWorkerDestroyed();
+    }
+
     public static void notifyWorkerDestroyed() {
         SessionWorkerBridge.Host callback;
         String id;
@@ -60,7 +81,11 @@ public final class SessionWorkerLifecycle {
             id = profileId;
         }
         if (callback != null) {
-            callback.onWorkerDestroyed(id);
+            try {
+                callback.onWorkerDestroyed(id);
+            } catch (Throwable ignored) {
+                // Host cleanup failures must not escape into the worker thread.
+            }
         }
     }
 
