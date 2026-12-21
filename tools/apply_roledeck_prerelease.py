@@ -405,7 +405,7 @@ def main() -> int:
     replace_once(
         micro_loader,
         '            final String[] propLines = params.systemProperties.split("\\n");',
-        '            String configuredProperties = params.systemProperties == null ? "" : params.systemProperties;\\n'
+        '            String configuredProperties = params.systemProperties == null ? "" : params.systemProperties;\n'
         '            final String[] propLines = configuredProperties.split("\\n");',
         "Allow older profile configs that do not contain SystemProperties",
     )
