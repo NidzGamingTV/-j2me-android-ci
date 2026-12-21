@@ -175,7 +175,7 @@ public final class SessionWorkerBridgeTest {
         handle.onBackgroundUpdate(456L);
         handle.stop();
 
-        FakeWorker worker = (FakeWorker) getWorker(handle);
+        FakeWorker worker = FakeFactory.lastWorker;
         assertTrue(worker.renderEnabled);
         assertFalse(worker.hostVisible);
         assertEquals(1, worker.renderFocusCalls);
