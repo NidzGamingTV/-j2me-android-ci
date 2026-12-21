@@ -143,6 +143,12 @@ public final class SessionWorkerHostController
         return manager.activeProfileId();
     }
 
+    /** Parent-visible Android View (or null) for the currently selected worker. */
+    public Object activeRenderSurface() {
+        String active = manager.activeProfileId();
+        return active == null ? null : manager.renderSurface(active);
+    }
+
     public int workerCount() {
         return manager.workerCount();
     }
