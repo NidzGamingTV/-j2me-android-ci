@@ -513,9 +513,6 @@ def main() -> int:
     hub_source = hub_source.replace(
         "        } else {\n            stopProfileFromManager(profile);\n        }\n    }\n\n    private void renderProfiles()",
         "        } else {\n            SessionLaunchManager.stopProfile(requireContext(), profile.id);\n        }\n    }\n\n    private void renderProfiles()")
-    hub_source = hub_source.replace(
-        "int active = SessionLaunchManager.runningCount(requireContext());",
-        "int active = SessionWorkerLauncher.liveSessionCount(requireContext());")
     hub.write_text(hub_source, encoding="utf-8")
 
     replace_once(
@@ -571,6 +568,12 @@ def main() -> int:
             memoryHint.setText("Single-process worker mode restores saved tabs in sequence and admits new games only when memory permits.");
         }""",
         "Explain worker restore queue and the single-process resource guard",
+    )
+    replace_once(
+        hub,
+        "int active = SessionLaunchManager.runningCount(requireContext());",
+        "int active = SessionWorkerLauncher.liveSessionCount(requireContext());",
+        "Count worker sessions in the Stop All confirmation",
     )
 
     replace_once(
