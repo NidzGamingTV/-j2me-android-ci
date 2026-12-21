@@ -229,6 +229,15 @@ public final class SessionWorkerManagerTest {
         assertNull(SessionRuntimeScope.current());
     }
 
+    @Test public void renderSurfaceGetterRunsInsideTheSelectedWorkerScope() {
+        SessionWorkerManager manager = new SessionWorkerManager();
+        FakeWorker a = new FakeWorker("profile-a");
+        manager.register(a);
+
+        assertEquals("profile-a-surface", manager.renderSurface(a.id));
+        assertNull(SessionRuntimeScope.current());
+    }
+
     @Test public void profileIdsSnapshotDoesNotCallWorkerRenderMethods() {
         SessionWorkerManager manager = new SessionWorkerManager();
         manager.register(new FakeWorker("profile-a"));
