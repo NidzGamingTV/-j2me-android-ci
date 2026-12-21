@@ -120,7 +120,7 @@ class WorkerHostBoundaryAuditTest(unittest.TestCase):
             with mock.patch.object(
                 audit, "git_revision", return_value=audit.PINNED_REVISION
             ):
-                with self.assertRaisesRegex(RuntimeError, "Missing required boundary files"):
+                with self.assertRaisesRegex(RuntimeError, "Missing required Java boundary files"):
                     audit.audit(root)
 
     def test_unexpected_upstream_revision_fails_closed(self) -> None:
