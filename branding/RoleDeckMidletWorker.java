@@ -68,7 +68,7 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
         root.setFocusableInTouchMode(true);
         root.setClipChildren(true);
         overlay = new OverlayView(activity, null);
-        overlay.setVisibility(View.VISIBLE);
+        overlay.setVisibility(true);
 
         File gameDirectory = new File(spec.gameDexPath()).getParentFile();
         if (gameDirectory == null || !gameDirectory.isDirectory()) {
@@ -90,6 +90,7 @@ public final class RoleDeckMidletWorker implements SessionWorkerBridge.Worker {
         if (midlets.isEmpty()) throw new IllegalStateException("the selected game contains no MIDlet entry");
         String mainClass = chooseMainClass(midlets, spec.mainClassName());
         MidletThread.create(loader, mainClass);
+        MidletThread.resumeApp();
 
         // The child MIDlet thread posts INIT asynchronously. The host's onResume
         // will deliver the first START signal after this worker has registered.
