@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.lang.ref.WeakReference;
 
 import javax.microedition.shell.MicroActivity;
 
@@ -17,13 +18,75 @@ public final class SessionWorkerLauncher {
         "com.nidzgamingtv.roledeck.action.RESTORE_WORKERS";
     public static final String EXTRA_PROFILE_IDS = "roledeck.worker.profile_ids";
     public static final String EXTRA_ACTIVE_PROFILE_ID = "roledeck.worker.active_profile_id";
+    public static final String ACTION_STOP_WORKER =
+        "com.nidzgamingtv.roledeck.action.STOP_WORKER";
 
     private static final AtomicBoolean RESTORE_REQUESTED = new AtomicBoolean();
+    private static volatile WeakReference<MicroActivity> activeHost =
+        new WeakReference<>(null);
 
     private SessionWorkerLauncher() { }
 
     public static boolean isWorkerIntent(Intent intent) {
         return intent != null && ACTION_RESTORE_WORKERS.equals(intent.getAction());
+    }
+
+
+    public static void registerWorkerHost(MicroActivity host) {
+        activeHost = new WeakReference<>(host);
+    }
+
+    public static void unregisterWorkerHost(MicroActivity host) {
+        if (activeHost.get() == host) activeHost = new WeakReference<>(null);
+    }
+
+    public static boolean isProfileWorkerRunning(Context context, String profileId) {
+        if (context == null || !isValidId(profileId)) return false;
+        return SessionRestoreStore.snapshot(context).profileIds.contains(profileId);
+    }
+
+    /** Count each unique live worker or legacy process lane once for the Manager display. */
+    public static int liveSessionCount(Context context) {
+        if (context == null) return 0;
+        SessionRestoreStore.Snapshot snapshot = SessionRestoreStore.snapshot(context);
+        java.util.LinkedHashSet<String> running = new java.util.LinkedHashSet<>(snapshot.profileIds);
+        for (SessionAccountStore.Profile profile : SessionAccountStore.list(context)) {
+            if (!running.contains(profile.id) && profile.lane > 0
+                    && SessionLaunchManager.isLaneRunning(context, profile.lane)) {
+                running.add(profile.id);
+            }
+        }
+        return running.size();
+    }
+
+    /** Stop a worker without bringing the game Activity to the foreground over Manager. */
+    public static void stopProfile(Context context, String profileId) {
+        if (context == null || !isValidId(profileId)) return;
+        if (context instanceof MicroActivity) {
+            MicroActivity host = (MicroActivity) context;
+            if (host.getWorkerHostController() != null) {
+                host.stopRoleDeckProfile(profileId);
+                return;
+            }
+        }
+        if (!isProfileWorkerRunning(context, profileId)) return;
+        SessionRestoreStore.markStopped(context, profileId);
+        Intent stop = new Intent(ACTION_STOP_WORKER);
+        stop.setPackage(context.getPackageName());
+        stop.putExtra(EXTRA_ACTIVE_PROFILE_ID, profileId);
+        context.sendBroadcast(stop);
+    }
+
+    /** Called by the receiver declared in :midlet; never starts a new Activity. */
+    public static void handleStopBroadcast(Context context, Intent intent) {
+        if (context == null || intent == null || !ACTION_STOP_WORKER.equals(intent.getAction())) return;
+        String id = intent.getStringExtra(EXTRA_ACTIVE_PROFILE_ID);
+        MicroActivity host = activeHost.get();
+        if (host != null && host.getWorkerHostController() != null) {
+            host.stopRoleDeckProfile(id);
+        } else {
+            SessionRestoreStore.markStopped(context, id);
+        }
     }
 
     /**
