@@ -867,6 +867,10 @@ def main() -> int:
             raise RuntimeError(f"Worker host router is missing request-routing behavior: {token}")
     if "import javax.microedition." in worker_router_source:
         raise RuntimeError("Parent-loaded worker router must not import child-loaded J2ME types")
+    if "implements SessionWorker, SessionWorkerHostRouter.WorkerResultTarget" not in worker_handle_source:
+        raise RuntimeError("SessionWorkerHandle must implement the parent-safe router result target")
+    if "WorkerResultTarget removed = workers.remove(id)" not in worker_router_source:
+        raise RuntimeError("Worker host router detach path uses the wrong result-target type")
     for token in (
         '"javax.microedition.shell.SessionWorkerLifecycle"',
         'lifecycleType.getClassLoader() != workerClassLoader',
