@@ -413,11 +413,11 @@ def main() -> int:
     )
     replace_once(
         micro_loader,
-        '        String dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
+        '\t\tString dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
         '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\n'
         '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
-        '        String storageSuffix = scoped == null ? RoleSessionContext.getStoragePathSuffix() : "/roles/" + scoped.profileId();\n'
-        '        String dataUri = "file:///sys/" + appDirName + storageSuffix;',
+        '\t\tString storageSuffix = scoped == null ? RoleSessionContext.getStoragePathSuffix() : "/roles/" + scoped.profileId();\n'
+        '\t\tString dataUri = "file:///sys/" + appDirName + storageSuffix;',
         "Resolve MIDlet file-connection path from worker context",
     )
     replace_once(midlet_api, "System.getProperty(k)", "javax.microedition.shell.MidletSystem.getProperty(k)",
