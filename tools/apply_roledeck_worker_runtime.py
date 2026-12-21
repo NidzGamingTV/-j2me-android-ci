@@ -352,7 +352,7 @@ def main() -> int:
                 for (java.util.Map.Entry<String, String> failure : queue.failureDetails().entrySet()) {
                     android.util.Log.e("RoleDeckWorkerRestore",
                         "Worker startup failed for profile " + failure.getKey() + ":\n" + failure.getValue());
-                    SessionWorkerDiagnostics.append(this, failure.getKey(), failure.getValue());
+                    ru.playsoftware.j2meloader.sessions.SessionWorkerDiagnostics.append(this, failure.getKey(), failure.getValue());
                 }
                 String failedId = queue.failedProfileIds().get(0);
                 String detail = queue.failureDetail(failedId);
