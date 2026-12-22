@@ -271,8 +271,13 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private SessionWorkerClassLoader createWorkerLoader(SessionWorkerProfilePaths paths)
             throws IOException {
         File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
+        File workerNativeDirectory = SessionNativeLibraryStore.prepare(
+            new File(getApplicationInfo().nativeLibraryDir),
+            getCodeCacheDir(),
+            paths.profileId());
         return SessionWorkerClassLoader.forProfile(
-            this, paths.gameDexFile(), optimizedDirectory, getClassLoader());
+            this, paths.gameDexFile(), optimizedDirectory,
+            workerNativeDirectory, getClassLoader());
     }
 
     private String[] inspectMidlets(
