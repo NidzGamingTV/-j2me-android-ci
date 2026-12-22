@@ -2,7 +2,7 @@ name: Build RoleDeck Android Emulator
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/roledeck-nro-cleanroom]
     tags: ["v1.9.2-preview.*"]
   pull_request:
     branches: [main]
