@@ -67,17 +67,40 @@ public final class SessionWorkerLifecycleTest {
         FakeHost host = new FakeHost();
         SessionWorkerLifecycle.bind("profile-a", host);
 
+        // A newly registered worker is not yet selected for rendering.
+        assertFalse(SessionWorkerLifecycle.isHostVisible());
+        assertFalse(SessionWorkerLifecycle.isRenderEnabled());
+        SessionWorkerLifecycle.setRenderEnabled(true);
         assertTrue(SessionWorkerLifecycle.isHostVisible());
         SessionWorkerLifecycle.onHostVisibilityChanged(false);
         assertFalse(SessionWorkerLifecycle.isHostVisible());
         SessionWorkerLifecycle.onHostVisibilityChanged(true);
         assertTrue(SessionWorkerLifecycle.isHostVisible());
+        SessionWorkerLifecycle.setRenderEnabled(false);
+        assertFalse(SessionWorkerLifecycle.isHostVisible());
         SessionWorkerLifecycle.updateTitle("Gameplay");
         SessionWorkerLifecycle.publishRenderSurface(null);
 
         assertEquals("profile-a:Gameplay", host.titleUpdate);
         assertEquals("profile-a", host.surfaceProfileId);
         assertEquals(1, host.surfaceCallbacks);
+    }
+
+
+    @Test public void renderFocusAndAndroidHostVisibilityAreIndependent() {
+        FakeHost host = new FakeHost();
+        SessionWorkerLifecycle.bind("profile-a", host);
+
+        SessionWorkerLifecycle.onHostVisibilityChanged(false);
+        SessionWorkerLifecycle.setRenderEnabled(true);
+        assertFalse(SessionWorkerLifecycle.isHostVisible());
+
+        SessionWorkerLifecycle.onHostVisibilityChanged(true);
+        assertTrue(SessionWorkerLifecycle.isHostVisible());
+
+        SessionWorkerLifecycle.setRenderEnabled(false);
+        assertFalse(SessionWorkerLifecycle.isHostVisible());
+        assertFalse(SessionWorkerLifecycle.isRenderEnabled());
     }
 
     @Test public void notifyDestroyedReportsExactlyOnceAndNeverDisablesWorkerMode() {
