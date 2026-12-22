@@ -16,6 +16,8 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn('item.put("gameId", appId)', JAVA)
         self.assertIn('item.put("gameTitle", title.trim())', JAVA)
         self.assertIn('item.put("gamePath", path)', JAVA)
+        self.assertIn("private static Activity findActivity(Context context)", JAVA)
+        self.assertIn("((ContextWrapper) current).getBaseContext()", JAVA)
 
     def test_tab_switch_is_ui_only(self):
         self.assertIn("private void showSession(String id, String label)", JAVA)
