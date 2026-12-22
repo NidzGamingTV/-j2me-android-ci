@@ -347,6 +347,11 @@ def main() -> int:
     # NRO-style Phase-1 worker manager and isolated runtime ClassLoader foundations.
     # They are intentionally not selected by the live tabs until the worker/host bridge
     # and MIDlet lifecycle migration are complete.
+    copy_template(root, templates, "SessionNativeLibraryStore.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStore.java")
+    copy_template(root, templates, "SessionNativeLibraryStoreTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStoreTest.java")
+
     for name in (
         "SessionWorker.java",
         "SessionWorkerManager.java",
@@ -2092,6 +2097,13 @@ def main() -> int:
         raise RuntimeError("MicroLoader cache directory is still shared across workers")
     if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
+    native_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStore.java").read_text(encoding="utf-8")
+    if "SessionNativeLibraryStore.prepare(" not in (root / "app/src/main/java/ru/playsoftware/j2meloader/sessions/RoleDeckHostActivity.java").read_text(encoding="utf-8"):
+        raise RuntimeError("live worker host is still using the shared APK native library directory")
+    for token in ("roledeck-native-libs", "MessageDigest.getInstance(\"SHA-256\")",
+                  "File.pathSeparator", "workerDirectory.getAbsolutePath()"):
+        if token not in native_store_source and token != "File.pathSeparator":
+            raise RuntimeError(f"worker-private native library store is missing: {token}")
     tsf_native_source = (
         tsf_player_h.read_text(encoding="utf-8")
         + tsf_player_cpp.read_text(encoding="utf-8")
