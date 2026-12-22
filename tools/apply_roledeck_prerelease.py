@@ -81,6 +81,14 @@ def main() -> int:
     siemens_file = java / "com/siemens/mp/io/File.java"
     android_method_visitor = root / "dexlib/src/main/java/org/microemu/android/asm/AndroidMethodVisitor.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
+    lib_tsf = java / "ru/woesss/j2me/mmapi/synth/tsf/LibTSF.java"
+    lib_eas = java / "ru/woesss/j2me/mmapi/synth/eas/LibEAS.java"
+    tsf_player_h = root / "app/src/main/cpp/mmapi_tsf/tsf_player.h"
+    tsf_player_cpp = root / "app/src/main/cpp/mmapi_tsf/tsf_player.cpp"
+    tsf_player_jni = root / "app/src/main/cpp/mmapi_tsf/tsf_player_jni.cpp"
+    eas_player_h = root / "app/src/main/cpp/mmapi_eas/eas_player.h"
+    eas_player_cpp = root / "app/src/main/cpp/mmapi_eas/eas_player.cpp"
+    eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
 
     if not gradle.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -712,6 +720,266 @@ def main() -> int:
         '\t}',
         "Route shared-worker cache to per-session storage and preserve legacy role cache",
     )
+    # The MMAPI native libraries are process-global even when loaded by
+    # child ClassLoaders. Remove the single static TSF/EAS sound-bank slot and
+    # bind each new native Player to the sound-bank path owned by its LibTSF/
+    # LibEAS instance. Every player receives its own synth/EAS engine.
+    replace_once(
+        lib_tsf,
+        'public class LibTSF implements Library {\n',
+        'public class LibTSF implements Library {\n'
+        '\\tprivate final String soundBankPath;\\n',
+        "Keep the TSF bank path on the worker-owned Java library instance",
+    )
+    replace_once(
+        lib_tsf,
+        '\\tpublic LibTSF(String soundBank) {\\n'
+        '\\t\\tloadSoundBank(soundBank);\\n'
+        '\\t}',
+        '\\tpublic LibTSF(String soundBank) {\\n'
+        '\\t\\tthis.soundBankPath = soundBank;\\n'
+        '\\t\\tloadSoundBank(soundBank);\\n'
+        '\\t}',
+        "Bind TSF configuration to this worker's native player factory",
+    )
+    replace_once(
+        lib_tsf,
+        '\\t@Override\\n'
+        '\\tpublic native long createPlayer(String locator);',
+        '\\t@Override\\n'
+        '\\tpublic long createPlayer(String locator) {\\n'
+        '\\t\\treturn createPlayerWithBank(locator, soundBankPath);\\n'
+        '\\t}\\n'
+        '\\tprivate native long createPlayerWithBank(String locator, String bankPath);',
+        "Pass the worker sound-bank path to native TSF Player creation",
+    )
+    replace_once(
+        lib_eas,
+        'public class LibEAS implements Library {\\n',
+        'public class LibEAS implements Library {\\n'
+        '\\tprivate final String soundBankPath;\\n',
+        "Keep the EAS bank path on the worker-owned Java library instance",
+    )
+    replace_once(
+        lib_eas,
+        '\\tpublic LibEAS() {}',
+        '\\tpublic LibEAS() { this.soundBankPath = null; }',
+        "Initialize EAS without a custom bank",
+    )
+    replace_once(
+        lib_eas,
+        '\\tpublic LibEAS(String soundBank) {\\n'
+        '\\t\\tloadSoundBank(soundBank);\\n'
+        '\\t}',
+        '\\tpublic LibEAS(String soundBank) {\\n'
+        '\\t\\tthis.soundBankPath = soundBank;\\n'
+        '\\t\\tloadSoundBank(soundBank);\\n'
+        '\\t}',
+        "Bind EAS configuration to this worker's native player factory",
+    )
+    replace_once(
+        lib_eas,
+        '\\t@Override\\n'
+        '\\tpublic native long createPlayer(String locator);',
+        '\\t@Override\\n'
+        '\\tpublic long createPlayer(String locator) {\\n'
+        '\\t\\treturn createPlayerWithBank(locator, soundBankPath);\\n'
+        '\\t}\\n'
+        '\\tprivate native long createPlayerWithBank(String locator, String bankPath);',
+        "Pass the worker sound-bank path to native EAS Player creation",
+    )
+
+    replace_once(
+        tsf_player_h,
+        '            static tsf *soundBank;\\n',
+        '',
+        "Remove the process-global TSF bank declaration",
+    )
+    replace_once(
+        tsf_player_h,
+        '            static int32_t createPlayer(const char *locator, Player **pPlayer);',
+        '            static int32_t createPlayer(const char *locator, const char *soundBankPath, Player **pPlayer);',
+        "Give each TSF Player its own sound-bank path",
+    )
+    replace_once(
+        tsf_player_cpp,
+        '        tsf *Player::soundBank{};\\n\\n',
+        '',
+        "Remove the process-global TSF sound-bank slot",
+    )
+    replace_once(
+        tsf_player_cpp,
+        '        int32_t Player::createPlayer(const char *locator, Player **pPlayer) {\\n'
+        '            if (locator == nullptr) {\\n'
+        '                return -3;\\n'
+        '            }\\n'
+        '            tsf *synth = tsf_copy(soundBank);',
+        '        int32_t Player::createPlayer(const char *locator, const char *soundBankPath, Player **pPlayer) {\\n'
+        '            if (locator == nullptr || soundBankPath == nullptr || soundBankPath[0] == \\\\0) {\\n'
+        '                return -3;\\n'
+        '            }\\n'
+        '            tsf *synth = tsf_load_filename(soundBankPath);',
+        "Load a private TSF synth for every native Player",
+    )
+    replace_once(
+        tsf_player_cpp,
+        '            tsf *synth = tsf_load_filename(sound_bank);\\n'
+        '            if (synth == nullptr) {\\n'
+        '                return -1;\\n'
+        '            }\\n'
+        '            Player::soundBank = synth;\\n'
+        '            return 0;',
+        '            tsf *synth = tsf_load_filename(sound_bank);\\n'
+        '            if (synth == nullptr) return -1;\\n'
+        '            tsf_close(synth);\\n'
+        '            return 0;',
+        "Validate a TSF bank without storing a process-global pointer",
+    )
+    replace_once(
+        tsf_player_jni,
+        'JNIEXPORT jlong JNICALL Java_ru_woesss_j2me_mmapi_synth_tsf_LibTSF_createPlayer\\n'
+        '(JNIEnv *env, jobject /*thiz*/, jstring pLocator) {\\n'
+        '    mmapi::tiny::Player *player;\\n'
+        '    util::JStringPtr locator(env, pLocator);\\n'
+        '    int32_t result = mmapi::tiny::Player::createPlayer(*locator, &player);',
+        'JNIEXPORT jlong JNICALL Java_ru_woesss_j2me_mmapi_synth_tsf_LibTSF_createPlayerWithBank\\n'
+        '(JNIEnv *env, jobject /*thiz*/, jstring pLocator, jstring pSoundBankPath) {\\n'
+        '    mmapi::tiny::Player *player;\\n'
+        '    util::JStringPtr locator(env, pLocator);\\n'
+        '    util::JStringPtr soundBankPath(env, pSoundBankPath);\\n'
+        '    int32_t result = mmapi::tiny::Player::createPlayer(*locator, *soundBankPath, &player);',
+        "Pass the worker-owned TSF sound bank into JNI Player creation",
+    )
+
+    replace_once(
+        eas_player_h,
+        '            static EAS_DLSLIB_HANDLE soundBank;\\n',
+        '',
+        "Remove the process-global EAS bank declaration",
+    )
+    replace_once(
+        eas_player_h,
+        '            Player(EAS_DATA_HANDLE easHandle, BaseFile *file, EAS_HANDLE stream, const int64_t duration);\\n'
+        '            Player(EAS_DATA_HANDLE easHandle);',
+        '            Player(EAS_DATA_HANDLE easHandle, EAS_DLSLIB_HANDLE soundBank, BaseFile *file, EAS_HANDLE stream, const int64_t duration);\\n'
+        '            Player(EAS_DATA_HANDLE easHandle, EAS_DLSLIB_HANDLE soundBank);',
+        "Pass the per-player EAS DLS handle into the Player instance",
+    )
+    replace_once(
+        eas_player_h,
+        '            static int32_t createPlayer(const char *locator, Player **pPlayer);',
+        '            static int32_t createPlayer(const char *locator, const char *soundBankPath, Player **pPlayer);',
+        "Give each EAS Player its own sound-bank path",
+    )
+    replace_once(
+        eas_player_cpp,
+        '        EAS_DLSLIB_HANDLE Player::soundBank{nullptr};\\n\\n',
+        '',
+        "Remove the process-global EAS sound-bank slot",
+    )
+    replace_once(
+        eas_player_cpp,
+        '        Player::Player(EAS_DATA_HANDLE easHandle, BaseFile *file, EAS_HANDLE stream, const int64_t duration)\\n'
+        '                : BasePlayer(duration), easHandle(easHandle), file(file), media(stream) {\\n'
+        '            EAS_DLSLIB_HANDLE dls = Player::soundBank;\\n'
+        '            if (dls == nullptr) {',
+        '        Player::Player(EAS_DATA_HANDLE easHandle, EAS_DLSLIB_HANDLE dls, BaseFile *file, EAS_HANDLE stream, const int64_t duration)\\n'
+        '                : BasePlayer(duration), easHandle(easHandle), file(file), media(stream) {\\n'
+        '            if (dls == nullptr) {',
+        "Bind the selected DLS bank directly to its own EAS engine",
+    )
+    replace_once(
+        eas_player_cpp,
+        '        Player::Player(EAS_DATA_HANDLE easHandle) : Player(easHandle, nullptr, nullptr, -1) {}',
+        '        Player::Player(EAS_DATA_HANDLE easHandle, EAS_DLSLIB_HANDLE soundBank)\\n'
+        '                : Player(easHandle, soundBank, nullptr, nullptr, -1) {}',
+        "Give interactive MIDI players their own DLS bank",
+    )
+    replace_once(
+        eas_player_cpp,
+        '        int32_t Player::createPlayer(const char *locator, Player **pPlayer) {',
+        '        int32_t Player::createPlayer(const char *locator, const char *soundBankPath, Player **pPlayer) {',
+        "Pass the EAS bank path into native Player creation",
+    )
+    replace_once(
+        eas_player_cpp,
+        '            EAS_SetHeaderSearchFlag(easHandle, false);\\n'
+        '            if (strcmp(locator, "device://tone") == 0) {\\n'
+        '                *pPlayer = new Player(easHandle);\\n'
+        '                return EAS_SUCCESS;\\n'
+        '            } else if (strcmp(locator, "device://midi") == 0) {\\n'
+        '                *pPlayer = new Player(easHandle);\\n'
+        '                return EAS_SUCCESS;\\n'
+        '            }',
+        '            EAS_SetHeaderSearchFlag(easHandle, false);\\n'
+        '            EAS_DLSLIB_HANDLE dls = nullptr;\\n'
+        '            if (soundBankPath != nullptr && soundBankPath[0] != \\\\0) {\\n'
+        '                IOFile bankFile(soundBankPath, "rb");\\n'
+        '                result = EAS_LoadDLSCollection(easHandle, nullptr, &bankFile.easFile);\\n'
+        '                if (result != EAS_SUCCESS) {\\n'
+        '                    EAS_Shutdown(easHandle);\\n'
+        '                    return result;\\n'
+        '                }\\n'
+        '                EAS_GetGlobalDLSLib(easHandle, &dls);\\n'
+        '            }\\n'
+        '            if (strcmp(locator, "device://tone") == 0) {\\n'
+        '                *pPlayer = new Player(easHandle, dls);\\n'
+        '                return EAS_SUCCESS;\\n'
+        '            } else if (strcmp(locator, "device://midi") == 0) {\\n'
+        '                *pPlayer = new Player(easHandle, dls);\\n'
+        '                return EAS_SUCCESS;\\n'
+        '            }',
+        "Load the custom EAS bank into each player's EAS engine",
+    )
+    replace_once(
+        eas_player_cpp,
+        '            *pPlayer = new Player(easHandle, file, stream, duration);',
+        '            *pPlayer = new Player(easHandle, dls, file, stream, duration);',
+        "Bind each file-backed EAS player to its own sound bank",
+    )
+    replace_once(
+        eas_player_cpp,
+        '        int32_t Player::initSoundBank(const char *sound_bank) {\\n'
+        '            EAS_DATA_HANDLE easHandle;\\n'
+        '            EAS_RESULT result = EAS_Init(&easHandle);\\n'
+        '            if (result != EAS_SUCCESS) {\\n'
+        '                return result;\\n'
+        '            }\\n'
+        '            EAS_SetHeaderSearchFlag(easHandle, false);\\n'
+        '            IOFile file(sound_bank, "rb");\\n'
+        '            result = EAS_LoadDLSCollection(easHandle, nullptr, &file.easFile);\\n'
+        '            if (result == EAS_SUCCESS) {\\n'
+        '                EAS_GetGlobalDLSLib(easHandle, &Player::soundBank);\\n'
+        '            }\\n'
+        '            EAS_Shutdown(easHandle);\\n'
+        '            return result;',
+        '        int32_t Player::initSoundBank(const char *sound_bank) {\\n'
+        '            EAS_DATA_HANDLE easHandle;\\n'
+        '            EAS_RESULT result = EAS_Init(&easHandle);\\n'
+        '            if (result != EAS_SUCCESS) return result;\\n'
+        '            EAS_SetHeaderSearchFlag(easHandle, false);\\n'
+        '            IOFile file(sound_bank, "rb");\\n'
+        '            result = EAS_LoadDLSCollection(easHandle, nullptr, &file.easFile);\\n'
+        '            EAS_Shutdown(easHandle);\\n'
+        '            return result;',
+        "Validate an EAS bank without storing a process-global DLS handle",
+    )
+    replace_once(
+        eas_player_jni,
+        'JNIEXPORT jlong JNICALL Java_ru_woesss_j2me_mmapi_synth_eas_LibEAS_createPlayer\\n'
+        '(JNIEnv *env, jobject /*thiz*/, jstring pLocator) {\\n'
+        '    mmapi::eas::Player *player;\\n'
+        '    util::JStringPtr locator(env, pLocator);\\n'
+        '    int32_t result = mmapi::eas::Player::createPlayer(*locator, &player);',
+        'JNIEXPORT jlong JNICALL Java_ru_woesss_j2me_mmapi_synth_eas_LibEAS_createPlayerWithBank\\n'
+        '(JNIEnv *env, jobject /*thiz*/, jstring pLocator, jstring pSoundBankPath) {\\n'
+        '    mmapi::eas::Player *player;\\n'
+        '    util::JStringPtr locator(env, pLocator);\\n'
+        '    util::JStringPtr soundBankPath(env, pSoundBankPath);\\n'
+        '    int32_t result = mmapi::eas::Player::createPlayer(*locator, *soundBankPath, &player);',
+        "Pass the worker-owned EAS sound bank into JNI Player creation",
+    )
+
     replace_once(
         context_holder,
         '\tpublic static void notifyOnActivityResult(int requestCode, int resultCode, Intent data) {\n'
