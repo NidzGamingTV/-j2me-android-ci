@@ -37,6 +37,7 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("RoleDeckCleanRoomShell.attach(this);", PATCHER)
         self.assertIn("SessionWorkerClassLoaderArtTest.java", PATCHER)
         self.assertIn("SessionWorkerAdmissionPolicyTest.java", PATCHER)
+        self.assertIn("RoleDeckMidletWorkerFactory.java", PATCHER)
         self.assertIn("ADAPTER_REL", PATCHER)
         self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", PATCHER)
