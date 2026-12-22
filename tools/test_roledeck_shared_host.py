@@ -27,7 +27,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("if (targetConfig.isFile()) return;", HOST)
         self.assertIn("existingSessionFiles.length > 0", HOST)
         self.assertIn("Refusing to overwrite existing session files", HOST)
-        self.assertNotIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0])", HOST)
+        self.assertIn("if (count == 1)", HOST)
+        self.assertIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0]);", HOST)
         self.assertIn("prepareWorkerLaunch(", HOST)
         self.assertIn("createSessionIntent(", HOST)
         self.assertIn("controllerForIntegrationTests()", HOST)
@@ -52,11 +53,13 @@ class SharedProcessHostContractTest(unittest.TestCase):
         two_worker = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
         self.assertIn("assertRmsIsolated(", two_worker)
         self.assertIn("awaitRenderSurface(controller)", two_worker)
-        self.assertIn("controller.onHostPaused()", two_worker)
+        self.assertIn("controller::onHostPaused", two_worker)
         self.assertIn("for (int i = 0; i < 100; i++)", two_worker)
         self.assertIn("controller.stop(\"session-a\")", two_worker)
         self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
+        self.assertIn("RoleDeckKeepAliveService.class), 0)", PROCESS_TEST)
+        self.assertIn("keepAlive.processName", PROCESS_TEST)
         self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
 
     def test_host_only_mode_skips_legacy_midlet_initialization(self):
@@ -67,9 +70,10 @@ class SharedProcessHostContractTest(unittest.TestCase):
 
     def test_worker_binds_child_context_before_loader_initialization(self):
         self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+        initialize = FACTORY[FACTORY.index("public void initialize()"):]
         self.assertLess(
-            FACTORY.index("SessionWorkerLifecycle.bind(profileId(), host);"),
-            FACTORY.index("new MicroLoader("),
+            initialize.index("SessionWorkerLifecycle.bind(profileId(), host);"),
+            initialize.index("new MicroLoader("),
         )
 
 
