@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Static checks for the default-process RoleDeck host integration."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf-8")
+PROCESS_TEST = (ROOT / "branding" / "RoleDeckHostProcessManifestTest.java").read_text(encoding="utf-8")
+PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding="utf-8")
+FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+
+
+class SharedProcessHostContractTest(unittest.TestCase):
+    def test_host_installs_controller_without_auto_launching(self):
+        self.assertIn("extends MicroActivity", HOST)
+        self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
+        self.assertIn("Shared-process host initialized", HOST)
+        self.assertIn("Live worker launch remains disabled", HOST)
+        self.assertIn("prepareWorkerLaunch(", HOST)
+        self.assertNotIn("createAndRegisterWorker(", HOST)
+
+    def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
+        self.assertIn('android:name=".sessions.RoleDeckHostActivity"', PATCHER)
+        self.assertIn('android:launchMode="singleTask"', PATCHER)
+        self.assertNotIn('android:process=', 'HOST_MANIFEST = """' + PATCHER.split('HOST_MANIFEST = """', 1)[1].split('"""', 1)[0])
+        self.assertIn('android:process=":midlet"', PATCHER)
+        self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
+        self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
+
+    def test_host_only_mode_skips_legacy_midlet_initialization(self):
+        self.assertIn("EXTRA_ROLEDECK_HOST_MODE", PATCHER)
+        self.assertIn("getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)", PATCHER)
+        self.assertIn('appPath = "";', PATCHER)
+        self.assertIn("return;", PATCHER)
+
+    def test_worker_binds_child_context_before_loader_initialization(self):
+        self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+        self.assertLess(
+            FACTORY.index("SessionWorkerLifecycle.bind(profileId(), host);"),
+            FACTORY.index("new MicroLoader("),
+        )
+        self.assertIn('private static final String FIRST_MIDLET = "@first";', FACTORY)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
