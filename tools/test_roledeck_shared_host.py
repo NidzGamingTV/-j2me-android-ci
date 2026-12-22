@@ -38,6 +38,9 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertNotIn("SessionWorkerLifecycle.bind(profileId, host)", FACTORY)
         self.assertIn("select a MIDlet class before preparing the worker", HOST)
         self.assertIn("LIVE_PROFILE_IDS.add(profileId)", HOST)
+        self.assertIn("controller.containsWorker(profileId)", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.remove(currentProfileId)", HOST)
+        self.assertIn("RoleDeckKeepAliveService.refresh(this)", HOST)
         self.assertIn("LIVE_PROFILE_IDS.remove(profileId)", HOST)
 
     def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
