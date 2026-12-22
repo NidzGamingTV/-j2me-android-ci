@@ -46,6 +46,11 @@ public final class RoleDeckHostActivity extends MicroActivity {
     public static final String EXTRA_PROFILE_ID = "roledeck.host.profile_id";
     public static final String EXTRA_GAME_DIRECTORY = "roledeck.host.game_directory";
     public static final String EXTRA_GAME_TITLE = "roledeck.host.game_title";
+    private static final String EXTRA_NETWORK_MODE = "roledeck.host.network_mode";
+    private static final String EXTRA_PROXY_HOST = "roledeck.host.proxy_host";
+    private static final String EXTRA_PROXY_PORT = "roledeck.host.proxy_port";
+    private static final String EXTRA_MAX_FPS = "roledeck.host.max_fps";
+    private static final String EXTRA_BACKGROUND_ALLOWED = "roledeck.host.background_allowed";
     private static final String EXTRA_MIDLET_CLASS = "roledeck.host.midlet_class";
     private static final String EXTRA_PREPARE_ONLY = "roledeck.host.prepare_only";
 
@@ -70,6 +75,11 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private String currentProfileId;
     private String currentGameDirectory;
     private String currentGameTitle;
+    private String currentNetworkMode = "DIRECT";
+    private String currentProxyHost = "";
+    private int currentProxyPort;
+    private int currentMaxFps;
+    private boolean currentBackgroundAllowed;
 
     public static Intent createHostIntent(Context context) {
         Intent intent = new Intent(context, RoleDeckHostActivity.class);
@@ -79,10 +89,23 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     public static Intent createSessionIntent(
             Context context, String profileId, String gameTitle, String gameDirectory) {
+        return createSessionIntent(
+            context, profileId, gameTitle, gameDirectory, "DIRECT", "", 0, 0, false);
+    }
+
+    public static Intent createSessionIntent(
+            Context context, String profileId, String gameTitle, String gameDirectory,
+            String networkMode, String proxyHost, int proxyPort,
+            int maxFps, boolean backgroundAllowed) {
         Intent intent = createHostIntent(context);
         intent.putExtra(EXTRA_PROFILE_ID, profileId);
         intent.putExtra(EXTRA_GAME_TITLE, gameTitle);
         intent.putExtra(EXTRA_GAME_DIRECTORY, gameDirectory);
+        intent.putExtra(EXTRA_NETWORK_MODE, networkMode);
+        intent.putExtra(EXTRA_PROXY_HOST, proxyHost);
+        intent.putExtra(EXTRA_PROXY_PORT, proxyPort);
+        intent.putExtra(EXTRA_MAX_FPS, maxFps);
+        intent.putExtra(EXTRA_BACKGROUND_ALLOWED, backgroundAllowed);
         intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return intent;
     }
@@ -275,7 +298,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private SessionWorkerProfilePaths resolvePaths(String profileId, String gameDirectory)
             throws IOException {
         return SessionWorkerProfilePaths.resolve(
-            profileId, new File(Config.getEmulatorDir()), new File(gameDirectory));
+            profileId, new File(Config.getEmulatorDir()), new File(gameDirectory),
+            currentNetworkMode, currentProxyHost, currentProxyPort,
+            currentMaxFps, currentBackgroundAllowed);
     }
 
     private File createWorkerNativeLibraryDirectory(
@@ -329,6 +354,13 @@ public final class RoleDeckHostActivity extends MicroActivity {
         currentProfileId = profileId;
         currentGameDirectory = gameDirectory;
         currentGameTitle = gameTitle == null ? "Java Game" : gameTitle;
+        currentNetworkMode = intent.getStringExtra(EXTRA_NETWORK_MODE);
+        if (currentNetworkMode == null) currentNetworkMode = "DIRECT";
+        currentProxyHost = intent.getStringExtra(EXTRA_PROXY_HOST);
+        if (currentProxyHost == null) currentProxyHost = "";
+        currentProxyPort = intent.getIntExtra(EXTRA_PROXY_PORT, 0);
+        currentMaxFps = intent.getIntExtra(EXTRA_MAX_FPS, 0);
+        currentBackgroundAllowed = intent.getBooleanExtra(EXTRA_BACKGROUND_ALLOWED, false);
 
         if (controller.containsWorker(profileId)) {
             controller.select(profileId);
