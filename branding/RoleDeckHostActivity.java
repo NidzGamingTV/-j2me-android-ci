@@ -37,7 +37,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     private static final String FACTORY_CLASS =
         "javax.microedition.shell.RoleDeckMidletWorkerFactory";
-    private static final String FIRST_MIDLET = "@first";
     private static final int INK = Color.rgb(15, 23, 42);
     private static final int ACCENT = Color.rgb(45, 212, 191);
     private static final int MUTED = Color.rgb(148, 163, 184);
@@ -134,8 +133,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
         if (controller == null) {
             throw new IllegalStateException("worker controller is not installed");
         }
-        String selectedMain = mainClassName == null || mainClassName.trim().isEmpty()
-            ? FIRST_MIDLET : mainClassName.trim();
+        if (mainClassName == null || mainClassName.trim().isEmpty()) {
+            throw new IllegalArgumentException("select a MIDlet class before preparing the worker");
+        }
+        String selectedMain = mainClassName.trim();
 
         SessionWorkerProfilePaths paths = SessionWorkerProfilePaths.resolve(
             profileId, new File(Config.getEmulatorDir()), convertedGameDirectory);
