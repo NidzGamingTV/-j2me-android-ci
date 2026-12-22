@@ -10,6 +10,7 @@ SOURCE = ROOT / "branding" / "RoleDeckCleanRoomShell.java"
 ART_TEST_SOURCE = ROOT / "branding" / "SessionWorkerClassLoaderArtTest.java"
 ADMISSION_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicy.java"
 ADMISSION_TEST_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicyTest.java"
+WORKER_FACTORY_SOURCE = ROOT / "branding" / "RoleDeckMidletWorkerFactory.java"
 MAIN_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/MainActivity.java")
 LAYOUT_REL = pathlib.Path("app/src/main/res/layout/activity_main.xml")
 ADAPTER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/applist/AppsListAdapter.java")
@@ -74,10 +75,12 @@ def apply(engine: pathlib.Path) -> None:
     art_test = engine / "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderArtTest.java"
     admission = engine / "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicy.java"
     admission_test = engine / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicyTest.java"
+    worker_factory = engine / "app/src/main/java/javax/microedition/shell/RoleDeckMidletWorkerFactory.java"
     for target, source in (
         (art_test, ART_TEST_SOURCE),
         (admission, ADMISSION_SOURCE),
         (admission_test, ADMISSION_TEST_SOURCE),
+        (worker_factory, WORKER_FACTORY_SOURCE),
     ):
         if not source.is_file():
             raise FileNotFoundError(source)
