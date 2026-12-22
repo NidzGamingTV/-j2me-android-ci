@@ -186,6 +186,18 @@ jobs:
           "$EMULATOR" -list-avds
           "$ADB" start-server
 
+          # GitHub-hosted Linux runners may expose KVM to the job user without
+          # granting the device-node permission. Fix only the ephemeral runner node.
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            test -r /dev/kvm
+            test -w /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::error::This runner has no /dev/kvm device; x86_64 emulator cannot boot here."
+            exit 1
+          fi
+
           nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
             > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
