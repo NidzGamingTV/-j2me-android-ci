@@ -8,6 +8,7 @@ HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf
 PROCESS_TEST = (ROOT / "branding" / "RoleDeckHostProcessManifestTest.java").read_text(encoding="utf-8")
 PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding="utf-8")
 FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+BRIDGE = (ROOT / "branding" / "SessionWorkerBridge.java").read_text(encoding="utf-8")
 RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
 
 
@@ -99,6 +100,17 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)", PATCHER)
         self.assertIn('appPath = "";', PATCHER)
         self.assertIn("return;", PATCHER)
+
+    def test_worker_lifecycle_is_bound_once_inside_scoped_initialization(self):
+        self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+        self.assertNotIn("bind.invoke(null, spec.profileId(), host)", BRIDGE)
+        self.assertIn("lifecycleType.getClassLoader() != workerClassLoader", BRIDGE)
+        self.assertIn("SessionRuntimeScope.call(runtimeContext", (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8"))
+        initialize = FACTORY[FACTORY.index("public void initialize()"):]
+        self.assertLess(
+            initialize.index("SessionWorkerLifecycle.bind(profileId(), host);"),
+            initialize.index("new MicroLoader("),
+        )
 
     def test_worker_binds_child_context_before_loader_initialization(self):
         self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
