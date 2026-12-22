@@ -44,7 +44,7 @@ Next implementation gates:
 3. Ensure Display, EventQueue, MicroLoader, MidletThread, ContextHolder, system properties, RMS, game files, audio/GL/native callbacks, and teardown are isolated.
 4. Test two real MIDlets in one Android process, render/input focus, repeated tab switching, and worker-local Stop on Android ART.
 
-The new Session tab is not yet wired to create that real worker. The shared host Activity installs the parent worker controller but shows a safe landing page only; its worker launch route is still gated. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization and accepts an automatic MIDlet selection only for single-MIDlet games. Multi-MIDlet games require an explicit selection. The existing Profile/RoleSlot route stays available as fallback.
+The new Session tab is not yet wired to create that real worker. The shared host Activity installs the parent worker controller but shows a safe landing page only; its worker launch route is still gated. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization. Worker launch preparation requires an explicit MIDlet class name; multi-MIDlet games will need a MIDlet chooser before a Start action can be enabled. The existing Profile/RoleSlot route stays available as fallback.
 
 ## Phase 4 — Memory, thermal, and background safeguards
 
