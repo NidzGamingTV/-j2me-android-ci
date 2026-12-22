@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.view.View;
 
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
+import ru.playsoftware.j2meloader.sessions.SessionWorkerRecoveryStore;
 
 import java.lang.reflect.Method;
 
