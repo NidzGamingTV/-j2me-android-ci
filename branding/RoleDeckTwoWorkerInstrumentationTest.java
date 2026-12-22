@@ -104,6 +104,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertEquals(1, readStartCount(midletB));
             assertEquals(1, readIntField(midletA, "midiReadyCount"));
             assertEquals(1, readIntField(midletB, "midiReadyCount"));
+            assertEquals(1, readIntField(midletA, "m3gReadyCount"));
+            assertEquals(1, readIntField(midletB, "m3gReadyCount"));
+            assertEquals(null, readStringField(midletA, "m3gFailure"));
+            assertEquals(null, readStringField(midletB, "m3gFailure"));
             assertTrue("first worker MIDI STARTED callback not delivered", awaitIntField(midletA, "midiStartCallbacks", 1));
             assertTrue("second worker MIDI STARTED callback not delivered", awaitIntField(midletB, "midiStartCallbacks", 1));
             assertEquals(null, readStringField(midletA, "midiFailure"));
