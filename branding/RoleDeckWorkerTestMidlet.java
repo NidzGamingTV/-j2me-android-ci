@@ -7,6 +7,7 @@ import javax.microedition.midlet.MIDletStateChangeException;
 import javax.microedition.media.Manager;
 import javax.microedition.media.Player;
 import javax.microedition.media.PlayerListener;
+import javax.microedition.m3g.Graphics3D;
 import javax.microedition.rms.RecordStore;
 import javax.microedition.rms.RecordStoreException;
 
@@ -26,6 +27,8 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile int midiReadyCount;
     public static volatile int midiStartCallbacks;
     public static volatile String midiFailure;
+    public static volatile int m3gReadyCount;
+    public static volatile String m3gFailure;
     private Player midiPlayer;
     private Form form;
 
@@ -44,6 +47,16 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
             store.closeRecordStore();
         } catch (RecordStoreException failure) {
             rmsFailure = failure.toString();
+        }
+        try {
+            Graphics3D.getInstance();
+            java.util.Hashtable properties = Graphics3D.getProperties();
+            if (properties == null || properties.isEmpty()) {
+                throw new IllegalStateException("M3G properties were not initialized");
+            }
+            m3gReadyCount++;
+        } catch (Throwable failure) {
+            m3gFailure = failure.toString();
         }
         try {
             midiPlayer = Manager.createPlayer(Manager.MIDI_DEVICE_LOCATOR);
