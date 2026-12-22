@@ -12,6 +12,7 @@ import org.junit.runner.RunWith;
 import java.io.File;
 
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
@@ -35,10 +36,10 @@ public final class SessionWorkerClassLoaderArtTest {
 
         ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
         File nativeA = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-a");
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-a", "art-instance-a");
         File nativeB = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b");
-        assertNotSame(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
+        assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
         SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
             installedApk, installedApk, optimizedA, nativeA.getAbsolutePath(), parent);
         SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
