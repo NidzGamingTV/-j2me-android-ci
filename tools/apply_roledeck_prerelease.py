@@ -2112,7 +2112,8 @@ def main() -> int:
     if "SessionNativeLibraryStore.prepare(" not in roledeck_host_template.read_text(encoding="utf-8"):
         raise RuntimeError("live worker host is still using the shared APK native library directory")
     for token in ("roledeck-native-libs", "MessageDigest.getInstance(\"SHA-256\")",
-                  "File workerDirectory", "isChildOf(root, workerDirectory)",
+                  "File workerDirectory", "requireCanonicalChild(",
+                  "if (!rootCandidate.equals(root) || !cache.equals(root.getParentFile()))",
                   "destination.setWritable(false, false)",
                   "workerDirectory.setWritable(false, false)"):
         if token not in native_store_source:
