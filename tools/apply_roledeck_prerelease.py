@@ -815,7 +815,7 @@ def main() -> int:
         '            }\n'
         '            tsf *synth = tsf_copy(soundBank);',
         '        int32_t Player::createPlayer(const char *locator, const char *soundBankPath, Player **pPlayer) {\n'
-        '            if (locator == nullptr || soundBankPath == nullptr || soundBankPath[0] == \\\0) {\n'
+        '            if (locator == nullptr || soundBankPath == nullptr || soundBankPath[0] == 0) {\n'
         '                return -3;\n'
         '            }\n'
         '            tsf *synth = tsf_load_filename(soundBankPath);',
@@ -913,7 +913,7 @@ def main() -> int:
         '            }',
         '            EAS_SetHeaderSearchFlag(easHandle, false);\n'
         '            EAS_DLSLIB_HANDLE dls = nullptr;\n'
-        '            if (soundBankPath != nullptr && soundBankPath[0] != \\\0) {\n'
+        '            if (soundBankPath != nullptr && soundBankPath[0] != 0) {\n'
         '                IOFile bankFile(soundBankPath, "rb");\n'
         '                result = EAS_LoadDLSCollection(easHandle, nullptr, &bankFile.easFile);\n'
         '                if (result != EAS_SUCCESS) {\n'
@@ -1965,6 +1965,27 @@ def main() -> int:
         raise RuntimeError("MicroLoader cache directory is still shared across workers")
     if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
+    tsf_native_source = (
+        tsf_player_h.read_text(encoding="utf-8")
+        + tsf_player_cpp.read_text(encoding="utf-8")
+        + tsf_player_jni.read_text(encoding="utf-8")
+    )
+    eas_native_source = (
+        eas_player_h.read_text(encoding="utf-8")
+        + eas_player_cpp.read_text(encoding="utf-8")
+        + eas_player_jni.read_text(encoding="utf-8")
+    )
+    if "static tsf *soundBank" in tsf_native_source or "Player::soundBank" in tsf_native_source:
+        raise RuntimeError("TSF still contains a process-global sound bank")
+    if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
+        raise RuntimeError("EAS still contains a process-global DLS bank")
+    for token in ("createPlayerWithBank", "tsf_load_filename(soundBankPath)", "tsf_close(synth)"):
+        if token not in tsf_native_source:
+            raise RuntimeError(f"TSF worker sound-bank isolation is missing: {token}")
+    for token in ("createPlayerWithBank", "EAS_LoadDLSCollection(easHandle, nullptr, &bankFile.easFile)",
+                  "new Player(easHandle, dls"):
+        if token not in eas_native_source:
+            raise RuntimeError(f"EAS worker sound-bank isolation is missing: {token}")
     if "roledeck-workers/" not in micro_loader_source or '"/dex_opt"' not in micro_loader_source:
         raise RuntimeError("Nested AppClassLoader optimization directory is not worker-private")
     for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event, delayMillis)"):
