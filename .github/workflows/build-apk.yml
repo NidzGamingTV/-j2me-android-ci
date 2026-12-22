@@ -147,10 +147,44 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" --licenses < <(yes)
           sdkmanager --sdk_root="$ANDROID_HOME" --install \
             "platform-tools" \
+            "platforms;android-35" \
             "platforms;android-37.2" \
             "build-tools;36.0.0" \
-            "ndk;29.0.14206865"
+            "ndk;29.0.14206865" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
           sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
+
+      - name: Create and boot Android ART test emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager 2>/dev/null | sort -V | tail -n 1)"
+          EMULATOR="$(find "$ANDROID_HOME" -type f -name emulator -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$AVDMANAGER"
+          test -n "$EMULATOR"
+          printf 'no\n' | "$AVDMANAGER" create avd --force -n roledeck-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
+            > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
+          adb wait-for-device
+          BOOTED=0
+          for attempt in $(seq 1 180); do
+            state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+            if [ "$state" = "1" ]; then BOOTED=1; break; fi
+            sleep 2
+          done
+          if [ "$BOOTED" != "1" ]; then
+            cat "$RUNNER_TEMP/roledeck-emulator.log"
+            echo "::error::Android ART test emulator did not finish booting"
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.build.version.sdk
 
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
@@ -163,7 +197,15 @@ jobs:
         working-directory: roledeck-engine
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:connectedOpenDebugAndroidTest :app:assembleOpenDebug
+
+      - name: Capture Android instrumentation logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
+          tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
+          tail -n 500 "$RUNNER_TEMP/roledeck-emulator.log" || true
 
       - name: List generated APKs
         if: always()
