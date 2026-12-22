@@ -30,7 +30,7 @@ Added `SessionWorkerClassLoaderArtTest` to the Android instrumentation source se
 
 The same test explicitly verifies a known blocker: `ru.playsoftware.j2meloader.config.Config` is still parent-loaded and shared by both workers. That global must be moved behind a worker-scoped facade or otherwise isolated before live worker launch is enabled.
 
-CI is being extended to execute Android instrumentation tests on an emulator, not merely compile/package them. Physical-device acceptance remains separate. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
+CI now installs an Android 35 Google APIs x86_64 emulator and runs connected Android instrumentation tests, including two real test MIDlets and 100 worker focus switches. Physical-device acceptance remains separate. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
 
 ## Phase 3 — Multi-MIDlet host and lifecycle
 
@@ -50,7 +50,7 @@ The Session tab now has an explicit Start Game Session action that routes to the
 
 **Status: ADMISSION POLICY AND UNIT TESTS ADDED; NOT CONNECTED TO LIVE WORKER LAUNCH**
 
-Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/PSS/thermal policy to decide whether another live worker may start. It returns an explicit reason (allowed, live worker cap, thermal pressure, or memory pressure) and never stops an existing worker. The worker lifecycle also has a separate render-focus gate; inactive workers can remain initialized without drawing to the selected surface.
+Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/PSS/thermal policy to decide whether another live worker may start. It returns an explicit reason (allowed, live worker cap, thermal pressure, or memory pressure) and never stops an existing worker. The worker lifecycle also has a separate render-focus gate; inactive workers can remain initialized without drawing to the selected surface. `MicroLoader` and `ContextHolder` now route cache clearing/access to per-session cache folders, and nested `AppClassLoader` optimized DEX files use per-session subfolders so a second launch cannot clear another worker's cache.
 
 Unit tests cover available headroom, severe thermal pressure, low-memory rejection, max worker count, and unknown memory data. This gate must be called by the eventual worker launch controller before creating a worker. It does not itself measure device memory or run background tasks.
 
