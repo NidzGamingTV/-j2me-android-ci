@@ -1446,7 +1446,7 @@ def main() -> int:
             raise RuntimeError(f"MIDlet protocol property access is not worker-scoped: {token}")
     if 'new java.io.File(System.getProperty("user.home")' in siemens_file_source:
         raise RuntimeError("Siemens file API still reads process-global user.home")
-    for token in ("runtimeContext.profileId()", "storageSuffix", "MidletSystem.setProperty(", "MidletSystem.getProperty("):
+    for token in ("scoped.profileId()", "storageSuffix", "MidletSystem.setProperty(", "MidletSystem.getProperty("):
         if token not in micro_loader_source:
             raise RuntimeError(f"MicroLoader worker config/property isolation is missing: {token}")
     for token in ("SessionSystemProperties(System.getProperties())", "workerProperties().getProperty(key)",
