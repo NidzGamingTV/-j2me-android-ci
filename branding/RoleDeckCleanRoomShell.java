@@ -18,6 +18,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity;
 
 import org.json.JSONArray;
 import org.json.JSONException;
