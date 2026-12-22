@@ -104,6 +104,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertEquals(1, readStartCount(midletB));
             assertEquals(1, readIntField(midletA, "midiReadyCount"));
             assertEquals(1, readIntField(midletB, "midiReadyCount"));
+            assertTrue("first worker MIDI STARTED callback not delivered", awaitIntField(midletA, "midiStartCallbacks", 1));
+            assertTrue("second worker MIDI STARTED callback not delivered", awaitIntField(midletB, "midiStartCallbacks", 1));
             assertEquals(null, readStringField(midletA, "midiFailure"));
             assertEquals(null, readStringField(midletB, "midiFailure"));
             assertEquals(2, controller.workerCount());
@@ -293,6 +295,16 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         return midletClass.getField("pauseCount").getInt(null);
     }
 
+
+    private static boolean awaitIntField(Class<?> type, String name, int minimum)
+            throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 8_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (readIntField(type, name) >= minimum) return true;
+            Thread.sleep(25L);
+        }
+        return false;
+    }
 
     private static boolean awaitDestroyCount(Class<?> midletClass) throws Exception {
         long deadline = SystemClock.uptimeMillis() + 8_000L;
