@@ -5,11 +5,13 @@ import java.util.concurrent.Callable;
 
 /**
  * Explicit, nestable binding of one profile's runtime paths to the current
- * thread. A plain ThreadLocal is intentional: new threads do not inherit a
- * different profile's state by accident and must use wrap(...) explicitly.
+ * thread. Child threads created while a worker callback is bound inherit the
+ * same immutable Session context. Threads borrowed from pre-existing pools
+ * must still use wrap(...) explicitly; no global proxy or property is changed.
  */
 public final class SessionRuntimeScope {
-    private static final ThreadLocal<SessionRuntimeContext> CURRENT = new ThreadLocal<>();
+    private static final InheritableThreadLocal<SessionRuntimeContext> CURRENT =
+        new InheritableThreadLocal<>();
 
     private SessionRuntimeScope() { }
 
