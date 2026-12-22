@@ -58,6 +58,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("for (int i = 0; i < 100; i++)", two_worker)
         self.assertIn("midiReadyCount", two_worker)
         self.assertIn("midiStartCallbacks", two_worker)
+        self.assertIn("m3gReadyCount", two_worker)
+        self.assertIn("Graphics3D.getProperties()", (ROOT / "branding" / "RoleDeckWorkerTestMidlet.java").read_text(encoding="utf-8"))
         self.assertIn("controller.stop(\"session-a\")", two_worker)
         self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
