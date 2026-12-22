@@ -47,6 +47,16 @@ public final class SessionWorkerRecoveryStore {
         mark(context, profileId, STOPPED, "Session stopped");
     }
 
+    public static void markStoppedUnlessFailed(Context context, String profileId) {
+        String current = currentState(context, profileId);
+        if (!FAILED.equals(current)) markStopped(context, profileId);
+    }
+
+    public static String currentState(Context context, String profileId) {
+        JSONObject item = find(context, profileId);
+        return item == null ? STOPPED : item.optString("workerState", STOPPED);
+    }
+
     public static void markFailed(Context context, String profileId, String message) {
         mark(context, profileId, FAILED,
             message == null || message.trim().isEmpty() ? "Session failed" : message);
