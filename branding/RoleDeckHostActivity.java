@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.os.Build;
 import android.os.Debug;
 import android.os.PowerManager;
 import android.widget.Toast;
@@ -193,11 +194,40 @@ public final class RoleDeckHostActivity extends MicroActivity {
             profileId, new File(Config.getEmulatorDir()), convertedGameDirectory);
         File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
 
+        seedSessionConfig(paths);
         return paths.launchSpec(
             FACTORY_CLASS,
             selectedMain,
             optimizedDirectory,
             getApplicationInfo().nativeLibraryDir);
+    }
+
+    /**
+     * Seed a new session's game settings from the existing shared game config.
+     * Existing session files are never overwritten. If the owner has not set
+     * up the game yet, fail clearly so the user can finish initial setup first.
+     */
+    private void seedSessionConfig(SessionWorkerProfilePaths paths) throws IOException {
+        File targetDirectory = new File(paths.runtimeContext().appConfigDir());
+        File targetConfig = new File(targetDirectory, Config.MIDLET_CONFIG_FILE);
+        if (targetConfig.isFile()) return;
+
+        File sharedDirectory = new File(
+            new File(Config.getConfigsDir()), paths.gameDirectory().getName());
+        File sharedConfig = new File(sharedDirectory, Config.MIDLET_CONFIG_FILE);
+        if (!sharedConfig.isFile()) {
+            throw new IOException(
+                "This game has no saved graphics/key configuration yet. "
+                + "Open its existing Profile setup once, then assign it to this Session.");
+        }
+        if (!targetDirectory.isDirectory() && !targetDirectory.mkdirs()) {
+            throw new IOException("Unable to create this Session's private game settings folder.");
+        }
+        ru.playsoftware.j2meloader.util.FileUtils.copyFiles(
+            sharedDirectory, targetDirectory, null);
+        if (!targetConfig.isFile()) {
+            throw new IOException("Session game settings could not be initialized.");
+        }
     }
 
     private SessionWorkerProfilePaths resolvePaths(String profileId, String gameDirectory)
