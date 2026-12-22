@@ -44,6 +44,7 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("ADAPTER_REL", PATCHER)
         self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", PATCHER)
+        self.assertIn("if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
 
 
 if __name__ == "__main__":
