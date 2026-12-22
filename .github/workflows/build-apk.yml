@@ -227,8 +227,9 @@ jobs:
         shell: bash
         run: |
           if command -v adb >/dev/null 2>&1; then
-            adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
-            tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
+            timeout 20s adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" 2> "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" || true
+            tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" 2>/dev/null || true
+            cat "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" 2>/dev/null || true
           else
             echo "adb is unavailable because SDK setup did not complete."
           fi
@@ -300,6 +301,9 @@ jobs:
           [ ! -f tools/test_audit_worker_host_boundary.py ] || cp tools/test_audit_worker_host_boundary.py "$BUNDLE/config/test_audit_worker_host_boundary.py"
           [ ! -f "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" ] || cp "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" "$BUNDLE/config/"
           [ ! -f "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json" ] || cp "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json" "$BUNDLE/config/"
+          [ ! -f "$RUNNER_TEMP/roledeck-emulator.log" ] || cp "$RUNNER_TEMP/roledeck-emulator.log" "$BUNDLE/config/roledeck-emulator.log"
+          [ ! -f "$RUNNER_TEMP/roledeck-art-logcat.txt" ] || cp "$RUNNER_TEMP/roledeck-art-logcat.txt" "$BUNDLE/config/roledeck-art-logcat.txt"
+          [ ! -f "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" ] || cp "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" "$BUNDLE/config/roledeck-adb-logcat-error.txt"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
           [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
