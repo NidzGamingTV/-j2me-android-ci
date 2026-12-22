@@ -2,6 +2,7 @@ package ru.playsoftware.j2meloader;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -69,10 +70,22 @@ public final class RoleDeckCleanRoomShell {
      * Normal Library taps keep the existing J2ME launch behavior.
      */
     public static boolean trySelectGame(Context context, int appId, String title, String path) {
-        if (!(context instanceof Activity)) return false;
+        Activity owner = findActivity(context);
+        if (owner == null) return false;
         RoleDeckCleanRoomShell shell = activeInstance.get();
-        if (shell == null || shell.activity != context) return false;
+        if (shell == null || shell.activity != owner) return false;
         return shell.assignSelectedGame(appId, title, path);
+    }
+
+    private static Activity findActivity(Context context) {
+        Context current = context;
+        while (current instanceof ContextWrapper) {
+            if (current instanceof Activity) return (Activity) current;
+            Context base = ((ContextWrapper) current).getBaseContext();
+            if (base == current) break;
+            current = base;
+        }
+        return current instanceof Activity ? (Activity) current : null;
     }
 
     private void install() {
