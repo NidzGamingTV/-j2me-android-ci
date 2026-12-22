@@ -1511,6 +1511,13 @@ def main() -> int:
     )
     replace_once(
         base_player,
+        '\tpublic synchronized void postEvent(String event, Object eventData) {',
+        '\tpublic synchronized void postEvent(String event, Object eventData) {\\n'
+        '\t\tif (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;',
+        "Ignore late non-terminal BasePlayer callbacks after close",
+    )
+    replace_once(
+        base_player,
         'new Thread(r, "MidletPlayerCallback")',
         'new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(callbackContext, r), "MidletPlayerCallback")',
         "Bind BasePlayer media listener executor",
@@ -1529,6 +1536,26 @@ def main() -> int:
         '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
         '\tprivate final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {\n',
         "Capture the MIDlet context for SynthPlayer listener callbacks",
+    )
+    replace_once(
+        synth_player,
+        '\tpublic void close() {',
+        '\tpublic synchronized void close() {',
+        "Serialize SynthPlayer close with native event dispatch",
+    )
+    replace_once(
+        synth_player,
+        '\tprivate void postEvent(int type, long time) {',
+        '\tprivate synchronized void postEvent(int type, long time) {\\n'
+        '\t\tif (state == CLOSED) return;',
+        "Ignore late native SynthPlayer events after close",
+    )
+    replace_once(
+        synth_player,
+        '\tprivate synchronized void postEvent(String event, Object eventData) {',
+        '\tprivate synchronized void postEvent(String event, Object eventData) {\\n'
+        '\t\tif (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;',
+        "Ignore non-terminal SynthPlayer listener events after close",
     )
     replace_once(
         synth_player,
