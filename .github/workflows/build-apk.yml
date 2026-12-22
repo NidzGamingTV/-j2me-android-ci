@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build branded RoleDeck Session Hub
+    name: Build RoleDeck clean-room Phase 1 preview
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -55,10 +55,12 @@ jobs:
           python3 -m py_compile tools/audit_worker_host_boundary.py tools/test_audit_worker_host_boundary.py
           python3 tools/test_audit_runtime_isolation.py
           python3 tools/test_audit_worker_host_boundary.py
+          python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py tools/test_roledeck_cleanroom_shell.py
+          python3 tools/test_roledeck_cleanroom_shell.py
           python3 tools/audit_runtime_isolation.py roledeck-engine --report "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json"
           python3 tools/audit_worker_host_boundary.py roledeck-engine --report "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json"
 
-      - name: Apply RoleDeck runtime extension and branding
+      - name: Apply baseline runtime compatibility and clean-room shell
         shell: bash
         run: |
           set -euo pipefail
@@ -101,6 +103,8 @@ jobs:
           python3 tools/apply_roledeck_prerelease.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_render_focus.py
           python3 tools/apply_roledeck_render_focus.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py
+          python3 tools/apply_roledeck_cleanroom_shell.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
