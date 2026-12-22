@@ -7,6 +7,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "branding" / "RoleDeckCleanRoomShell.java"
+ART_TEST_SOURCE = ROOT / "branding" / "SessionWorkerClassLoaderArtTest.java"
+ADMISSION_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicy.java"
+ADMISSION_TEST_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicyTest.java"
 MAIN_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/MainActivity.java")
 LAYOUT_REL = pathlib.Path("app/src/main/res/layout/activity_main.xml")
 ADAPTER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/applist/AppsListAdapter.java")
@@ -67,7 +70,21 @@ def apply(engine: pathlib.Path) -> None:
     main.write_text(main_text, encoding="utf-8")
     layout.write_text(layout_text, encoding="utf-8")
     adapter.write_text(adapter_text, encoding="utf-8")
-    print("PASS: installed English-only RoleDeck shell and session-to-library game assignment; normal Library launches remain intact")
+
+    art_test = engine / "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderArtTest.java"
+    admission = engine / "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicy.java"
+    admission_test = engine / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicyTest.java"
+    for target, source in (
+        (art_test, ART_TEST_SOURCE),
+        (admission, ADMISSION_SOURCE),
+        (admission_test, ADMISSION_TEST_SOURCE),
+    ):
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+    print("PASS: installed session-to-library game assignment, ART classloader test, and worker memory/thermal gate")
 
 
 def main() -> int:
