@@ -9,6 +9,7 @@ PROCESS_TEST = (ROOT / "branding" / "RoleDeckHostProcessManifestTest.java").read
 PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding="utf-8")
 FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
 BRIDGE = (ROOT / "branding" / "SessionWorkerBridge.java").read_text(encoding="utf-8")
+NATIVE_STORE = (ROOT / "branding" / "SessionNativeLibraryStore.java").read_text(encoding="utf-8")
 RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
 
 
@@ -74,6 +75,18 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("keepAlive.processName", PROCESS_TEST)
         self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
 
+
+
+    def test_each_worker_gets_a_private_copy_path_for_jni_libraries(self):
+        for token in (
+            "roledeck-native-libs",
+            "MessageDigest.getInstance(\"SHA-256\")",
+            "workerDirectory.getAbsolutePath()",
+            "SessionNativeLibraryStore.prepare(",
+        ):
+            self.assertIn(token, NATIVE_STORE + HOST + FACTORY)
+        self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", (ROOT / "branding" / "SessionWorkerClassLoader.java").read_text(encoding="utf-8"))
+        self.assertIn("SessionNativeLibraryStore.prepare(", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
 
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
