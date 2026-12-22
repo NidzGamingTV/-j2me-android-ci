@@ -182,6 +182,15 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("SessionWorkerRecoveryStore.markStopping(this, currentProfileId)", HOST)
         self.assertIn("RESUME GAME SESSION", (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8"))
 
+
+    def test_new_game_threads_inherit_only_their_creating_session_scope(self):
+        scope = (ROOT / "branding" / "SessionRuntimeScope.java").read_text(encoding="utf-8")
+        scope_test = (ROOT / "branding" / "SessionRuntimeScopeTest.java").read_text(encoding="utf-8")
+        self.assertIn("InheritableThreadLocal<SessionRuntimeContext>", scope)
+        self.assertIn("newlyCreatedGameThreadsInheritTheirCreatingSessionContext", scope_test)
+        self.assertIn("childThreadCannotChangeItsParentThreadScope", scope_test)
+        self.assertIn("pre-existing executor threads still use wrap", (ROOT / "branding" / "SessionWorkerManager.java").read_text(encoding="utf-8"))
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
