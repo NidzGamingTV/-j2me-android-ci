@@ -23,6 +23,8 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("private void showSession(String id, String label)", JAVA)
         self.assertIn("NOT STARTED", JAVA)
         self.assertIn('"GAME ASSIGNED  /  NOT STARTED"', JAVA)
+        self.assertIn('actionButton("START GAME SESSION")', JAVA)
+        self.assertIn("RoleDeckHostActivity.createSessionIntent(activity, id, gameTitle, gamePath)", JAVA)
         self.assertIn("Live same-process MIDlet launch remains behind the worker-validation gate", JAVA)
         self.assertNotIn("MicroActivity", JAVA)
         self.assertNotIn("pauseApp", JAVA)
