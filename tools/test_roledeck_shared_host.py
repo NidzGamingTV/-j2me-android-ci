@@ -45,8 +45,9 @@ class SharedProcessHostContractTest(unittest.TestCase):
             HOST.index("seedSessionConfig(paths);", HOST.index("private void startWorker(")),
             HOST.index("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST.index("private void startWorker(")),
         )
-        self.assertIn("native library root escaped the application code cache", NATIVE_STORE)
-        self.assertIn("native worker instance directory escaped its profile directory", NATIVE_STORE)
+        self.assertIn("native library root is not a direct non-symlink child of the application code cache", NATIVE_STORE)
+        self.assertIn("File instanceDirectory = requireCanonicalChild(", NATIVE_STORE)
+        self.assertIn("File workerDirectory = requireCanonicalChild(", NATIVE_STORE)
         self.assertIn("createSessionIntent(", HOST)
         self.assertIn("controllerForIntegrationTests()", HOST)
         self.assertIn("hostProcessIdForIntegrationTests()", HOST)
