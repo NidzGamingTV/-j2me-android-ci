@@ -57,6 +57,8 @@ jobs:
           python3 tools/test_audit_worker_host_boundary.py
           python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py tools/test_roledeck_cleanroom_shell.py
           python3 tools/test_roledeck_cleanroom_shell.py
+          python3 -m py_compile tools/apply_roledeck_shared_host.py tools/test_roledeck_shared_host.py
+          python3 tools/test_roledeck_shared_host.py
           python3 tools/audit_runtime_isolation.py roledeck-engine --report "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json"
           python3 tools/audit_worker_host_boundary.py roledeck-engine --report "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json"
 
@@ -105,6 +107,8 @@ jobs:
           python3 tools/apply_roledeck_render_focus.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py
           python3 tools/apply_roledeck_cleanroom_shell.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_shared_host.py
+          python3 tools/apply_roledeck_shared_host.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -187,10 +191,10 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
-          grep -q "versionCode='108'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "versionCode='109'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "sdkVersion:'29'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
-          echo "PASS: RoleDeck package, version code 108 and Android 10/API 29 minimum"
+          echo "PASS: RoleDeck package, version code 109 and Android 10/API 29 minimum"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
