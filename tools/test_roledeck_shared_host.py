@@ -95,6 +95,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "MessageDigest.getInstance(\"SHA-256\")",
             "File workerDirectory",
             "isChildOf(root, workerDirectory)",
+            "requireCanonicalChild(",
             "destination.setWritable(false, false)",
             "workerDirectory.setWritable(false, false)",
             "SessionNativeLibraryStore.prepare(",
