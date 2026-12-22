@@ -13,11 +13,15 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn('PREFS = "roledeck_cleanroom_tabs_v1"', JAVA)
         self.assertIn("JSONArray readTabs()", JAVA)
         self.assertIn('item.put("state", "NEW")', JAVA)
+        self.assertIn('item.put("gameId", appId)', JAVA)
+        self.assertIn('item.put("gameTitle", title.trim())', JAVA)
+        self.assertIn('item.put("gamePath", path)', JAVA)
 
     def test_tab_switch_is_ui_only(self):
         self.assertIn("private void showSession(String id, String label)", JAVA)
         self.assertIn('"NOT STARTED"', JAVA)
-        self.assertIn("does not launch, pause, or stop a MIDlet", JAVA)
+        self.assertIn('"GAME ASSIGNED  /  NOT STARTED"', JAVA)
+        self.assertIn("live same-process MIDlet launch remains behind the worker-validation gate", JAVA)
         self.assertNotIn("MicroActivity", JAVA)
         self.assertNotIn("pauseApp", JAVA)
         self.assertNotIn("destroyApp", JAVA)
@@ -31,6 +35,9 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("settingsNav.setOnClickListener(v -> openSettings())", JAVA)
         self.assertNotIn("startActivity(new Intent", JAVA)
         self.assertIn("RoleDeckCleanRoomShell.attach(this);", PATCHER)
+        self.assertIn("ADAPTER_REL", PATCHER)
+        self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
+        self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", PATCHER)
 
 
 if __name__ == "__main__":
