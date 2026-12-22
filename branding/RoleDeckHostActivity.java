@@ -516,6 +516,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
                 throw failure;
             }
         } catch (Exception failure) {
+            SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
             statusView.setText("Unable to start " + gameTitle + ": " + failure.getMessage());
         }
     }
@@ -577,6 +578,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             hostTitleView.setText("ROLEDECK SESSION HOST");
             showStopButton(false);
         } catch (RuntimeException failure) {
+            SessionWorkerRecoveryStore.markFailed(this, currentProfileId, failure.getMessage());
             statusView.setText("Unable to stop session: " + failure.getMessage());
         }
     }
