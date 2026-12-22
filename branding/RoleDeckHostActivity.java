@@ -10,6 +10,7 @@ import android.widget.Toast;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -303,11 +304,16 @@ public final class RoleDeckHostActivity extends MicroActivity {
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
             LaunchSpec spec = prepareWorkerLaunch(profileId, new File(gameDirectory), mainClassName);
             SessionWorkerClassLoader workerLoader = createWorkerLoader(paths);
-            controller.createAndRegisterWorker(workerLoader, spec);
-            controller.select(profileId);
             LIVE_PROFILE_IDS.add(profileId);
-            RoleDeckKeepAliveService.ensureStarted(this);
-            showRunningSession(profileId);
+            try {
+                controller.createAndRegisterWorker(workerLoader, spec);
+                controller.select(profileId);
+                RoleDeckKeepAliveService.ensureStarted(this);
+                showRunningSession(profileId);
+            } catch (Exception failure) {
+                LIVE_PROFILE_IDS.remove(profileId);
+                throw failure;
+            }
         } catch (Exception failure) {
             statusView.setText("Unable to start " + gameTitle + ": " + failure.getMessage());
         }
