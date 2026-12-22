@@ -1,7 +1,7 @@
 # RoleDeck Parallel Phase Progress
 
 **Branch:** `feature/roledeck-nro-cleanroom`  
-**Preview version target:** 108  
+**Preview version target:** 109  
 **Baseline:** Run #298, commit `3d75a23bcf8a786d52b3221928ba9c8e03ae6089`  
 **Updated:** 2026-12-22
 
@@ -30,13 +30,13 @@ Added `SessionWorkerClassLoaderArtTest` to the Android instrumentation source se
 
 The same test explicitly verifies a known blocker: `ru.playsoftware.j2meloader.config.Config` is still parent-loaded and shared by both workers. That global must be moved behind a worker-scoped facade or otherwise isolated before live worker launch is enabled.
 
-CI compiles the Android instrumentation test but does not execute it on an emulator/device. A successful compile is not an ART isolation pass.
+CI compiles/packages the Android instrumentation tests but does not execute them on an emulator/device. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
 
 ## Phase 3 — Multi-MIDlet host and lifecycle
 
-**Status: HOST/BRIDGE PRIMITIVES, CHILD WORKER FACTORY FOUNDATION, AND MOCK-WORKER TESTS EXIST; REAL MIDLET INTEGRATION NOT TESTED**
+**Status: DEFAULT-PROCESS HOST ACTIVITY SCAFFOLD AND CHILD WORKER FACTORY FOUNDATION ADDED; LIVE MIDLET LAUNCH NOT ENABLED**
 
-The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostController, WorkerManager, child ClassLoader policy, worker lifecycle helper, per-profile path resolver, and mock-worker tests.
+The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostController, WorkerManager, child ClassLoader policy, worker lifecycle helper, per-profile path resolver, a default-process RoleDeckHostActivity scaffold, and mock-worker tests. The legacy manifest MicroActivity remains declared in :midlet; the new host component has no process override and inherits the app's default process.
 
 Next implementation gates:
 1. Implement a concrete child-loaded J2ME WorkerFactory backed by a worker-owned MicroLoader/MIDlet lifecycle.
@@ -44,7 +44,7 @@ Next implementation gates:
 3. Ensure Display, EventQueue, MicroLoader, MidletThread, ContextHolder, system properties, RMS, game files, audio/GL/native callbacks, and teardown are isolated.
 4. Test two real MIDlets in one Android process, render/input focus, repeated tab switching, and worker-local Stop on Android ART.
 
-The new Session tab is not yet wired to create that real worker. The factory is compiled as a foundation only; there is no launch button route or shared-process host Activity/session registry connection yet. The existing Profile/RoleSlot route stays available as fallback.
+The new Session tab is not yet wired to create that real worker. The shared host Activity installs the parent worker controller but shows a safe landing page only; its worker launch route is still gated. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization and accepts an automatic MIDlet selection only for single-MIDlet games. Multi-MIDlet games require an explicit selection. The existing Profile/RoleSlot route stays available as fallback.
 
 ## Phase 4 — Memory, thermal, and background safeguards
 
@@ -75,4 +75,4 @@ The next GitHub Actions run is expected to:
 - Compile (but not execute) the ART instrumentation test.
 - Build and validate the universal Open Debug APK.
 
-The physical-device test is still required for UI interaction, actual assignment persistence, and all live MIDlet/worker behavior.
+The physical-device test is still required for UI interaction, actual assignment persistence, process identity, ART class loading, and all live MIDlet/worker behavior.
