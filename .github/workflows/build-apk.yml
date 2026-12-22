@@ -166,10 +166,29 @@ jobs:
           test -n "$EMULATOR"
           test -x "$ADB"
 
-          printf 'no\n' | "$AVDMANAGER" create avd --force -n roledeck-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          # Force avdmanager and emulator to use the same per-run AVD directory.
+          AVD_USER_HOME="$RUNNER_TEMP/android-user-home"
+          export ANDROID_USER_HOME="$AVD_USER_HOME"
+          export ANDROID_EMULATOR_HOME="$AVD_USER_HOME"
+          export ANDROID_AVD_HOME="$AVD_USER_HOME/avd"
+          export ANDROID_SDK_HOME="$RUNNER_TEMP"
+          mkdir -p "$ANDROID_AVD_HOME"
+
+          printf 'no\n' | "$AVDMANAGER" create avd --force \
+            -n roledeck-ci \
+            -p "$ANDROID_AVD_HOME/roledeck-ci.avd" \
+            -k "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_2"
+          "$AVDMANAGER" list avd
+          if [ ! -f "$ANDROID_AVD_HOME/roledeck-ci.ini" ]; then
+            echo "::error::avdmanager did not create roledeck-ci.ini in $ANDROID_AVD_HOME"
+            find "$AVD_USER_HOME" -maxdepth 4 -type f -name 'roledeck-ci.ini' -print || true
+            exit 1
+          fi
+          "$EMULATOR" -list-avds
           "$ADB" start-server
 
-          nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
+          nohup "$EMULATOR" -avd-dir "$ANDROID_AVD_HOME" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
             > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
           EMULATOR_PID=$!
