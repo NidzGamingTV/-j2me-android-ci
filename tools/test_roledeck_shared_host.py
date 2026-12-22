@@ -82,6 +82,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "roledeck-native-libs",
             "MessageDigest.getInstance(\"SHA-256\")",
             "workerDirectory.getAbsolutePath()",
+            "destination.setWritable(false, false)",
+            "workerDirectory.setWritable(false, false)",
             "SessionNativeLibraryStore.prepare(",
             "String workerInstanceId",
         ):
