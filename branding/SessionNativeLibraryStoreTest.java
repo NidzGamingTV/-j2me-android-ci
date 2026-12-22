@@ -24,8 +24,10 @@ public final class SessionNativeLibraryStoreTest {
             write(new File(source, "libm3g.so"), "m3g-library-v1");
 
             byte[] original = Files.readAllBytes(new File(source, "libm3g.so").toPath());
-            File workerA = SessionNativeLibraryStore.prepare(source, cache, "session-a");
-            File workerB = SessionNativeLibraryStore.prepare(source, cache, "session-b");
+            File workerA = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-a");
+            File workerB = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-b");
 
             assertNotEquals(workerA.getCanonicalPath(), workerB.getCanonicalPath());
             assertArrayEquals(original,
@@ -36,7 +38,8 @@ public final class SessionNativeLibraryStoreTest {
                 Files.readAllBytes(new File(source, "libm3g.so").toPath()));
 
             write(new File(source, "libm3g.so"), "m3g-library-v2");
-            File updatedA = SessionNativeLibraryStore.prepare(source, cache, "session-a");
+            File updatedA = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-c");
             assertNotEquals(workerA.getCanonicalPath(), updatedA.getCanonicalPath());
             assertArrayEquals(original,
                 Files.readAllBytes(new File(workerA, "libm3g.so").toPath()));
