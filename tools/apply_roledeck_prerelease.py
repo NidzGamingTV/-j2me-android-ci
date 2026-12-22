@@ -78,6 +78,7 @@ def main() -> int:
     app_class_loader = java / "javax/microedition/shell/AppClassLoader.java"
     midlet_system = java / "javax/microedition/shell/MidletSystem.java"
     midlet_api = java / "javax/microedition/midlet/MIDlet.java"
+    canvas = java / "javax/microedition/lcdui/Canvas.java"
     siemens_file = java / "com/siemens/mp/io/File.java"
     android_method_visitor = root / "dexlib/src/main/java/org/microemu/android/asm/AndroidMethodVisitor.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
@@ -628,6 +629,30 @@ def main() -> int:
         'java.net.Socket rawSocket = SessionNetworkProxy.openSocket(host, port);\n'
         '\t\t\tsocket = factory.createSocket(rawSocket, host, port, true);',
         "Route J2ME TLS sockets through DIRECT or SOCKS and preserve TLS layering",
+    )
+
+    # Enforce a user-selected per-session frame cap without replacing the
+    # existing per-game FPS setting. The stricter positive limit wins.
+    replace_once(
+        canvas,
+        '\tprivate void limitFps() {\n'
+        '\t\tif (fpsLimit <= 0) return;',
+        '\tprivate void limitFps() {\n'
+        '\t\tint effectiveFps = fpsLimit;\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext fpsContext =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tif (fpsContext != null && fpsContext.maxFps() > 0) {\n'
+        '\t\t\teffectiveFps = effectiveFps > 0\n'
+        '\t\t\t\t? Math.min(effectiveFps, fpsContext.maxFps()) : fpsContext.maxFps();\n'
+        '\t\t}\n'
+        '\t\tif (effectiveFps <= 0) return;',
+        "Apply a bounded per-session FPS cap over the game configuration",
+    )
+    replace_once(
+        canvas,
+        'long millis = (1000 / fpsLimit) - (System.currentTimeMillis() - lastFrameTime);',
+        'long millis = (1000 / effectiveFps) - (System.currentTimeMillis() - lastFrameTime);',
+        "Use the effective Session FPS limit",
     )
 
     # Keep Config's normal global defaults for host/UI work, but resolve path
@@ -2187,6 +2212,12 @@ def main() -> int:
     if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
     network_proxy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNetworkProxy.java").read_text(encoding="utf-8")
+    canvas_runtime_source = canvas.read_text(encoding="utf-8")
+    for token in ("SessionRuntimeScope.current()", "fpsContext.maxFps()",
+                  "Math.min(effectiveFps, fpsContext.maxFps())",
+                  "1000 / effectiveFps"):
+        if token not in canvas_runtime_source:
+            raise RuntimeError(f"Per-session FPS limiter is missing: {token}")
     http_network_source = http_connection.read_text(encoding="utf-8")
     socket_network_source = socket_connection.read_text(encoding="utf-8")
     datagram_network_source = datagram_connection.read_text(encoding="utf-8")
