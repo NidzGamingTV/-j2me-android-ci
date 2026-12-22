@@ -6,7 +6,6 @@ import android.view.View;
 
 import java.io.File;
 import java.util.LinkedHashMap;
-import java.util.Map;
 
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Display;
