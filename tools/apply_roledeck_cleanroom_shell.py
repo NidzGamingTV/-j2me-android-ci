@@ -53,8 +53,8 @@ def apply(engine: pathlib.Path) -> None:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
     assignment_call = (
         "if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
-        "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\\n"
-        "                    " + launch_call + "\\n"
+        "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\n"
+        "                    " + launch_call + "\n"
         "                }"
     )
     if "RoleDeckCleanRoomShell.trySelectGame(" not in adapter_text:
