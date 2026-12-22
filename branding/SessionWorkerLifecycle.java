@@ -20,6 +20,7 @@ public final class SessionWorkerLifecycle {
     private static volatile String profileId;
     private static volatile boolean workerMode;
     private static volatile boolean hostVisible = true;
+    private static volatile boolean renderEnabled;
     private static boolean destructionReported;
 
     private SessionWorkerLifecycle() { }
@@ -41,6 +42,7 @@ public final class SessionWorkerLifecycle {
             host = callbackHost;
             destructionReported = false;
             hostVisible = true;
+            renderEnabled = false;
             workerMode = true;
         }
         try {
@@ -110,8 +112,17 @@ public final class SessionWorkerLifecycle {
         if (workerMode) hostVisible = visible;
     }
 
+    /** Render focus is independent of MIDlet lifecycle and host visibility. */
+    public static void setRenderEnabled(boolean enabled) {
+        if (workerMode) renderEnabled = enabled;
+    }
+
+    public static boolean isRenderEnabled() {
+        return !workerMode || renderEnabled;
+    }
+
     public static boolean isHostVisible() {
-        return !workerMode || hostVisible;
+        return !workerMode || (hostVisible && renderEnabled);
     }
 
     /** Publish the current child Displayable's Android View without crossing its type. */
@@ -207,6 +218,7 @@ public final class SessionWorkerLifecycle {
             profileId = null;
             workerMode = false;
             hostVisible = true;
+            renderEnabled = false;
             destructionReported = false;
         }
     }
