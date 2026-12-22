@@ -17,6 +17,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("Shared-process host initialized", HOST)
         self.assertIn("Live worker launch remains disabled", HOST)
         self.assertIn("prepareWorkerLaunch(", HOST)
+        self.assertIn("select a MIDlet class before preparing the worker", HOST)
         self.assertNotIn("createAndRegisterWorker(", HOST)
 
     def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
@@ -39,7 +40,6 @@ class SharedProcessHostContractTest(unittest.TestCase):
             FACTORY.index("SessionWorkerLifecycle.bind(profileId(), host);"),
             FACTORY.index("new MicroLoader("),
         )
-        self.assertIn('private static final String FIRST_MIDLET = "@first";', FACTORY)
 
 
 if __name__ == "__main__":
