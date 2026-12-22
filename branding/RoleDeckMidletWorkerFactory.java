@@ -34,10 +34,6 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
     }
 
     /**
-     * Inspect the MIDlet descriptor using a temporary worker-local runtime.
-     * Returns alternating class-name/title strings and never starts a MIDlet.
-     */
-    /**
      * Read MIDlet descriptor entries without initializing Display, Graphics3D,
      * ContextHolder, or starting a worker lifecycle.
      */
