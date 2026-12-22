@@ -32,6 +32,10 @@ public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHo
         return runtimeContext;
     }
 
+    ClassLoader workerClassLoader() {
+        return worker.getClass().getClassLoader();
+    }
+
     @Override public View renderSurface() {
         final View[] surface = new View[1];
         SessionRuntimeScope.run(runtimeContext, () -> surface[0] = worker.renderSurface());
