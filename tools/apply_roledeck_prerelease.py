@@ -91,6 +91,10 @@ def main() -> int:
     eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
     player_listener_cpp = root / "app/src/main/cpp/mmapi_common/src/PlayerListener.cpp"
     player_listener_h = root / "app/src/main/cpp/mmapi_common/include/mmapi/PlayerListener.h"
+    http_connection = java / "org/microemu/cldc/http/Connection.java"
+    socket_connection = java / "org/microemu/cldc/socket/Connection.java"
+    datagram_connection = java / "org/microemu/cldc/datagram/Connection.java"
+    ssl_connection = java / "org/microemu/cldc/ssl/Connection.java"
 
     if not gradle.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -548,6 +552,83 @@ def main() -> int:
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePaths.java")
     copy_template(root, templates, "SessionWorkerProfilePathsTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePathsTest.java")
+
+    copy_template(root, templates, "SessionNetworkProxy.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionNetworkProxy.java")
+    copy_template(root, templates, "SessionNetworkProxyTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionNetworkProxyTest.java")
+
+    # Route J2ME HTTP/HTTPS through the current worker context without changing
+    # process-wide ProxySelector state. Unsupported raw HTTP-proxy sockets and
+    # UDP fail closed; SOCKS supports outbound TCP only.
+    replace_once(
+        http_connection,
+        '\t\tcn = url.openConnection();',
+        '\t\tcn = ru.playsoftware.j2meloader.sessions.SessionNetworkProxy.openConnection(url);',
+        "Route HTTP/HTTPS connection creation through the Session proxy",
+    )
+    replace_once(
+        http_connection,
+        '\t\t\t\tcnOut = cn.getURL().openConnection();',
+        '\t\t\t\tcnOut = ru.playsoftware.j2meloader.sessions.SessionNetworkProxy.openConnection(cn.getURL());',
+        "Route secondary HTTP POST connection creation through the Session proxy",
+    )
+    replace_once(
+        socket_connection,
+        'import org.microemu.microedition.io.ConnectionImplementation;',
+        'import org.microemu.microedition.io.ConnectionImplementation;\n'
+        'import ru.playsoftware.j2meloader.sessions.SessionNetworkProxy;',
+        "Make the J2ME socket connection use the scoped proxy helper",
+    )
+    replace_once(
+        socket_connection,
+        'return new SocketConnection(host, port);',
+        'return new SocketConnection(SessionNetworkProxy.openSocket(host, port));',
+        "Route outbound J2ME TCP sockets through DIRECT or SOCKS",
+    )
+    replace_once(
+        socket_connection,
+        '} else {\n'
+        '\t\t\tif (port == -1) {\n'
+        '\t\t\t\treturn new ServerSocketConnection();',
+        '} else {\n'
+        '\t\t\tSessionNetworkProxy.requireServerSocketDirect();\n'
+        '\t\t\tif (port == -1) {\n'
+        '\t\t\t\treturn new ServerSocketConnection();',
+        "Fail closed for inbound J2ME server sockets when a proxy is configured",
+    )
+    replace_once(
+        datagram_connection,
+        'import org.microemu.microedition.io.ConnectionImplementation;',
+        'import org.microemu.microedition.io.ConnectionImplementation;\n'
+        'import ru.playsoftware.j2meloader.sessions.SessionNetworkProxy;',
+        "Make the J2ME datagram connection aware of the current Session proxy",
+    )
+    replace_once(
+        datagram_connection,
+        '\t\tif (!org.microemu.cldc.http.Connection.isAllowNetworkConnection()) {\n'
+        '\t\t\tthrow new IOException("No network");\n'
+        '\t\t}\n',
+        '\t\tif (!org.microemu.cldc.http.Connection.isAllowNetworkConnection()) {\n'
+        '\t\t\tthrow new IOException("No network");\n'
+        '\t\t}\n'
+        '\t\tSessionNetworkProxy.requireDatagramDirect();\n',
+        "Block UDP when a Session proxy is configured rather than leaking direct traffic",
+    )
+    replace_once(
+        ssl_connection,
+        'import org.microemu.microedition.io.ConnectionImplementation;',
+        'import org.microemu.microedition.io.ConnectionImplementation;\n'
+        'import ru.playsoftware.j2meloader.sessions.SessionNetworkProxy;',
+        "Make J2ME SSL sockets use the Session network policy",
+    )
+    replace_once(
+        ssl_connection,
+        'socket = factory.createSocket(host, port);',
+        'java.net.Socket rawSocket = SessionNetworkProxy.openSocket(host, port);\n'
+        '\t\t\tsocket = factory.createSocket(rawSocket, host, port, true);',
+        "Route J2ME TLS sockets through DIRECT or SOCKS and preserve TLS layering",
+    )
 
     # Keep Config's normal global defaults for host/UI work, but resolve path
     # getters from the current worker scope when a runtime callback is bound.
@@ -2105,6 +2186,28 @@ def main() -> int:
         raise RuntimeError("MicroLoader cache directory is still shared across workers")
     if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
+    network_proxy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNetworkProxy.java").read_text(encoding="utf-8")
+    http_network_source = http_connection.read_text(encoding="utf-8")
+    socket_network_source = socket_connection.read_text(encoding="utf-8")
+    datagram_network_source = datagram_connection.read_text(encoding="utf-8")
+    ssl_network_source = ssl_connection.read_text(encoding="utf-8")
+    for token in ("SessionRuntimeScope.current()", "Proxy.Type.HTTP", "Proxy.Type.SOCKS",
+                  "url.openConnection(proxy)", "InetSocketAddress.createUnresolved",
+                  "Datagram/UDP connections are blocked"):
+        if token not in network_proxy_source:
+            raise RuntimeError(f"Session network proxy helper is missing: {token}")
+    for token in ("SessionNetworkProxy.openConnection(url)",
+                  "SessionNetworkProxy.openConnection(cn.getURL())"):
+        if token not in http_network_source:
+            raise RuntimeError(f"HTTP connection is not using its Session proxy: {token}")
+    for token in ("SessionNetworkProxy.openSocket(host, port)",
+                  "SessionNetworkProxy.requireServerSocketDirect()"):
+        if token not in socket_network_source:
+            raise RuntimeError(f"Raw TCP socket policy is missing: {token}")
+    if "SessionNetworkProxy.requireDatagramDirect()" not in datagram_network_source:
+        raise RuntimeError("UDP is not blocked for a proxied Session")
+    if "SessionNetworkProxy.openSocket(host, port)" not in ssl_network_source:
+        raise RuntimeError("TLS sockets are not using the SOCKS Session route")
     native_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStore.java").read_text(encoding="utf-8")
     roledeck_host_template = templates / "RoleDeckHostActivity.java"
     if not roledeck_host_template.is_file():
