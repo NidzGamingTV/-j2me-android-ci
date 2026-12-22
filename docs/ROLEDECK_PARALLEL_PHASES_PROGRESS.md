@@ -41,7 +41,7 @@ The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostContr
 Implemented in source:
 - Child-loaded RoleDeckMidletWorkerFactory creates a worker-owned MicroLoader and MIDlet lifecycle.
 - Session tab assignment resolves to a per-session LaunchSpec; multi-MIDlet games use an explicit chooser.
-- SessionRuntimeContext scopes MicroLoader descriptor inspection, config, property, RMS, files, cache and worker callbacks.
+- SessionRuntimeContext scopes MicroLoader descriptor inspection, config, property, RMS, files, cache and worker callbacks. Newly created game threads inherit their creating worker's immutable context; pre-existing shared executor threads remain explicitly wrapped.
 - Display/EventQueue/MIDlet lifecycle, ContextHolder activity handoff, MMAPI callbacks, per-player audio state, and M3G classes use worker-local Java classes.
 - Every worker ClassLoader receives its own SHA-256-verified, read-only JNI library directory, unique to that worker instance; the installed APK libraries are never modified.
 - The host uses an explicit debug-only Enable Live Session Preview switch. It defaults off, has no app-start auto-launch, and only retries the Session the user explicitly opened.
