@@ -2106,7 +2106,10 @@ def main() -> int:
     if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
     native_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStore.java").read_text(encoding="utf-8")
-    if "SessionNativeLibraryStore.prepare(" not in (root / "app/src/main/java/ru/playsoftware/j2meloader/sessions/RoleDeckHostActivity.java").read_text(encoding="utf-8"):
+    roledeck_host_template = templates / "RoleDeckHostActivity.java"
+    if not roledeck_host_template.is_file():
+        raise FileNotFoundError(f"Missing shared-process RoleDeck host template: {roledeck_host_template}")
+    if "SessionNativeLibraryStore.prepare(" not in roledeck_host_template.read_text(encoding="utf-8"):
         raise RuntimeError("live worker host is still using the shared APK native library directory")
     for token in ("roledeck-native-libs", "MessageDigest.getInstance(\"SHA-256\")",
                   "File workerDirectory", "isChildOf(root, workerDirectory)",
