@@ -16,24 +16,12 @@ import java.io.File;
  * the active runtime until the host/worker bridge integration is complete.
  */
 public final class SessionWorkerClassLoader extends DexClassLoader {
-    public SessionWorkerClassLoader(File gameDex, File engineApk, File optimizedDirectory,
-                                    String nativeLibraryPath, ClassLoader parent) {
+    private SessionWorkerClassLoader(File gameDex, File engineApk, File optimizedDirectory,
+                                     String nativeLibraryPath, ClassLoader parent) {
         super(buildDexPath(gameDex, engineApk),
             prepareOptimizedDirectory(optimizedDirectory),
             nativeLibraryPath,
             requireParent(parent));
-    }
-
-    public static SessionWorkerClassLoader forProfile(Context context, File gameDex,
-                                                       File optimizedDirectory,
-                                                       ClassLoader parent) {
-        if (context == null) throw new IllegalArgumentException("context is null");
-        ApplicationInfo app = context.getApplicationInfo();
-        if (app == null || app.sourceDir == null) {
-            throw new IllegalStateException("installed RoleDeck APK path is unavailable");
-        }
-        return forProfile(context, gameDex, optimizedDirectory,
-            new File(app.nativeLibraryDir), parent);
     }
 
     public static SessionWorkerClassLoader forProfile(Context context, File gameDex,
