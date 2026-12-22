@@ -187,6 +187,12 @@ public final class SessionWorkerHostController
         return manager.worker(normalize(profileId)) != null;
     }
 
+    ClassLoader workerClassLoader(String profileId) {
+        SessionWorker worker = manager.worker(normalize(profileId));
+        if (!(worker instanceof SessionWorkerHandle)) return null;
+        return ((SessionWorkerHandle) worker).workerClassLoader();
+    }
+
     /** Parent-safe Host SPI used for temporary MIDlet descriptor inspection. */
     public SessionWorkerBridge.Host runtimeHost() {
         return router;
