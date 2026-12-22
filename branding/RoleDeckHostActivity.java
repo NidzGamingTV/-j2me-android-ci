@@ -356,7 +356,16 @@ public final class RoleDeckHostActivity extends MicroActivity {
                 RoleDeckKeepAliveService.ensureStarted(this);
                 showRunningSession(profileId);
             } catch (Exception failure) {
-                LIVE_PROFILE_IDS.remove(profileId);
+                if (controller.containsWorker(profileId)) {
+                    try {
+                        controller.stop(profileId);
+                    } catch (RuntimeException cleanupFailure) {
+                        failure.addSuppressed(cleanupFailure);
+                    }
+                }
+                if (!controller.containsWorker(profileId)) {
+                    LIVE_PROFILE_IDS.remove(profileId);
+                }
                 throw failure;
             }
         } catch (Exception failure) {
@@ -413,6 +422,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
         if (controller == null || currentProfileId == null) return;
         try {
             controller.stop(currentProfileId);
+            LIVE_PROFILE_IDS.remove(currentProfileId);
+            RoleDeckKeepAliveService.refresh(this);
             statusView.setText("Stop requested for session " + currentProfileId + ".");
             hostTitleView.setText("ROLEDECK SESSION HOST");
             showStopButton(false);
