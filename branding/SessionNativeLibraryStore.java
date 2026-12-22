@@ -39,9 +39,10 @@ public final class SessionNativeLibraryStore {
         Arrays.sort(libraries, (left, right) -> left.getName().compareTo(right.getName()));
 
         String version = manifestDigest(libraries);
-        File root = new File(cache, DIRECTORY_NAME).getCanonicalFile();
-        if (!cache.equals(root.getParentFile())) {
-            throw new IOException("native library root escaped the application code cache");
+        File rootCandidate = new File(cache, DIRECTORY_NAME).getAbsoluteFile();
+        File root = rootCandidate.getCanonicalFile();
+        if (!rootCandidate.equals(root) || !cache.equals(root.getParentFile())) {
+            throw new IOException("native library root is not a direct non-symlink child of the application code cache");
         }
         ensureDirectory(root, "native library root");
 
