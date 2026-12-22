@@ -26,8 +26,8 @@ public final class SessionNativeLibraryStore {
             File sourceNativeDirectory, File codeCacheDirectory,
             String profileId, String workerInstanceId)
             throws IOException {
-        requireProfileId(profileId);
-        requireProfileId(workerInstanceId);
+        requireIdentifier("profileId", profileId);
+        requireIdentifier("workerInstanceId", workerInstanceId);
         File source = requireDirectory("source native library directory", sourceNativeDirectory);
         File cache = requireDirectory("code cache directory", codeCacheDirectory);
 
@@ -45,22 +45,15 @@ public final class SessionNativeLibraryStore {
         }
         ensureDirectory(root, "native library root");
 
-        File profileDirectory = new File(root, profileId).getCanonicalFile();
-        if (!isChildOf(root, profileDirectory)) {
-            throw new IOException("native profile directory escaped the native library root");
-        }
+        File profileDirectory = requireCanonicalChild(root, profileId, "native profile directory");
         ensureDirectory(profileDirectory, "native profile directory");
 
-        File instanceDirectory = new File(profileDirectory, workerInstanceId).getCanonicalFile();
-        if (!isChildOf(profileDirectory, instanceDirectory)) {
-            throw new IOException("native worker instance directory escaped its profile directory");
-        }
+        File instanceDirectory = requireCanonicalChild(
+            profileDirectory, workerInstanceId, "native worker instance directory");
         ensureDirectory(instanceDirectory, "native worker instance directory");
 
-        File workerDirectory = new File(instanceDirectory, version).getCanonicalFile();
-        if (!isChildOf(instanceDirectory, workerDirectory)) {
-            throw new IOException("native worker directory escaped its immutable version directory");
-        }
+        File workerDirectory = requireCanonicalChild(
+            instanceDirectory, version, "native immutable version directory");
         if (!workerDirectory.isDirectory() && !workerDirectory.mkdirs()) {
             throw new IOException("Unable to create native worker directory: " + workerDirectory);
         }
@@ -83,6 +76,16 @@ public final class SessionNativeLibraryStore {
             throw new IOException("Unable to lock native library directory after verification: " + workerDirectory);
         }
         return workerDirectory;
+    }
+
+    private static File requireCanonicalChild(File parent, String name, String label)
+            throws IOException {
+        File candidate = new File(parent, name).getAbsoluteFile();
+        File canonical = candidate.getCanonicalFile();
+        if (!candidate.equals(canonical) || !isChildOf(parent, canonical)) {
+            throw new IOException(label + " is not a unique direct child of its parent");
+        }
+        return canonical;
     }
 
     private static void ensureDirectory(File directory, String label) throws IOException {
@@ -186,9 +189,10 @@ public final class SessionNativeLibraryStore {
         return child.getPath().startsWith(prefix);
     }
 
-    private static void requireProfileId(String value) {
+    private static void requireIdentifier(String label, String value) {
         if (value == null || !value.matches("[A-Za-z0-9_-]{1,64}")) {
-            throw new IllegalArgumentException("profileId must contain 1–64 safe identifier characters");
+            throw new IllegalArgumentException(
+                label + " must contain 1–64 safe identifier characters");
         }
     }
 }
