@@ -32,6 +32,10 @@ public final class SessionNativeLibraryStoreTest {
             assertNotEquals(workerA.getCanonicalPath(), workerB.getCanonicalPath());
             assertArrayEquals(original,
                 Files.readAllBytes(new File(workerA, "libm3g.so").toPath()));
+            assertTrue("worker native library must be read-only",
+                !new File(workerA, "libm3g.so").canWrite());
+            assertTrue("worker native directory must be locked",
+                !workerA.canWrite());
             assertArrayEquals(original,
                 Files.readAllBytes(new File(workerB, "libm3g.so").toPath()));
             assertArrayEquals(original,
