@@ -70,6 +70,13 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             SessionWorkerProfilePaths pathsA = resolve("session-a", root, gameA);
             SessionWorkerProfilePaths pathsB = resolve("session-b", root, gameB);
+            File nativeA = SessionNativeLibraryStore.prepare(
+                new File(host.getApplicationInfo().nativeLibraryDir),
+                host.getCodeCacheDir(), "session-a");
+            File nativeB = SessionNativeLibraryStore.prepare(
+                new File(host.getApplicationInfo().nativeLibraryDir),
+                host.getCodeCacheDir(), "session-b");
+            assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
             SessionWorkerClassLoader loaderA = createLoader(host, pathsA);
             SessionWorkerClassLoader loaderB = createLoader(host, pathsB);
             SessionWorkerBridge.LaunchSpec specA = launchSpec(host, pathsA);
@@ -219,8 +226,12 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
     private static SessionWorkerClassLoader createLoader(
             RoleDeckHostActivity host, SessionWorkerProfilePaths paths) throws Exception {
         File optimized = paths.optimizedDirectory(host.getCodeCacheDir());
+        File nativeDirectory = SessionNativeLibraryStore.prepare(
+            new File(host.getApplicationInfo().nativeLibraryDir),
+            host.getCodeCacheDir(),
+            paths.profileId());
         return SessionWorkerClassLoader.forProfile(
-            host, paths.gameDexFile(), optimized, host.getClassLoader());
+            host, paths.gameDexFile(), optimized, nativeDirectory, host.getClassLoader());
     }
 
     private static SessionWorkerBridge.LaunchSpec launchSpec(
