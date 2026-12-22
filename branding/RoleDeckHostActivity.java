@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.microedition.shell.MicroActivity;
@@ -318,7 +319,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         try {
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
-            SessionWorkerClassLoader inspectionLoader = createWorkerLoader(paths);
+            String inspectionInstanceId = UUID.randomUUID().toString();
+            SessionWorkerClassLoader inspectionLoader = createWorkerLoader(
+                paths, inspectionInstanceId);
             String[] midlets = inspectMidlets(
                 inspectionLoader, profileId, gameDirectory);
             if (midlets.length == 0 || midlets.length % 2 != 0) {
