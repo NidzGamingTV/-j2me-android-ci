@@ -2,6 +2,11 @@ package ru.playsoftware.j2meloader.sessions;
 
 import android.content.Context;
 import android.content.Intent;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.os.Debug;
+import android.os.PowerManager;
+import android.widget.Toast;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -15,9 +20,13 @@ import androidx.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.microedition.shell.MicroActivity;
 
+import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.MainActivity;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge.LaunchSpec;
@@ -30,10 +39,17 @@ import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge.LaunchSpec;
  * default process. It owns the worker controller but does not start MIDlets.
  */
 public final class RoleDeckHostActivity extends MicroActivity {
-    private static final String EXTRA_PROFILE_ID = "roledeck.host.profile_id";
-    private static final String EXTRA_GAME_DIRECTORY = "roledeck.host.game_directory";
+    public static final String EXTRA_PROFILE_ID = "roledeck.host.profile_id";
+    public static final String EXTRA_GAME_DIRECTORY = "roledeck.host.game_directory";
+    public static final String EXTRA_GAME_TITLE = "roledeck.host.game_title";
     private static final String EXTRA_MIDLET_CLASS = "roledeck.host.midlet_class";
     private static final String EXTRA_PREPARE_ONLY = "roledeck.host.prepare_only";
+
+    private static final String WORKER_PREFS = "roledeck_worker_runtime";
+    private static final String PREF_ENABLE_LIVE_WORKERS = "enable_experimental_workers";
+    private static final int MAX_LIVE_WORKERS = 8;
+    private static final long DEFAULT_WORKER_PSS_KB = 128L * 1024L;
+    private static final Set<String> LIVE_PROFILE_IDS = ConcurrentHashMap.newKeySet();
 
     private static final String FACTORY_CLASS =
         "javax.microedition.shell.RoleDeckMidletWorkerFactory";
@@ -43,11 +59,29 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     private SessionWorkerHostController controller;
     private TextView statusView;
+    private TextView stopButton;
+    private String currentProfileId;
+    private String currentGameDirectory;
+    private String currentGameTitle;
 
     public static Intent createHostIntent(Context context) {
         Intent intent = new Intent(context, RoleDeckHostActivity.class);
         intent.putExtra(MicroActivity.EXTRA_ROLEDECK_HOST_MODE, true);
         return intent;
+    }
+
+    public static Intent createSessionIntent(
+            Context context, String profileId, String gameTitle, String gameDirectory) {
+        Intent intent = createHostIntent(context);
+        intent.putExtra(EXTRA_PROFILE_ID, profileId);
+        intent.putExtra(EXTRA_GAME_TITLE, gameTitle);
+        intent.putExtra(EXTRA_GAME_DIRECTORY, gameDirectory);
+        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return intent;
+    }
+
+    public static int liveWorkerCount() {
+        return LIVE_PROFILE_IDS.size();
     }
 
     @Override
@@ -61,6 +95,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         controller = installWorkerHostController(new SessionWorkerManager());
         renderHostLanding();
+        processSessionRequest(hostIntent);
         processExplicitPrepareRequest(hostIntent);
     }
 
@@ -107,12 +142,27 @@ public final class RoleDeckHostActivity extends MicroActivity {
         back.setBackground(background);
         back.setOnClickListener(v -> returnToManager());
 
+        stopButton = new TextView(this);
+        stopButton.setText("STOP THIS SESSION");
+        stopButton.setTextColor(Color.WHITE);
+        stopButton.setTextSize(11);
+        stopButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        stopButton.setGravity(Gravity.CENTER);
+        stopButton.setPadding(dp(18), dp(13), dp(18), dp(13));
+        stopButton.setBackground(roundBackground(0xFFB91C1C, 12));
+        stopButton.setVisibility(View.GONE);
+        stopButton.setOnClickListener(v -> stopCurrentWorker());
+
         panel.addView(title, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(statusView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(back, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stopParams.topMargin = dp(12);
+        panel.addView(stopButton, stopParams);
         binding.displayableContainer.addView(panel,
             new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -149,6 +199,185 @@ public final class RoleDeckHostActivity extends MicroActivity {
             getApplicationInfo().nativeLibraryDir);
     }
 
+    private SessionWorkerProfilePaths resolvePaths(String profileId, String gameDirectory)
+            throws IOException {
+        return SessionWorkerProfilePaths.resolve(
+            profileId, new File(Config.getEmulatorDir()), new File(gameDirectory));
+    }
+
+    private SessionWorkerClassLoader createWorkerLoader(SessionWorkerProfilePaths paths)
+            throws IOException {
+        File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
+        return SessionWorkerClassLoader.forProfile(
+            this, paths.gameDexFile(), optimizedDirectory, getClassLoader());
+    }
+
+    private String[] inspectMidlets(
+            SessionWorkerClassLoader workerLoader, String profileId, String gameDirectory,
+            SessionRuntimeContext runtimeContext) throws Exception {
+        Class<?> factory = Class.forName(FACTORY_CLASS, true, workerLoader);
+        Method method = factory.getMethod(
+            "listMidlets", String.class, String.class, SessionWorkerBridge.Host.class);
+        Object result = SessionRuntimeScope.call(runtimeContext,
+            () -> method.invoke(null, profileId, gameDirectory, controller));
+        return (String[]) result;
+    }
+
+    private void processSessionRequest(Intent intent) {
+        if (intent == null) return;
+        String profileId = intent.getStringExtra(EXTRA_PROFILE_ID);
+        String gameDirectory = intent.getStringExtra(EXTRA_GAME_DIRECTORY);
+        String gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE);
+        if (profileId == null || profileId.trim().isEmpty()
+                || gameDirectory == null || gameDirectory.trim().isEmpty()) return;
+
+        currentProfileId = profileId;
+        currentGameDirectory = gameDirectory;
+        currentGameTitle = gameTitle == null ? "Java Game" : gameTitle;
+
+        if (controller.containsWorker(profileId)) {
+            controller.select(profileId);
+            showRunningSession(profileId);
+            return;
+        }
+
+        if (!isLiveWorkerLaunchEnabled()) {
+            statusView.setText(
+                currentGameTitle + " is assigned to this session.\n"
+                + "Live multi-session launch is locked until the worker and device "
+                + "acceptance tests are complete.");
+            return;
+        }
+
+        try {
+            SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
+            SessionWorkerClassLoader inspectionLoader = createWorkerLoader(paths);
+            String[] midlets = inspectMidlets(
+                inspectionLoader, profileId, gameDirectory, paths.runtimeContext());
+            if (midlets.length == 0 || midlets.length % 2 != 0) {
+                throw new IllegalStateException("the assigned game has no readable MIDlet entries");
+            }
+            showMidletChooser(profileId, gameDirectory, gameTitle, midlets);
+        } catch (Exception failure) {
+            statusView.setText("Unable to inspect " + currentGameTitle + ": "
+                + failure.getMessage());
+        }
+    }
+
+    private boolean isLiveWorkerLaunchEnabled() {
+        return BuildConfig.DEBUG && getSharedPreferences(WORKER_PREFS, MODE_PRIVATE)
+            .getBoolean(PREF_ENABLE_LIVE_WORKERS, false);
+    }
+
+    private void showMidletChooser(
+            String profileId, String gameDirectory, String gameTitle, String[] midlets) {
+        int count = midlets.length / 2;
+        CharSequence[] labels = new CharSequence[count];
+        for (int i = 0; i < count; i++) {
+            String title = midlets[i * 2 + 1];
+            String className = midlets[i * 2];
+            labels[i] = title + "  (" + className + ")";
+        }
+        if (count == 1) {
+            startWorker(profileId, gameDirectory, gameTitle, midlets[0]);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Choose a MIDlet")
+            .setItems(labels, (dialog, which) ->
+                startWorker(profileId, gameDirectory, gameTitle, midlets[which * 2]))
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void startWorker(
+            String profileId, String gameDirectory, String gameTitle, String mainClassName) {
+        try {
+            SessionWorkerAdmissionPolicy.Decision decision = evaluateAdmission();
+            if (!decision.allowed()) {
+                statusView.setText("Cannot start another session: " + decision.reason()
+                    + ". Current live worker limit: " + decision.activeLimit());
+                return;
+            }
+
+            SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
+            LaunchSpec spec = prepareWorkerLaunch(profileId, new File(gameDirectory), mainClassName);
+            SessionWorkerClassLoader workerLoader = createWorkerLoader(paths);
+            controller.createAndRegisterWorker(workerLoader, spec);
+            controller.select(profileId);
+            LIVE_PROFILE_IDS.add(profileId);
+            RoleDeckKeepAliveService.ensureStarted(this);
+            showRunningSession(profileId);
+        } catch (Exception failure) {
+            statusView.setText("Unable to start " + gameTitle + ": " + failure.getMessage());
+        }
+    }
+
+    private SessionWorkerAdmissionPolicy.Decision evaluateAdmission() {
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        if (manager != null) manager.getMemoryInfo(memory);
+
+        boolean lowRam = manager != null && manager.isLowRamDevice();
+        int thermal = 0;
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                thermal = power.getCurrentThermalStatus();
+            } catch (RuntimeException ignored) {
+                thermal = 0;
+            }
+        }
+
+        int activeWorkers = controller.workerCount();
+        long pssKb = Debug.getPss();
+        long averagePss = activeWorkers == 0
+            ? DEFAULT_WORKER_PSS_KB
+            : Math.max(DEFAULT_WORKER_PSS_KB, pssKb / activeWorkers);
+
+        return SessionWorkerAdmissionPolicy.evaluate(
+            memory.totalMem,
+            memory.availMem,
+            memory.lowMemory,
+            lowRam,
+            MAX_LIVE_WORKERS,
+            activeWorkers,
+            averagePss,
+            thermal);
+    }
+
+    private void showRunningSession(String profileId) {
+        statusView.setText("RUNNING  /  " + (currentGameTitle == null ? "Java Game" : currentGameTitle)
+            + "\\nSession: " + profileId
+            + "\\nInactive sessions remain loaded while render and input focus move to the selected tab.");
+        showStopButton(true);
+    }
+
+    private void showStopButton(boolean visible) {
+        if (stopButton != null) stopButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void stopCurrentWorker() {
+        if (controller == null || currentProfileId == null) return;
+        try {
+            controller.stop(currentProfileId);
+            statusView.setText("Stop requested for session " + currentProfileId + ".");
+            showStopButton(false);
+        } catch (RuntimeException failure) {
+            statusView.setText("Unable to stop session: " + failure.getMessage());
+        }
+    }
+
+    @Override
+    public void onWorkerDestroyed(String profileId) {
+        LIVE_PROFILE_IDS.remove(profileId);
+        super.onWorkerDestroyed(profileId);
+        if (profileId.equals(currentProfileId) && statusView != null) {
+            statusView.setText("Session stopped: " + profileId);
+            showStopButton(false);
+        }
+    }
+
     private void processExplicitPrepareRequest(Intent intent) {
         if (intent == null || !intent.getBooleanExtra(EXTRA_PREPARE_ONLY, false)) return;
         String profileId = intent.getStringExtra(EXTRA_PROFILE_ID);
@@ -165,6 +394,14 @@ public final class RoleDeckHostActivity extends MicroActivity {
         }
     }
 
+    private android.graphics.drawable.GradientDrawable roundBackground(int color, int radius) {
+        android.graphics.drawable.GradientDrawable drawable =
+            new android.graphics.drawable.GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
     private void returnToManager() {
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -175,6 +412,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        processSessionRequest(intent);
         processExplicitPrepareRequest(intent);
     }
 
