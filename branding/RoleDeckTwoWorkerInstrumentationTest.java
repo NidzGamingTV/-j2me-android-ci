@@ -16,6 +16,7 @@ import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
@@ -103,12 +104,24 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertEquals(1, readStartCount(midletA));
             assertEquals(1, readStartCount(midletB));
             assertEquals(2, controller.workerCount());
+            assertRmsIsolated(workerLoaderA, midletA);
+            assertRmsIsolated(workerLoaderB, midletB);
+            assertTrue("active MIDlet should publish an Android render surface",
+                awaitRenderSurface(controller));
+
+            instrumentation.runOnMainSync(controller::onHostPaused);
+            Thread.sleep(250L);
+            assertEquals("host background must not pause inactive MIDlets", 0, readPauseCount(midletA));
+            assertEquals("host background must not pause active MIDlets", 0, readPauseCount(midletB));
+            instrumentation.runOnMainSync(controller::onHostResumed);
 
             for (int i = 0; i < 100; i++) {
                 final String selected = (i & 1) == 0 ? "session-a" : "session-b";
                 instrumentation.runOnMainSync(() -> controller.select(selected));
                 assertEquals(selected, controller.activeProfileId());
                 assertEquals(2, controller.workerCount());
+                assertEquals(0, readPauseCount(midletA));
+                assertEquals(0, readPauseCount(midletB));
             }
 
             instrumentation.runOnMainSync(() -> {
@@ -126,6 +139,11 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 controller.workerClassLoader("session-b"))));
             assertEquals("host process must not change while sessions are switching",
                 hostPid, host.hostProcessIdForIntegrationTests());
+            assertEquals("only the selected worker should be destroyed", 1, readDestroyCount(midletA));
+            assertEquals("the second worker must not be destroyed", 0, readDestroyCount(
+                loadedMidletClass(controller.workerClassLoader("session-b"))));
+            assertRmsIsolated(controller.workerClassLoader("session-b"),
+                loadedMidletClass(controller.workerClassLoader("session-b")));
         } finally {
             if (host != null) {
                 RoleDeckHostActivity finalHost = host;
@@ -237,6 +255,43 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             throw new IllegalStateException("nested AppClassLoader is not ready");
         }
         return Class.forName(MIDLET_CLASS, false, (ClassLoader) nested);
+    }
+
+
+    private static boolean awaitRenderSurface(SessionWorkerHostController controller)
+            throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 10_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (controller.activeRenderSurface() != null) return true;
+            Thread.sleep(50L);
+        }
+        return false;
+    }
+
+    private static void assertRmsIsolated(ClassLoader workerLoader, Class<?> midletClass)
+            throws Exception {
+        String expected = (String) midletClass.getField("rmsMarker").get(null);
+        String failure = (String) midletClass.getField("rmsFailure").get(null);
+        assertNotNull("MIDlet must persist a worker-local RMS marker", expected);
+        assertEquals("RMS open/write failed: " + failure, null, failure);
+
+        Class<?> recordStoreType = Class.forName(
+            "javax.microedition.rms.RecordStore", true, workerLoader);
+        Object store = recordStoreType.getMethod(
+            "openRecordStore", String.class, boolean.class)
+            .invoke(null, "RoleDeckWorkerStore", false);
+        byte[] actual = (byte[]) recordStoreType.getMethod("getRecord", int.class)
+            .invoke(store, 1);
+        recordStoreType.getMethod("closeRecordStore").invoke(store);
+        assertEquals(expected, new String(actual, StandardCharsets.UTF_8));
+    }
+
+    private static int readPauseCount(Class<?> midletClass) throws Exception {
+        return midletClass.getField("pauseCount").getInt(null);
+    }
+
+    private static int readDestroyCount(Class<?> midletClass) throws Exception {
+        return midletClass.getField("destroyCount").getInt(null);
     }
 
     private static int readStartCount(Class<?> midletClass) throws Exception {
