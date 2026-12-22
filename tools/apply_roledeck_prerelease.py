@@ -89,6 +89,7 @@ def main() -> int:
     eas_player_h = root / "app/src/main/cpp/mmapi_eas/eas_player.h"
     eas_player_cpp = root / "app/src/main/cpp/mmapi_eas/eas_player.cpp"
     eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
+    player_listener_cpp = root / "app/src/main/cpp/mmapi_common/src/PlayerListener.cpp"
 
     if not gradle.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -978,6 +979,34 @@ def main() -> int:
         '    util::JStringPtr soundBankPath(env, pSoundBankPath);\n'
         '    int32_t result = mmapi::eas::Player::createPlayer(*locator, *soundBankPath, &player);',
         "Pass the worker-owned EAS sound bank into JNI Player creation",
+    )
+
+    replace_once(
+        player_listener_cpp,
+        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\\n'
+        '        std::thread thread(&PlayerListener::sendEvent, this, type, time);\\n'
+        '        thread.detach();\\n'
+        '    }',
+        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\\n'
+        '        JNIEnvPtr currentEnv;\\n'
+        '        jobject callbackTarget = currentEnv->NewGlobalRef(listener);\\n'
+        '        jmethodID callbackMethod = method;\\n'
+        '        if (callbackTarget == nullptr || callbackMethod == nullptr) {\\n'
+        '            if (callbackTarget != nullptr) currentEnv->DeleteGlobalRef(callbackTarget);\\n'
+        '            return;\\n'
+        '        }\\n'
+        '        std::thread thread([callbackTarget, callbackMethod, type, time]() {\\n'
+        '            JNIEnvPtr callbackEnv;\\n'
+        '            callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time);\\n'
+        '            if (callbackEnv->ExceptionCheck()) {\\n'
+        '                callbackEnv->ExceptionDescribe();\\n'
+        '                callbackEnv->ExceptionClear();\\n'
+        '            }\\n'
+        '            callbackEnv->DeleteGlobalRef(callbackTarget);\\n'
+        '        });\\n'
+        '        thread.detach();\\n'
+        '    }',
+        "Keep detached MMAPI callbacks alive independently from native PlayerListener destruction",
     )
 
     replace_once(
@@ -1979,6 +2008,17 @@ def main() -> int:
         raise RuntimeError("TSF still contains a process-global sound bank")
     if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
         raise RuntimeError("EAS still contains a process-global DLS bank")
+    if "static tsf *soundBank" in tsf_native_source or "Player::soundBank" in tsf_native_source:
+        raise RuntimeError("TSF still contains a process-global sound bank")
+    if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
+        raise RuntimeError("EAS still contains a process-global DLS bank")
+    listener_source = player_listener_cpp.read_text(encoding="utf-8")
+    for token in ("NewGlobalRef(listener)", "DeleteGlobalRef(callbackTarget)",
+                  "callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time)"):
+        if token not in listener_source:
+            raise RuntimeError(f"MMAPI callback lifetime protection is missing: {token}")
+    if "&PlayerListener::sendEvent, this" in listener_source:
+        raise RuntimeError("MMAPI detached callback still captures the native PlayerListener this pointer")
     for token in ("createPlayerWithBank", "tsf_load_filename(soundBankPath)", "tsf_close(synth)"):
         if token not in tsf_native_source:
             raise RuntimeError(f"TSF worker sound-bank isolation is missing: {token}")
