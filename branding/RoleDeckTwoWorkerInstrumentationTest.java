@@ -12,7 +12,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -121,6 +120,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 awaitMidletStart(controller, "session-b"));
             assertEquals(1, controller.workerCount());
             assertTrue(controller.containsWorker("session-b"));
+            assertNotNull(controller.workerClassLoader("session-b"));
+            assertEquals("session-b", controller.activeProfileId());
             assertEquals(1, readStartCount(loadedMidletClass(
                 controller.workerClassLoader("session-b"))));
             assertEquals("host process must not change while sessions are switching",
@@ -139,7 +140,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                     finalHost.finish();
                 });
             }
-            if (root != null) deleteRecursively(root);
+            if (root != null) {
+                Thread.sleep(250L);
+                deleteRecursively(root);
+            }
         }
     }
 
