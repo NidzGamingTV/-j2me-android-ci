@@ -156,16 +156,15 @@ public final class SessionWorkerBridge {
                 "worker profile ID does not match its immutable launch context");
         }
 
-        // This helper is itself child-loaded so each worker has its own
-        // lifecycle bit and callback target, independent of parent statics.
+        // Verify the lifecycle helper is child-local here, but bind it only
+        // inside SessionWorkerHandle.initialize(), where the immutable
+        // runtime context is already active on the current thread.
         Class<?> lifecycleType = Class.forName(
-            "javax.microedition.shell.SessionWorkerLifecycle", true, workerClassLoader);
+            "javax.microedition.shell.SessionWorkerLifecycle", false, workerClassLoader);
         if (lifecycleType.getClassLoader() != workerClassLoader) {
             throw new IllegalStateException(
                 "worker lifecycle state was not defined by the profile ClassLoader");
         }
-        Method bind = lifecycleType.getMethod("bind", String.class, Host.class);
-        bind.invoke(null, spec.profileId(), host);
         return new SessionWorkerHandle(spec.runtimeContext(), worker);
     }
 }
