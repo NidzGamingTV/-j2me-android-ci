@@ -56,6 +56,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("awaitRenderSurface(controller)", two_worker)
         self.assertIn("controller::onHostPaused", two_worker)
         self.assertIn("for (int i = 0; i < 100; i++)", two_worker)
+        self.assertIn("midiReadyCount", two_worker)
+        self.assertIn("midiStartCallbacks", two_worker)
         self.assertIn("controller.stop(\"session-a\")", two_worker)
         self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
@@ -77,11 +79,13 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "NewGlobalRef(listener)",
             "DeleteGlobalRef(callbackTarget)",
             "callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time)",
+            "callbackExecutor.shutdown()",
         ):
             self.assertIn(token, RUNTIME_PATCHER)
         self.assertIn("TSF still contains a process-global sound bank", RUNTIME_PATCHER)
         self.assertIn("EAS still contains a process-global DLS bank", RUNTIME_PATCHER)
         self.assertIn("MMAPI detached callback still captures the native PlayerListener this pointer", RUNTIME_PATCHER)
+        self.assertIn("dataSource.disconnect();", RUNTIME_PATCHER)
 
     def test_host_only_mode_skips_legacy_midlet_initialization(self):
         self.assertIn("EXTRA_ROLEDECK_HOST_MODE", PATCHER)
