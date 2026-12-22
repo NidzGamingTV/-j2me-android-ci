@@ -1,6 +1,6 @@
 # RoleDeck — Multi-Profile Java Game Emulator
 
-> **Clean-room Phase 1 test preview:** The feature/roledeck-nro-cleanroom branch adds an independent English-only Session Hub shell, persistent UI-only session tabs, and a retained entry to the existing Game Library. The initial screen does not auto-launch games. Session tabs in this preview are saved workspace placeholders only; the NRO-style single-process multi-MIDlet runtime has not yet passed worker-isolation or physical-device acceptance tests. Existing J2ME-Loader compatibility and legacy launch behavior remain the fallback. Do not interpret this preview as completed simultaneous multi-session support.
+> **Clean-room test preview:** The feature/roledeck-nro-cleanroom branch provides an English-only Session Hub, persistent session tabs, and a working association from a Session tab to an installed Game Library item. A game selected from a Session is saved as assigned and shown as NOT STARTED; it is not yet launched as an isolated in-tab MIDlet. Normal Library browsing and legacy Profile/RoleSlot launch remain available. The ART worker class-identity test is compiled by CI but still requires execution on an Android device; the shared engine Config class remains a known isolation blocker. Do not interpret this preview as completed simultaneous multi-session support.
 
 RoleDeck is an Android environment for organizing and running multiple Java game profiles from one clean control room. It is designed around a simple idea: **keep every profile one tap away without keeping every game process in memory.**
 
