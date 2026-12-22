@@ -679,32 +679,6 @@ def main() -> int:
     # Android type and route request/result APIs through the worker Host SPI.
     replace_once(
         context_holder,
-        '\\tpublic static File getCacheDir() {\\n'
-        '\\t\\tif (BuildConfig.FULL_EMULATOR) {\\n'
-        '\\t\\t\\tFile dir = new File(Config.getEmulatorDir() + "/cache");\\n'
-        '\\t\\t\\tif (dir.isDirectory() || dir.mkdirs())\\n'
-        '\\t\\t\\t\\treturn dir;\\n'
-        '\\t\\t}\\n'
-        '\\t\\treturn getAppContext().getCacheDir();\\n'
-        '\\t}',
-        '\\tpublic static File getCacheDir() {\\n'
-        '\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\\n'
-        '\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
-        '\\t\\tif (scoped != null) {\\n'
-        '\\t\\t\\tFile dir = new File(getAppContext().getCacheDir(), "roledeck-sessions/" + scoped.profileId());\\n'
-        '\\t\\t\\tif (dir.isDirectory() || dir.mkdirs()) return dir;\\n'
-        '\\t\\t\\tthrow new IllegalStateException("cannot create session cache: " + dir);\\n'
-        '\\t\\t}\\n'
-        '\\t\\tif (BuildConfig.FULL_EMULATOR) {\\n'
-        '\\t\\t\\tFile dir = new File(Config.getEmulatorDir() + "/cache");\\n'
-        '\\t\\t\\tif (dir.isDirectory() || dir.mkdirs()) return dir;\\n'
-        '\\t\\t}\\n'
-        '\\t\\treturn getAppContext().getCacheDir();\\n'
-        '\\t}',
-        "Route all worker ContextHolder cache calls to profile-private cache directories",
-    )
-    replace_once(
-        context_holder,
         '\tpublic static File getCacheDir() {\n'
         '\t\tif (BuildConfig.FULL_EMULATOR) {\n'
         '\t\t\tFile dir = new File(Config.getEmulatorDir() + "/cache");\n'
