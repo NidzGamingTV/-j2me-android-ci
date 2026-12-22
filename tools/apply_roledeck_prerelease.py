@@ -421,6 +421,18 @@ def main() -> int:
     )
     replace_once(
         micro_loader,
+        '\t\tFile appDataDir = new File(AppClassLoader.getDataDir());',
+        '\t\t// init() runs before loadMIDlet(), so initialize the profile-scoped RMS root here.\n'
+        '\t\tAppClassLoader.setDataDir(appDir);\n'
+        '\t\tString appDataPath = AppClassLoader.getDataDir();\n'
+        '\t\tif (appDataPath == null || appDataPath.isEmpty()) {\n'
+        '\t\t\tthrow new IllegalStateException("AppClassLoader data directory was not initialized");\n'
+        '\t\t}\n'
+        '\t\tFile appDataDir = new File(appDataPath);',
+        "Initialize the worker-scoped AppClassLoader data directory before MicroLoader.init uses it",
+    )
+    replace_once(
+        micro_loader,
         '\t\tString dataUri = "file:///sys/" + appDirName + RoleSessionContext.getStoragePathSuffix();',
         '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext scoped =\n'
         '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
@@ -440,6 +452,11 @@ def main() -> int:
     )
 
     micro_loader_source = micro_loader.read_text(encoding="utf-8")
+    data_init = micro_loader_source.find("AppClassLoader.setDataDir(appDir);")
+    data_read = micro_loader_source.find("AppClassLoader.getDataDir();")
+    data_guard = micro_loader_source.find("AppClassLoader data directory was not initialized")
+    if data_init < 0 or data_read < 0 or data_guard < 0 or data_init > data_read:
+        raise RuntimeError("MicroLoader.init must initialize and validate its worker-scoped AppClassLoader data directory before use")
     set_pattern = r'(?<![A-Za-z0-9_])System\.setProperty\('
     get_pattern = r'(?<![A-Za-z0-9_])System\.getProperty\('
     direct_set_calls = len(re.findall(set_pattern, micro_loader_source))
