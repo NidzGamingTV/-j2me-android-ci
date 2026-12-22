@@ -1482,6 +1482,15 @@ def main() -> int:
         "Bind SynthPlayer media listener executor",
     )
     replace_once(
+        synth_player,
+        '\\t\\tdataSource.disconnect();\\n'
+        '\\t\\tpostEvent(PlayerListener.CLOSED, null);',
+        '\\t\\tdataSource.disconnect();\\n'
+        '\\t\\tpostEvent(PlayerListener.CLOSED, null);\\n'
+        '\\t\\tcallbackExecutor.shutdown();',
+        "Shut down the per-worker SynthPlayer listener executor after queuing CLOSED",
+    )
+    replace_once(
         camera_controller,
         '\tprivate final Object monitor = new Object();\n'
         '\tprivate final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {\n',
