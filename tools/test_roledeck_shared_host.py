@@ -83,10 +83,13 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "MessageDigest.getInstance(\"SHA-256\")",
             "workerDirectory.getAbsolutePath()",
             "SessionNativeLibraryStore.prepare(",
+            "String workerInstanceId",
         ):
             self.assertIn(token, NATIVE_STORE + HOST + FACTORY)
         self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", (ROOT / "branding" / "SessionWorkerClassLoader.java").read_text(encoding="utf-8"))
         self.assertIn("SessionNativeLibraryStore.prepare(", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
+        self.assertIn("UUID.randomUUID().toString()", HOST)
+        self.assertIn("workerInstanceId", HOST)
 
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
