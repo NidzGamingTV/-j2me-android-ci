@@ -37,23 +37,30 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
      * Read MIDlet descriptor entries without initializing Display, Graphics3D,
      * ContextHolder, or starting a worker lifecycle.
      */
-    public static String[] listMidlets(String gameDirectory, Context context) throws Exception {
-        if (gameDirectory == null || context == null) {
+    public static String[] listMidlets(
+            String gameDirectory,
+            Context context,
+            ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext)
+            throws Exception {
+        if (gameDirectory == null || context == null || runtimeContext == null) {
             throw new IllegalArgumentException("MIDlet inspection arguments are incomplete");
         }
         File directory = new File(gameDirectory);
         if (!directory.isDirectory()) {
             throw new IllegalArgumentException("converted game directory is missing");
         }
-        MicroLoader loader = new MicroLoader(context, directory.getAbsolutePath());
-        LinkedHashMap<String, String> midlets = loader.loadMIDletList();
-        String[] result = new String[midlets.size() * 2];
-        int index = 0;
-        for (java.util.Map.Entry<String, String> item : midlets.entrySet()) {
-            result[index++] = item.getKey();
-            result[index++] = item.getValue();
-        }
-        return result;
+        return ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.call(
+            runtimeContext, () -> {
+                MicroLoader loader = new MicroLoader(context, directory.getAbsolutePath());
+                LinkedHashMap<String, String> midlets = loader.loadMIDletList();
+                String[] result = new String[midlets.size() * 2];
+                int index = 0;
+                for (java.util.Map.Entry<String, String> item : midlets.entrySet()) {
+                    result[index++] = item.getKey();
+                    result[index++] = item.getValue();
+                }
+                return result;
+            });
     }
 
     private static final class MidletWorker implements SessionWorkerBridge.Worker {
