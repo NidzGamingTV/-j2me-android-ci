@@ -12,10 +12,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.InputType;
 
 import androidx.appcompat.app.AlertDialog;
 import ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity;
@@ -342,6 +344,27 @@ public final class RoleDeckCleanRoomShell {
         dashboard.addView(libraryButton, params);
         libraryButton.setOnClickListener(v -> showLibraryForSession(id));
 
+        dashboard.addView(text("SESSION RUNTIME OPTIONS", 10, MUTED, true));
+        String networkMode = session == null ? "DIRECT" : session.optString("networkMode", "DIRECT");
+        String proxyHost = session == null ? "" : session.optString("proxyHost", "");
+        int proxyPort = session == null ? 0 : session.optInt("proxyPort", 0);
+        int maxFps = session == null ? 0 : session.optInt("maxFps", 0);
+        boolean backgroundAllowed = session != null && session.optBoolean("backgroundAllowed", false);
+
+        TextView networkButton = actionButton(networkLabel(networkMode, proxyHost, proxyPort));
+        addOptionButton(networkButton);
+        networkButton.setOnClickListener(v -> showNetworkOptions(id));
+        TextView fpsButton = actionButton("FRAME RATE: " + frameRateLabel(maxFps));
+        addOptionButton(fpsButton);
+        fpsButton.setOnClickListener(v -> showFrameRateOptions(id));
+        TextView backgroundButton = actionButton(
+            "BACKGROUND PLAY: " + (backgroundAllowed ? "ON" : "OFF"));
+        addOptionButton(backgroundButton);
+        backgroundButton.setOnClickListener(v -> {
+            saveSessionOption(id, "backgroundAllowed", !backgroundAllowed);
+            showSession(id, label);
+        });
+
         if (gameId > 0 && !gamePath.isEmpty()) {
             TextView openSession = actionButton("START GAME SESSION");
             LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
@@ -349,7 +372,9 @@ public final class RoleDeckCleanRoomShell {
             openParams.setMargins(0, dp(16), 0, 0);
             dashboard.addView(openSession, openParams);
             openSession.setOnClickListener(v -> activity.startActivity(
-                    RoleDeckHostActivity.createSessionIntent(activity, id, gameTitle, gamePath)));
+                    RoleDeckHostActivity.createSessionIntent(
+                        activity, id, gameTitle, gamePath,
+                        networkMode, proxyHost, proxyPort, maxFps, backgroundAllowed)));
         }
 
         TextView note = text(
@@ -357,6 +382,139 @@ public final class RoleDeckCleanRoomShell {
                 12, MUTED, false);
         note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
+    }
+
+
+    private void addOptionButton(TextView button) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        params.setMargins(0, dp(9), 0, 0);
+        dashboard.addView(button, params);
+    }
+
+    private static String networkLabel(String mode, String host, int port) {
+        if ("DIRECT".equals(mode)) return "NETWORK: DIRECT";
+        return "NETWORK: " + mode + "  /  " + host + ":" + port;
+    }
+
+    private static String frameRateLabel(int fps) {
+        return fps <= 0 ? "INHERIT GAME SETTING" : fps + " FPS";
+    }
+
+    private void showNetworkOptions(String id) {
+        JSONObject session = findSession(id);
+        String current = session == null ? "DIRECT" : session.optString("networkMode", "DIRECT");
+        int selected = "HTTP".equals(current) ? 1 : ("SOCKS".equals(current) ? 2 : 0);
+        String[] modes = {"DIRECT", "HTTP PROXY", "SOCKS PROXY"};
+        new AlertDialog.Builder(activity)
+            .setTitle("Session network routing")
+            .setSingleChoiceItems(modes, selected, (dialog, which) -> {
+                dialog.dismiss();
+                if (which == 0) {
+                    saveSessionOption(id, "networkMode", "DIRECT");
+                    saveSessionOption(id, "proxyHost", "");
+                    saveSessionOption(id, "proxyPort", 0);
+                    showSession(id, sessionName(id));
+                } else {
+                    showProxyDetails(id, which == 1 ? "HTTP" : "SOCKS");
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showProxyDetails(String id, String mode) {
+        JSONObject session = findSession(id);
+        EditText host = new EditText(activity);
+        host.setSingleLine(true);
+        host.setHint("Proxy host or IP address");
+        host.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        if (session != null) host.setText(session.optString("proxyHost", ""));
+        EditText port = new EditText(activity);
+        port.setSingleLine(true);
+        port.setHint("Proxy port (1–65535)");
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        if (session != null && session.optInt("proxyPort", 0) > 0) {
+            port.setText(String.valueOf(session.optInt("proxyPort", 0)));
+        }
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(4));
+        content.addView(host);
+        content.addView(port);
+        new AlertDialog.Builder(activity)
+            .setTitle(mode + " proxy")
+            .setMessage("This setting applies only to this Session. UDP and unsupported raw socket traffic will be blocked rather than sent directly.")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String proxyHost = host.getText().toString().trim();
+                String portText = port.getText().toString().trim();
+                int proxyPort;
+                try {
+                    proxyPort = Integer.parseInt(portText);
+                } catch (NumberFormatException failure) {
+                    Toast.makeText(activity, "Enter a valid proxy port.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (!isValidProxyHost(proxyHost) || proxyPort < 1 || proxyPort > 65535) {
+                    Toast.makeText(activity, "Enter a valid proxy host and port.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                saveSessionOption(id, "networkMode", mode);
+                saveSessionOption(id, "proxyHost", proxyHost);
+                saveSessionOption(id, "proxyPort", proxyPort);
+                showSession(id, sessionName(id));
+            })
+            .show();
+    }
+
+    private void showFrameRateOptions(String id) {
+        JSONObject session = findSession(id);
+        int current = session == null ? 0 : session.optInt("maxFps", 0);
+        int[] fps = {0, 30, 45, 60, 90, 120};
+        String[] labels = {"Inherit game setting", "30 FPS", "45 FPS", "60 FPS", "90 FPS", "120 FPS"};
+        int selected = 0;
+        for (int i = 0; i < fps.length; i++) if (fps[i] == current) selected = i;
+        new AlertDialog.Builder(activity)
+            .setTitle("Session frame-rate cap")
+            .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                saveSessionOption(id, "maxFps", fps[which]);
+                dialog.dismiss();
+                showSession(id, sessionName(id));
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private String sessionName(String id) {
+        JSONObject session = findSession(id);
+        return session == null ? "GAME SESSION" : session.optString("name", "GAME SESSION");
+    }
+
+    private static boolean isValidProxyHost(String host) {
+        return host != null && host.length() <= 253 && !host.isEmpty()
+            && host.matches("[A-Za-z0-9._:-]+")
+            && !host.startsWith(".") && !host.endsWith(".")
+            && !host.contains("..") && host.indexOf('@') < 0
+            && !host.contains("://");
+    }
+
+    private void saveSessionOption(String id, String key, Object value) {
+        JSONArray tabs = readTabs();
+        for (int i = 0; i < tabs.length(); i++) {
+            JSONObject item = tabs.optJSONObject(i);
+            if (item == null || !id.equals(item.optString("id", ""))) continue;
+            try {
+                item.put(key, value);
+                activity.getSharedPreferences(PREFS, 0).edit()
+                    .putString(KEY_TABS, tabs.toString())
+                    .apply();
+            } catch (JSONException failure) {
+                Toast.makeText(activity, "Unable to save Session option.", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
     }
 
     private JSONObject findSession(String id) {
@@ -455,6 +613,11 @@ public final class RoleDeckCleanRoomShell {
             item.put("id", id);
             item.put("name", name);
             item.put("state", "NEW");
+            item.put("networkMode", "DIRECT");
+            item.put("proxyHost", "");
+            item.put("proxyPort", 0);
+            item.put("maxFps", 0);
+            item.put("backgroundAllowed", false);
             tabs.put(item);
         } catch (JSONException error) {
             return;
