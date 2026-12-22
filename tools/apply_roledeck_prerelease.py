@@ -1763,6 +1763,7 @@ def main() -> int:
     worker_router_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostRouter.java").read_text(encoding="utf-8")
     worker_controller_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostController.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    worker_factory_source = (templates / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
     micro_loader_source = micro_loader.read_text(encoding="utf-8")
     app_class_loader_source = app_class_loader.read_text(encoding="utf-8")
     midlet_system_source = midlet_system.read_text(encoding="utf-8")
@@ -1954,11 +1955,18 @@ def main() -> int:
     for token in (
         '"javax.microedition.shell.SessionWorkerLifecycle"',
         'lifecycleType.getClassLoader() != workerClassLoader',
-        'bind.invoke(null, spec.profileId(), host)',
         'void onWorkerDestroyed(String profileId)',
     ):
         if token not in worker_bridge_source:
             raise RuntimeError(f"Worker bridge is missing the worker lifecycle callback: {token}")
+    if 'bind.invoke(null, spec.profileId(), host)' in worker_bridge_source:
+        raise RuntimeError("Worker bridge must not bind child lifecycle before the session runtime context is active")
+    lifecycle_bind = 'SessionWorkerLifecycle.bind(profileId(), host);'
+    if worker_factory_source.count(lifecycle_bind) != 1:
+        raise RuntimeError("Child worker factory must bind its lifecycle exactly once during worker initialization")
+    factory_initialize = worker_factory_source[worker_factory_source.index("public void initialize()"):]
+    if lifecycle_bind not in factory_initialize or factory_initialize.index(lifecycle_bind) > factory_initialize.index("new MicroLoader("):
+        raise RuntimeError("Child worker lifecycle must be bound inside initialize before MicroLoader construction")
     for token in (
         'public static void bind(',
         'public static boolean isWorkerMode()',
