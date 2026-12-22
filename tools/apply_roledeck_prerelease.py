@@ -1875,6 +1875,8 @@ def main() -> int:
     worker_router_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostRouter.java").read_text(encoding="utf-8")
     worker_controller_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerHostController.java").read_text(encoding="utf-8")
     worker_lifecycle_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    if "import ru.playsoftware.j2meloader.sessions.SessionWorkerRecoveryStore;" not in worker_lifecycle_source:
+        raise RuntimeError("SessionWorkerLifecycle is missing the parent-loaded recovery store import")
     worker_factory_source = (templates / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
     micro_loader_source = micro_loader.read_text(encoding="utf-8")
     app_class_loader_source = app_class_loader.read_text(encoding="utf-8")
