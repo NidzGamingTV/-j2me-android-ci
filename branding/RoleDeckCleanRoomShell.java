@@ -289,7 +289,7 @@ public final class RoleDeckCleanRoomShell {
         libraryButton.setOnClickListener(v -> showLibrary());
 
         TextView note = text(
-                "Session tabs can be assigned to games and opened in the shared host. Live worker launch remains locked until device validation is complete.",
+                "Session tabs can be assigned to games and opened in the shared host. Live worker preview is an explicit developer-only opt-in; no Session starts automatically.",
                 12, MUTED, false);
         note.setPadding(0, dp(20), 0, 0);
         dashboard.addView(note);
@@ -352,7 +352,7 @@ public final class RoleDeckCleanRoomShell {
         }
 
         TextView note = text(
-                "Game assignment is saved per session. Live worker launch remains developer-gated until Android ART and two-game device tests pass.",
+                "Game assignment is saved per Session. Enable Live Session Preview in the debug host only when ready to test; no Session starts automatically.",
                 12, MUTED, false);
         note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
