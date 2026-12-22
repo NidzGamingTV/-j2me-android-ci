@@ -11,8 +11,8 @@ import java.util.Map;
  *
  * Switching active profiles changes render focus only; it does not stop or
  * pause the inactive MIDlet. Every worker callback runs inside that worker's
- * immutable SessionRuntimeContext. Worker-created threads still must wrap
- * their callbacks explicitly with SessionRuntimeScope.
+ * immutable SessionRuntimeContext. Newly-created child threads inherit the
+ * creating worker scope; pre-existing executor threads still use wrap(...).
  */
 public final class SessionWorkerManager {
     public enum State {
