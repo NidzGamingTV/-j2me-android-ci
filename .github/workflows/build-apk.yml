@@ -186,7 +186,7 @@ jobs:
           "$EMULATOR" -list-avds
           "$ADB" start-server
 
-          nohup "$EMULATOR" -avd-dir "$ANDROID_AVD_HOME" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
+          nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
             > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
           EMULATOR_PID=$!
