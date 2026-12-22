@@ -1,7 +1,7 @@
 # RoleDeck Parallel Phase Progress
 
 **Branch:** `feature/roledeck-nro-cleanroom`  
-**Preview version target:** 110  
+**Development version target:** 110  
 **Baseline:** Run #298, commit `3d75a23bcf8a786d52b3221928ba9c8e03ae6089`  
 **Updated:** 2026-12-22
 
@@ -20,7 +20,7 @@ This document records the parallel workstreams. A source implementation, a compi
 - Assignment state is persisted in the clean-room session SharedPreferences record.
 - The session displays the assigned game and the explicit state `GAME ASSIGNED / NOT STARTED`.
 
-**Boundary:** selecting a game attaches the game to the session metadata. It does not yet instantiate or run a MIDlet inside that tab. No game is auto-launched.
+**Boundary:** selecting a game attaches it to the session. The explicit Start action now resolves a MIDlet class and enters a gated default-process worker host. Real same-process MIDlet launch remains unverified until the ART and device acceptance gates pass. No game is auto-launched at app startup.
 
 ## Phase 2 — Android ART worker class-identity proof
 
@@ -30,11 +30,11 @@ Added `SessionWorkerClassLoaderArtTest` to the Android instrumentation source se
 
 The same test explicitly verifies a known blocker: `ru.playsoftware.j2meloader.config.Config` is still parent-loaded and shared by both workers. That global must be moved behind a worker-scoped facade or otherwise isolated before live worker launch is enabled.
 
-CI compiles/packages the Android instrumentation tests but does not execute them on an emulator/device. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
+CI is being extended to execute Android instrumentation tests on an emulator, not merely compile/package them. Physical-device acceptance remains separate. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
 
 ## Phase 3 — Multi-MIDlet host and lifecycle
 
-**Status: DEFAULT-PROCESS HOST ACTIVITY SCAFFOLD AND CHILD WORKER FACTORY FOUNDATION ADDED; LIVE MIDLET LAUNCH NOT ENABLED**
+**Status: EXPLICIT GATED START PATH WIRED; LIVE MIDLET BEHAVIOR AND ART TEST EXECUTION PENDING**
 
 The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostController, WorkerManager, child ClassLoader policy, worker lifecycle helper, per-profile path resolver, a default-process RoleDeckHostActivity scaffold, and mock-worker tests. The legacy manifest MicroActivity remains declared in :midlet; the new host component has no process override and inherits the app's default process.
 
@@ -86,3 +86,7 @@ The physical-device test is still required for UI interaction, actual assignment
 - The host creates a new per-session DexClassLoader, registers the factory, selects render/input focus, and starts the foreground service only after an explicit user start.
 - The live-worker preference is debug-only and defaults to false. Startup never restores or auto-launches games.
 - The in-process worker registry feeds the foreground notification count; a worker completion removes only its own session ID.
+
+## Session configuration seeding
+
+Before constructing a worker LaunchSpec, the shared host now checks for an existing per-session game settings file. If absent, it copies the existing shared game configuration directory into that session's own config directory. It never overwrites an existing session config. If the game has no completed initial configuration at all, worker start is blocked with a clear setup instruction rather than launching with missing settings.
