@@ -9,6 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "branding" / "RoleDeckCleanRoomShell.java"
 MAIN_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/MainActivity.java")
 LAYOUT_REL = pathlib.Path("app/src/main/res/layout/activity_main.xml")
+ADAPTER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/applist/AppsListAdapter.java")
 DEST_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/RoleDeckCleanRoomShell.java")
 ANCHOR = "\t\tpreferences = PreferenceManager.getDefaultSharedPreferences(this);"
 INJECTION = "\t\tRoleDeckCleanRoomShell.attach(this);\n" + ANCHOR
@@ -24,8 +25,9 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 def apply(engine: pathlib.Path) -> None:
     main = engine / MAIN_REL
     layout = engine / LAYOUT_REL
+    adapter = engine / ADAPTER_REL
     dest = engine / DEST_REL
-    for path in (main, layout):
+    for path in (main, layout, adapter):
         if not path.is_file():
             raise FileNotFoundError(path)
 
@@ -47,11 +49,25 @@ def apply(engine: pathlib.Path) -> None:
     elif 'android:id="@+id/container"' not in layout_text:
         raise RuntimeError("activity_main.xml: container anchor was not found")
 
+    adapter_text = adapter.read_text(encoding="utf-8")
+    launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
+    assignment_call = (
+        "if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
+        "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\\n"
+        "                    " + launch_call + "\\n"
+        "                }"
+    )
+    if "RoleDeckCleanRoomShell.trySelectGame(" not in adapter_text:
+        adapter_text = replace_once(
+            adapter_text, launch_call, assignment_call, "Game Library session assignment hook"
+        )
+
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     main.write_text(main_text, encoding="utf-8")
     layout.write_text(layout_text, encoding="utf-8")
-    print("PASS: installed English-only RoleDeck Phase 1 shell; legacy Game Library remains available")
+    adapter.write_text(adapter_text, encoding="utf-8")
+    print("PASS: installed English-only RoleDeck shell and session-to-library game assignment; normal Library launches remain intact")
 
 
 def main() -> int:
