@@ -19,7 +19,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
         self.assertIn("Shared-process host initialized", HOST)
         self.assertIn("Live multi-session launch is locked", HOST)
-        self.assertIn("Live worker preview is a developer-only opt-in", HOST)
+        self.assertIn("Live worker launch remains disabled until Android ART and ", HOST)
+        self.assertIn(".getBoolean(PREF_ENABLE_LIVE_WORKERS, false)", HOST)
         self.assertIn("createAndRegisterWorker(workerLoader, spec)", HOST)
         self.assertIn("SessionWorkerAdmissionPolicy.evaluate(", HOST)
         self.assertIn("toggleLiveWorkerPreview()", HOST)
@@ -94,7 +95,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "roledeck-native-libs",
             "MessageDigest.getInstance(\"SHA-256\")",
             "File workerDirectory",
-            "isChildOf(root, workerDirectory)",
+            "if (!candidate.equals(canonical) || !isChildOf(parent, canonical))",
             "requireCanonicalChild(",
             "destination.setWritable(false, false)",
             "workerDirectory.setWritable(false, false)",
