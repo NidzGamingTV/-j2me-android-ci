@@ -187,6 +187,11 @@ public final class SessionWorkerHostController
         return manager.worker(normalize(profileId)) != null;
     }
 
+    /** Parent-safe Host SPI used for temporary MIDlet descriptor inspection. */
+    public SessionWorkerBridge.Host runtimeHost() {
+        return router;
+    }
+
     public List<SessionWorkerManager.Snapshot> snapshot() {
         return manager.snapshot();
     }
