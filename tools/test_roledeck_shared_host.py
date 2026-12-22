@@ -23,8 +23,11 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("prepareWorkerLaunch(", HOST)
         self.assertIn("createSessionIntent(", HOST)
         self.assertIn("listMidlets", FACTORY)
-        self.assertIn("releasePreparation()", FACTORY)
+        self.assertIn("Read MIDlet descriptor entries without initializing Display", FACTORY)
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId, host)", FACTORY)
+        self.assertIn("controller.runtimeHost()", HOST)
         self.assertIn("select a MIDlet class before preparing the worker", HOST)
+        self.assertIn("controller.runtimeHost()", HOST)
         self.assertIn("LIVE_PROFILE_IDS.add(profileId)", HOST)
         self.assertIn("LIVE_PROFILE_IDS.remove(profileId)", HOST)
 
