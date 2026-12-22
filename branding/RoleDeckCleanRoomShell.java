@@ -1,0 +1,424 @@
+package ru.playsoftware.j2meloader;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.UUID;
+
+/**
+ * RoleDeck clean-room Phase 1 shell.
+ *
+ * This class owns presentation and saved tab metadata only. It deliberately
+ * does not create MIDlets, launch game Activities, or claim runtime isolation.
+ */
+public final class RoleDeckCleanRoomShell {
+    private static final String PREFS = "roledeck_cleanroom_tabs_v1";
+    private static final String KEY_TABS = "tabs";
+    private static final String KEY_SELECTED = "selected";
+    private static final int INK = Color.rgb(15, 23, 42);
+    private static final int PANEL = Color.rgb(25, 36, 55);
+    private static final int ACCENT = Color.rgb(45, 212, 191);
+    private static final int MUTED = Color.rgb(148, 163, 184);
+    private static final int WHITE = Color.WHITE;
+
+    private final Activity activity;
+    private LinearLayout root;
+    private LinearLayout tabItems;
+    private LinearLayout dashboard;
+    private FrameLayout library;
+    private TextView managerNav;
+    private TextView libraryNav;
+    private TextView settingsNav;
+    private String selectedId;
+
+    private RoleDeckCleanRoomShell(Activity activity) {
+        this.activity = activity;
+    }
+
+    public static void attach(Activity activity) {
+        new RoleDeckCleanRoomShell(activity).install();
+    }
+
+    private void install() {
+        root = activity.findViewById(R.id.drawer_layout);
+        library = activity.findViewById(R.id.container);
+        if (root == null || library == null || library.getParent() != root) {
+            throw new IllegalStateException("RoleDeck shell layout anchors are missing");
+        }
+
+        library.setVisibility(View.GONE);
+        ViewGroup.LayoutParams oldParams = library.getLayoutParams();
+        if (oldParams instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) oldParams;
+            params.height = 0;
+            params.weight = 1f;
+            library.setLayoutParams(params);
+        }
+
+        LinearLayout header = buildHeader();
+        LinearLayout navigation = buildNavigation();
+        HorizontalScrollView tabScroll = buildTabRail();
+        dashboard = new LinearLayout(activity);
+        dashboard.setOrientation(LinearLayout.VERTICAL);
+        dashboard.setGravity(Gravity.CENTER_VERTICAL);
+        dashboard.setPadding(dp(22), dp(20), dp(22), dp(20));
+        dashboard.setBackgroundColor(INK);
+
+        root.addView(header, 0, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(navigation, 1, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
+        root.addView(tabScroll, 2, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        root.addView(dashboard, 3, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        selectedId = activity.getSharedPreferences(PREFS, 0).getString(KEY_SELECTED, "");
+        renderTabs();
+        showManager();
+    }
+
+    private LinearLayout buildHeader() {
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(20), dp(17), dp(20), dp(14));
+        header.setBackgroundColor(INK);
+
+        TextView title = text("ROLEDECK", 20, WHITE, true);
+        title.setLetterSpacing(0.12f);
+        TextView subtitle = text("SESSION HUB  /  CLEAN-ROOM PREVIEW", 10, MUTED, true);
+        subtitle.setPadding(0, dp(4), 0, 0);
+        header.addView(title);
+        header.addView(subtitle);
+        return header;
+    }
+
+    private LinearLayout buildNavigation() {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(4), dp(12), dp(4));
+        row.setBackgroundColor(PANEL);
+
+        managerNav = navItem("MANAGER", true);
+        libraryNav = navItem("LIBRARY", false);
+        settingsNav = navItem("SETTINGS", false);
+        row.addView(managerNav, new LinearLayout.LayoutParams(0, -1, 1f));
+        row.addView(libraryNav, new LinearLayout.LayoutParams(0, -1, 1f));
+        row.addView(settingsNav, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        managerNav.setOnClickListener(v -> showManager());
+        libraryNav.setOnClickListener(v -> showLibrary());
+        settingsNav.setOnClickListener(v -> openSettings());
+        return row;
+    }
+
+    private TextView navItem(String label, boolean selected) {
+        TextView view = text(label, 11, selected ? ACCENT : MUTED, true);
+        view.setGravity(Gravity.CENTER);
+        view.setBackground(round(selected ? 0x332DD4BF : Color.TRANSPARENT, 10));
+        return view;
+    }
+
+    private HorizontalScrollView buildTabRail() {
+        HorizontalScrollView scroll = new HorizontalScrollView(activity);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        scroll.setBackgroundColor(PANEL);
+        tabItems = new LinearLayout(activity);
+        tabItems.setOrientation(LinearLayout.HORIZONTAL);
+        tabItems.setGravity(Gravity.CENTER_VERTICAL);
+        tabItems.setPadding(dp(12), dp(6), dp(12), dp(6));
+        scroll.addView(tabItems, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return scroll;
+    }
+
+    private void renderTabs() {
+        tabItems.removeAllViews();
+        addTabChip("Manager", "", selectedId.isEmpty(), false);
+        JSONArray tabs = readTabs();
+        for (int i = 0; i < tabs.length(); i++) {
+            JSONObject item = tabs.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("id", "");
+            String name = item.optString("name", "Session");
+            addTabChip(name, id, id.equals(selectedId), true);
+        }
+        TextView add = text("+ ADD", 11, INK, true);
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(dp(15), 0, dp(15), 0);
+        add.setBackground(round(ACCENT, 18));
+        add.setOnClickListener(v -> addSession());
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        addParams.setMargins(dp(8), 0, 0, 0);
+        tabItems.addView(add, addParams);
+    }
+
+    private void addTabChip(String label, String id, boolean selected, boolean closable) {
+        LinearLayout chip = new LinearLayout(activity);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(11), 0, dp(8), 0);
+        chip.setBackground(round(selected ? 0xFF0F766E : 0xFF334155, 18));
+
+        TextView name = text(label, 12, WHITE, true);
+        name.setGravity(Gravity.CENTER);
+        chip.addView(name);
+
+        if (closable) {
+            TextView close = text("×", 17, selected ? WHITE : MUTED, true);
+            close.setGravity(Gravity.CENTER);
+            close.setPadding(dp(8), 0, 0, 0);
+            chip.addView(close);
+            close.setOnClickListener(v -> confirmClose(id, label));
+        }
+
+        chip.setOnClickListener(v -> {
+            if (id.isEmpty()) {
+                selectedId = "";
+                saveSelected();
+                renderTabs();
+                showManager();
+            } else {
+                selectedId = id;
+                saveSelected();
+                renderTabs();
+                showSession(id, label);
+            }
+        });
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        params.setMargins(0, 0, dp(8), 0);
+        tabItems.addView(chip, params);
+    }
+
+    private void showManager() {
+        selectedId = "";
+        saveSelected();
+        renderTabs();
+        setNavigation(managerNav);
+        library.setVisibility(View.GONE);
+        dashboard.setVisibility(View.VISIBLE);
+        dashboard.removeAllViews();
+
+        JSONArray tabs = readTabs();
+        TextView eyebrow = text("SESSION MANAGER", 11, ACCENT, true);
+        TextView heading = text("Your game workspace", 28, WHITE, true);
+        heading.setPadding(0, dp(10), 0, dp(8));
+        TextView description = text(
+                "Create session tabs and keep your imported games organized in one place.",
+                15, MUTED, false);
+        description.setMaxWidth(dp(430));
+        dashboard.addView(eyebrow);
+        dashboard.addView(heading);
+        dashboard.addView(description);
+
+        LinearLayout stats = new LinearLayout(activity);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.setPadding(0, dp(26), 0, dp(18));
+        stats.addView(statCard("SAVED TABS", String.valueOf(tabs.length())));
+        stats.addView(statCard("LIVE GAMES", "0"));
+        dashboard.addView(stats);
+
+        TextView empty = text(
+                tabs.length() == 0
+                        ? "No session tabs yet. Use + ADD to create your first workspace tab."
+                        : "Your saved tabs are ready. Select a tab above to view its status.",
+                14, WHITE, false);
+        empty.setPadding(dp(15), dp(16), dp(15), dp(16));
+        empty.setBackground(round(0xFF1E293B, 14));
+        dashboard.addView(empty);
+
+        TextView libraryButton = actionButton("OPEN GAME LIBRARY");
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+        buttonParams.setMargins(0, dp(20), 0, 0);
+        dashboard.addView(libraryButton, buttonParams);
+        libraryButton.setOnClickListener(v -> showLibrary());
+
+        TextView note = text(
+                "Phase 1 preview: session tabs are saved UI slots. The isolated multi-worker J2ME runtime is not connected yet.",
+                12, MUTED, false);
+        note.setPadding(0, dp(20), 0, 0);
+        dashboard.addView(note);
+    }
+
+    private void showSession(String id, String label) {
+        setNavigation(managerNav);
+        library.setVisibility(View.GONE);
+        dashboard.setVisibility(View.VISIBLE);
+        dashboard.removeAllViews();
+
+        dashboard.addView(text("SAVED SESSION TAB", 11, ACCENT, true));
+        TextView title = text(label, 28, WHITE, true);
+        title.setPadding(0, dp(10), 0, dp(8));
+        dashboard.addView(title);
+        TextView status = text("NOT STARTED", 12, ACCENT, true);
+        status.setPadding(0, 0, 0, dp(14));
+        dashboard.addView(status);
+        TextView detail = text(
+                "This tab stores workspace metadata only. It does not launch, pause, or stop a MIDlet in this preview.",
+                15, MUTED, false);
+        dashboard.addView(detail);
+        TextView libraryButton = actionButton("CHOOSE A GAME IN LIBRARY");
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+        params.setMargins(0, dp(20), 0, 0);
+        dashboard.addView(libraryButton, params);
+        libraryButton.setOnClickListener(v -> showLibrary());
+    }
+
+    private void showLibrary() {
+        setNavigation(libraryNav);
+        dashboard.setVisibility(View.GONE);
+        library.setVisibility(View.VISIBLE);
+    }
+
+    private void openSettings() {
+        try {
+            Intent intent = new Intent();
+            intent.setClassName(activity, "ru.playsoftware.j2meloader.settings.SettingsActivity");
+            activity.startActivity(intent);
+        } catch (RuntimeException error) {
+            new AlertDialog.Builder(activity)
+                    .setTitle("Settings unavailable")
+                    .setMessage("The existing emulator settings screen could not be opened.")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+        }
+    }
+
+    private void setNavigation(TextView selected) {
+        TextView[] items = {managerNav, libraryNav, settingsNav};
+        for (TextView item : items) {
+            boolean active = item == selected;
+            item.setTextColor(active ? ACCENT : MUTED);
+            item.setBackground(round(active ? 0x332DD4BF : Color.TRANSPARENT, 10));
+        }
+    }
+
+    private void addSession() {
+        JSONArray tabs = readTabs();
+        String id = UUID.randomUUID().toString();
+        String name = "Session " + (tabs.length() + 1);
+        try {
+            JSONObject item = new JSONObject();
+            item.put("id", id);
+            item.put("name", name);
+            item.put("state", "NEW");
+            tabs.put(item);
+        } catch (JSONException error) {
+            return;
+        }
+        activity.getSharedPreferences(PREFS, 0).edit()
+                .putString(KEY_TABS, tabs.toString())
+                .putString(KEY_SELECTED, id)
+                .apply();
+        selectedId = id;
+        renderTabs();
+        showSession(id, name);
+    }
+
+    private void confirmClose(String id, String label) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Close " + label + "?")
+                .setMessage("This removes the saved tab entry. No game data or imported files are deleted.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Close tab", (dialog, which) -> removeSession(id))
+                .show();
+    }
+
+    private void removeSession(String id) {
+        JSONArray source = readTabs();
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < source.length(); i++) {
+            JSONObject item = source.optJSONObject(i);
+            if (item != null && !id.equals(item.optString("id"))) kept.put(item);
+        }
+        activity.getSharedPreferences(PREFS, 0).edit()
+                .putString(KEY_TABS, kept.toString())
+                .putString(KEY_SELECTED, "")
+                .apply();
+        selectedId = "";
+        renderTabs();
+        showManager();
+    }
+
+    private JSONArray readTabs() {
+        String raw = activity.getSharedPreferences(PREFS, 0).getString(KEY_TABS, "[]");
+        try {
+            return new JSONArray(raw);
+        } catch (JSONException error) {
+            return new JSONArray();
+        }
+    }
+
+    private void saveSelected() {
+        activity.getSharedPreferences(PREFS, 0).edit()
+                .putString(KEY_SELECTED, selectedId)
+                .apply();
+    }
+
+    private LinearLayout statCard(String label, String value) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(round(0xFF1E293B, 12));
+        TextView heading = text(label, 10, MUTED, true);
+        TextView number = text(value, 24, WHITE, true);
+        number.setPadding(0, dp(5), 0, 0);
+        card.addView(heading);
+        card.addView(number);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(78), 1f);
+        params.setMargins(0, 0, dp(9), 0);
+        card.setLayoutParams(params);
+        return card;
+    }
+
+    private TextView actionButton(String label) {
+        TextView button = text(label, 11, INK, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(18), 0, dp(18), 0);
+        button.setBackground(round(ACCENT, 12));
+        return button;
+    }
+
+    private TextView text(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(activity);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
+        return view;
+    }
+
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+}
