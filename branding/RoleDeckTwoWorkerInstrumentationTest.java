@@ -102,6 +102,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 midletA, midletB);
             assertEquals(1, readStartCount(midletA));
             assertEquals(1, readStartCount(midletB));
+            assertEquals(1, readIntField(midletA, "midiReadyCount"));
+            assertEquals(1, readIntField(midletB, "midiReadyCount"));
+            assertEquals(null, readStringField(midletA, "midiFailure"));
+            assertEquals(null, readStringField(midletB, "midiFailure"));
             assertEquals(2, controller.workerCount());
             assertRmsIsolated(workerLoaderA, midletA);
             assertRmsIsolated(workerLoaderB, midletB);
@@ -297,6 +301,14 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             Thread.sleep(25L);
         }
         return false;
+    }
+
+    private static int readIntField(Class<?> type, String name) throws Exception {
+        return type.getField(name).getInt(null);
+    }
+
+    private static String readStringField(Class<?> type, String name) throws Exception {
+        return (String) type.getField(name).get(null);
     }
 
     private static int readDestroyCount(Class<?> midletClass) throws Exception {
