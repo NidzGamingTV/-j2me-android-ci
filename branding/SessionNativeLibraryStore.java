@@ -40,12 +40,27 @@ public final class SessionNativeLibraryStore {
 
         String version = manifestDigest(libraries);
         File root = new File(cache, DIRECTORY_NAME).getCanonicalFile();
-        File workerDirectory = new File(
-            new File(new File(root, profileId), workerInstanceId), version).getCanonicalFile();
-        if (!isChildOf(root, workerDirectory)) {
-            throw new IOException("native worker directory escaped the code cache root");
+        if (!cache.equals(root.getParentFile())) {
+            throw new IOException("native library root escaped the application code cache");
         }
+        ensureDirectory(root, "native library root");
 
+        File profileDirectory = new File(root, profileId).getCanonicalFile();
+        if (!isChildOf(root, profileDirectory)) {
+            throw new IOException("native profile directory escaped the native library root");
+        }
+        ensureDirectory(profileDirectory, "native profile directory");
+
+        File instanceDirectory = new File(profileDirectory, workerInstanceId).getCanonicalFile();
+        if (!isChildOf(profileDirectory, instanceDirectory)) {
+            throw new IOException("native worker instance directory escaped its profile directory");
+        }
+        ensureDirectory(instanceDirectory, "native worker instance directory");
+
+        File workerDirectory = new File(instanceDirectory, version).getCanonicalFile();
+        if (!isChildOf(instanceDirectory, workerDirectory)) {
+            throw new IOException("native worker directory escaped its immutable version directory");
+        }
         if (!workerDirectory.isDirectory() && !workerDirectory.mkdirs()) {
             throw new IOException("Unable to create native worker directory: " + workerDirectory);
         }
@@ -68,6 +83,12 @@ public final class SessionNativeLibraryStore {
             throw new IOException("Unable to lock native library directory after verification: " + workerDirectory);
         }
         return workerDirectory;
+    }
+
+    private static void ensureDirectory(File directory, String label) throws IOException {
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            throw new IOException("Unable to create " + label + ": " + directory);
+        }
     }
 
     private static void copyVerified(File source, File destination, String expectedHash)
