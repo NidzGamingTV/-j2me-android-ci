@@ -289,7 +289,7 @@ public final class RoleDeckCleanRoomShell {
         libraryButton.setOnClickListener(v -> showLibrary());
 
         TextView note = text(
-                "Phase 1 preview: session tabs are saved UI slots. The isolated multi-worker J2ME runtime is not connected yet.",
+                "Session tabs can be assigned to games and opened in the shared host. Live worker launch remains locked until device validation is complete.",
                 12, MUTED, false);
         note.setPadding(0, dp(20), 0, 0);
         dashboard.addView(note);
