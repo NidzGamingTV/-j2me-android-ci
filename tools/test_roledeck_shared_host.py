@@ -60,6 +60,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
         self.assertIn("RoleDeckKeepAliveService.class), 0)", PROCESS_TEST)
         self.assertIn("keepAlive.processName", PROCESS_TEST)
+        self.assertIn("keepAlive.processName", PROCESS_TEST)
         self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
 
     def test_host_only_mode_skips_legacy_midlet_initialization(self):
