@@ -214,13 +214,11 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     private String[] inspectMidlets(
-            SessionWorkerClassLoader workerLoader, String profileId, String gameDirectory,
-            SessionRuntimeContext runtimeContext) throws Exception {
+            SessionWorkerClassLoader workerLoader, String profileId, String gameDirectory)
+            throws Exception {
         Class<?> factory = Class.forName(FACTORY_CLASS, true, workerLoader);
-        Method method = factory.getMethod(
-            "listMidlets", String.class, String.class, SessionWorkerBridge.Host.class);
-        Object result = SessionRuntimeScope.call(runtimeContext,
-            () -> method.invoke(null, profileId, gameDirectory, controller));
+        Method method = factory.getMethod("listMidlets", String.class, Context.class);
+        Object result = method.invoke(null, gameDirectory, this);
         return (String[]) result;
     }
 
@@ -254,7 +252,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
             SessionWorkerClassLoader inspectionLoader = createWorkerLoader(paths);
             String[] midlets = inspectMidlets(
-                inspectionLoader, profileId, gameDirectory, paths.runtimeContext());
+                inspectionLoader, profileId, gameDirectory);
             if (midlets.length == 0 || midlets.length % 2 != 0) {
                 throw new IllegalStateException("the assigned game has no readable MIDlet entries");
             }
