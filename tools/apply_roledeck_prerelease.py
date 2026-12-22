@@ -825,13 +825,17 @@ def main() -> int:
     )
     replace_once(
         tsf_player_cpp,
+        '            tml_message *midi = tml_load_filename(locator);\n'
         '            if (midi == nullptr) {\n'
         '                return -2;\n'
-        '            }',
+        '            }\n'
+        '            unsigned int timeLength;',
+        '            tml_message *midi = tml_load_filename(locator);\n'
         '            if (midi == nullptr) {\n'
         '                tsf_close(synth);\n'
         '                return -2;\n'
-        '            }',
+        '            }\n'
+        '            unsigned int timeLength;',
         "Release a per-player TSF synth if the MIDI source cannot be loaded",
     )
     replace_once(
