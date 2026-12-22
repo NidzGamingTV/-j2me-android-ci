@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -62,6 +63,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private SessionWorkerHostController controller;
     private TextView statusView;
     private TextView stopButton;
+    private TextView hostTitleView;
+    private TextView managerButton;
     private String currentProfileId;
     private String currentGameDirectory;
     private String currentGameTitle;
@@ -86,6 +89,14 @@ public final class RoleDeckHostActivity extends MicroActivity {
         return LIVE_PROFILE_IDS.size();
     }
 
+    SessionWorkerHostController controllerForIntegrationTests() {
+        return controller;
+    }
+
+    int hostProcessIdForIntegrationTests() {
+        return android.os.Process.myPid();
+    }
+
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         Intent hostIntent = getIntent();
@@ -102,7 +113,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     private void renderHostLanding() {
-        if (binding == null || binding.displayableContainer == null) {
+        if (binding == null || binding.displayableContainer == null || binding.midletFrame == null) {
             throw new IllegalStateException("RoleDeck worker host layout is unavailable");
         }
         binding.displayableContainer.removeAllViews();
@@ -110,15 +121,15 @@ public final class RoleDeckHostActivity extends MicroActivity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-        panel.setPadding(dp(24), dp(24), dp(24), dp(24));
-        panel.setBackgroundColor(INK);
+        panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+        panel.setBackgroundColor(0xE60F172A);
 
-        TextView title = new TextView(this);
-        title.setText("ROLEDECK SESSION HOST");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER);
+        hostTitleView = new TextView(this);
+        hostTitleView.setText("ROLEDECK SESSION HOST");
+        hostTitleView.setTextColor(Color.WHITE);
+        hostTitleView.setTextSize(13);
+        hostTitleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        hostTitleView.setGravity(Gravity.CENTER);
 
         statusView = new TextView(this);
         statusView.setText(
@@ -130,19 +141,19 @@ public final class RoleDeckHostActivity extends MicroActivity {
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, dp(14), 0, dp(20));
 
-        TextView back = new TextView(this);
-        back.setText("RETURN TO SESSION MANAGER");
-        back.setTextColor(INK);
-        back.setTextSize(11);
-        back.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(18), dp(13), dp(18), dp(13));
+        managerButton = new TextView(this);
+        managerButton.setText("MANAGER");
+        managerButton.setTextColor(INK);
+        managerButton.setTextSize(11);
+        managerButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        managerButton.setGravity(Gravity.CENTER);
+        managerButton.setPadding(dp(14), dp(10), dp(14), dp(10));
         android.graphics.drawable.GradientDrawable background =
             new android.graphics.drawable.GradientDrawable();
         background.setColor(ACCENT);
         background.setCornerRadius(dp(12));
-        back.setBackground(background);
-        back.setOnClickListener(v -> returnToManager());
+        managerButton.setBackground(background);
+        managerButton.setOnClickListener(v -> returnToManager());
 
         stopButton = new TextView(this);
         stopButton.setText("STOP THIS SESSION");
@@ -155,19 +166,20 @@ public final class RoleDeckHostActivity extends MicroActivity {
         stopButton.setVisibility(View.GONE);
         stopButton.setOnClickListener(v -> stopCurrentWorker());
 
-        panel.addView(title, new LinearLayout.LayoutParams(
+        panel.addView(hostTitleView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(statusView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        panel.addView(back, new LinearLayout.LayoutParams(
+        panel.addView(managerButton, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         stopParams.topMargin = dp(12);
         panel.addView(stopButton, stopParams);
-        binding.displayableContainer.addView(panel,
-            new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM);
+        binding.midletFrame.addView(panel, panelParams);
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("RoleDeck Session Host");
@@ -381,9 +393,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     private void showRunningSession(String profileId) {
+        hostTitleView.setText("LIVE SESSION HOST");
         statusView.setText("RUNNING  /  " + (currentGameTitle == null ? "Java Game" : currentGameTitle)
             + "\\nSession: " + profileId
-            + "\\nInactive sessions remain loaded while render and input focus move to the selected tab.");
+            + "\\nInactive sessions stay loaded while render and input focus follow the selected tab.");
         showStopButton(true);
     }
 
@@ -396,6 +409,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         try {
             controller.stop(currentProfileId);
             statusView.setText("Stop requested for session " + currentProfileId + ".");
+            hostTitleView.setText("ROLEDECK SESSION HOST");
             showStopButton(false);
         } catch (RuntimeException failure) {
             statusView.setText("Unable to stop session: " + failure.getMessage());
