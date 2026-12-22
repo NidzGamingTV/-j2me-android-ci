@@ -8,6 +8,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HOST_SOURCE = ROOT / "branding" / "RoleDeckHostActivity.java"
 PROCESS_TEST_SOURCE = ROOT / "branding" / "RoleDeckHostProcessManifestTest.java"
+WORKER_TEST_SOURCE = ROOT / "branding" / "RoleDeckWorkerTestMidlet.java"
+TWO_WORKER_TEST_SOURCE = ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java"
 MANIFEST_REL = pathlib.Path("app/src/main/AndroidManifest.xml")
 MICRO_ACTIVITY_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/MicroActivity.java")
 HOST_REL = pathlib.Path(
@@ -15,6 +17,12 @@ HOST_REL = pathlib.Path(
 )
 PROCESS_TEST_REL = pathlib.Path(
     "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/RoleDeckHostProcessManifestTest.java"
+)
+WORKER_TEST_REL = pathlib.Path(
+    "app/src/androidTest/java/test/worker/RoleDeckWorkerTestMidlet.java"
+)
+TWO_WORKER_TEST_REL = pathlib.Path(
+    "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/RoleDeckTwoWorkerInstrumentationTest.java"
 )
 
 HOST_MANIFEST = """        <activity
@@ -42,8 +50,9 @@ def apply(engine: pathlib.Path) -> None:
     for path in (manifest, micro):
         if not path.is_file():
             raise FileNotFoundError(path)
-    if not HOST_SOURCE.is_file() or not PROCESS_TEST_SOURCE.is_file():
-        raise FileNotFoundError("RoleDeck shared host source/test is missing")
+    for source in (HOST_SOURCE, PROCESS_TEST_SOURCE, WORKER_TEST_SOURCE, TWO_WORKER_TEST_SOURCE):
+        if not source.is_file():
+            raise FileNotFoundError(f"RoleDeck shared host source/test is missing: {source}")
 
     manifest_text = manifest.read_text(encoding="utf-8")
     if LEGACY_PROCESS_GUARD not in manifest_text:
@@ -87,11 +96,17 @@ def apply(engine: pathlib.Path) -> None:
 
     host.parent.mkdir(parents=True, exist_ok=True)
     process_test.parent.mkdir(parents=True, exist_ok=True)
+    worker_test = engine / WORKER_TEST_REL
+    two_worker_test = engine / TWO_WORKER_TEST_REL
+    worker_test.parent.mkdir(parents=True, exist_ok=True)
+    two_worker_test.parent.mkdir(parents=True, exist_ok=True)
     host.write_text(HOST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     process_test.write_text(PROCESS_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+    worker_test.write_text(WORKER_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+    two_worker_test.write_text(TWO_WORKER_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     manifest.write_text(manifest_text, encoding="utf-8")
     micro.write_text(micro_text, encoding="utf-8")
-    print("PASS: RoleDeckHostActivity uses the default app process; legacy MicroActivity :midlet remains unchanged")
+    print("PASS: default-process host, legacy :midlet fallback, and two-MIDlet Android integration fixtures installed")
 
 
 def main() -> int:
