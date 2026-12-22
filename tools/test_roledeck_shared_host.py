@@ -25,6 +25,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("controllerForIntegrationTests()", HOST)
         self.assertIn("hostProcessIdForIntegrationTests()", HOST)
         self.assertIn("if (targetConfig.isFile()) return;", HOST)
+        self.assertIn("existingSessionFiles.length > 0", HOST)
+        self.assertIn("Refusing to overwrite existing session files", HOST)
         self.assertNotIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0])", HOST)
         self.assertIn("prepareWorkerLaunch(", HOST)
         self.assertIn("createSessionIntent(", HOST)
