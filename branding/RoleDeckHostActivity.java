@@ -232,6 +232,11 @@ public final class RoleDeckHostActivity extends MicroActivity {
                 "This game has no saved graphics/key configuration yet. "
                 + "Open its existing Profile setup once, then assign it to this Session.");
         }
+        File[] existingSessionFiles = targetDirectory.listFiles();
+        if (existingSessionFiles != null && existingSessionFiles.length > 0) {
+            throw new IOException(
+                "Session settings are incomplete. Refusing to overwrite existing session files.");
+        }
         if (!targetDirectory.isDirectory() && !targetDirectory.mkdirs()) {
             throw new IOException("Unable to create this Session's private game settings folder.");
         }
