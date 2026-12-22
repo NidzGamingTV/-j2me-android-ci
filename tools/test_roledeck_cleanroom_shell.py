@@ -45,6 +45,9 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("WORKER_FACTORY_SOURCE", PATCHER)
         self.assertIn("ADAPTER_REL", PATCHER)
         self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
+        self.assertIn("SessionRuntimeScope.current()", PATCHER)
+        self.assertIn("RoleSessionContext.isRoleScoped()", PATCHER)
+        self.assertIn("roledeck-sessions/", PATCHER)
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", PATCHER)
         self.assertIn("if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
 
