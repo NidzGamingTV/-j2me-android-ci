@@ -133,8 +133,14 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         controller = installWorkerHostController(new SessionWorkerManager());
         renderHostLanding();
-        processSessionRequest(hostIntent);
-        processExplicitPrepareRequest(hostIntent);
+        // A restored Activity must never replay an old Start intent after process
+        // death. The user can explicitly resume from the Session Hub.
+        if (savedInstanceState == null) {
+            processSessionRequest(hostIntent);
+            processExplicitPrepareRequest(hostIntent);
+        } else {
+            statusView.setText("Session host restored. Select Resume from the Session Hub to start a game.");
+        }
     }
 
     private void renderHostLanding() {
@@ -455,6 +461,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
             seedSessionConfig(paths);
+            SessionWorkerRecoveryStore.markStarting(this, profileId);
             String workerInstanceId = UUID.randomUUID().toString();
             File workerNativeDirectory = createWorkerNativeLibraryDirectory(paths, workerInstanceId);
             LaunchSpec spec = prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory);
@@ -463,9 +470,11 @@ public final class RoleDeckHostActivity extends MicroActivity {
             try {
                 controller.createAndRegisterWorker(workerLoader, spec);
                 controller.select(profileId);
+                SessionWorkerRecoveryStore.markRunning(this, profileId);
                 RoleDeckKeepAliveService.ensureStarted(this);
                 showRunningSession(profileId);
             } catch (Exception failure) {
+                SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
                 if (controller.containsWorker(profileId)) {
                     try {
                         controller.stop(profileId);
@@ -531,7 +540,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private void stopCurrentWorker() {
         if (controller == null || currentProfileId == null) return;
         try {
+            SessionWorkerRecoveryStore.markStopping(this, currentProfileId);
             controller.stop(currentProfileId);
+            SessionWorkerRecoveryStore.markStopped(this, currentProfileId);
             LIVE_PROFILE_IDS.remove(currentProfileId);
             RoleDeckKeepAliveService.refresh(this);
             statusView.setText("Stop requested for session " + currentProfileId + ".");
