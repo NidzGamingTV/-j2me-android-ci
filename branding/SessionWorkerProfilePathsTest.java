@@ -66,6 +66,26 @@ public final class SessionWorkerProfilePathsTest {
         assertFalse(new File(a.runtimeContext().appConfigDir()).exists());
     }
 
+    @Test public void resolvesNetworkAndRuntimeOptionsWithoutSharingThem() throws Exception {
+        File game = game("game-a");
+        SessionWorkerProfilePaths a = SessionWorkerProfilePaths.resolve(
+            "profile-a", root, game, "HTTP", "proxy-a.example", 8080, 45, true);
+        SessionWorkerProfilePaths b = SessionWorkerProfilePaths.resolve(
+            "profile-b", root, game, "SOCKS", "proxy-b.example", 1080, 30, false);
+
+        assertEquals("HTTP", a.runtimeContext().networkMode());
+        assertEquals("proxy-a.example", a.runtimeContext().proxyHost());
+        assertEquals(8080, a.runtimeContext().proxyPort());
+        assertEquals(45, a.runtimeContext().maxFps());
+        assertTrue(a.runtimeContext().backgroundAllowed());
+
+        assertEquals("SOCKS", b.runtimeContext().networkMode());
+        assertEquals("proxy-b.example", b.runtimeContext().proxyHost());
+        assertEquals(1080, b.runtimeContext().proxyPort());
+        assertEquals(30, b.runtimeContext().maxFps());
+        assertFalse(b.runtimeContext().backgroundAllowed());
+    }
+
     @Test public void differentGamesKeepSeparateConfigAndRmsNamespaces() throws Exception {
         File firstGame = game("game-a");
         File secondGame = game("game-b");
