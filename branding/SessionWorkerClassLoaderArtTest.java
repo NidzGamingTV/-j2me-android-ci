@@ -34,10 +34,15 @@ public final class SessionWorkerClassLoaderArtTest {
         File optimizedB = new File(optimizedRoot, "worker-b");
 
         ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
+        File nativeA = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-a");
+        File nativeB = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b");
+        assertNotSame(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
         SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
-            installedApk, installedApk, optimizedA, app.nativeLibraryDir, parent);
+            installedApk, installedApk, optimizedA, nativeA.getAbsolutePath(), parent);
         SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
-            installedApk, installedApk, optimizedB, app.nativeLibraryDir, parent);
+            installedApk, installedApk, optimizedB, nativeB.getAbsolutePath(), parent);
 
         Class<?> displayA = Class.forName("javax.microedition.lcdui.Display", false, workerA);
         Class<?> displayB = Class.forName("javax.microedition.lcdui.Display", false, workerB);
