@@ -49,6 +49,51 @@ public final class SessionRuntimeScopeTest {
         assertNull(SessionRuntimeScope.current());
     }
 
+
+    @Test public void newlyCreatedGameThreadsInheritTheirCreatingSessionContext() throws Exception {
+        SessionRuntimeContext a = SessionRuntimeContextTest.context("profile-a");
+        SessionRuntimeContext b = SessionRuntimeContextTest.context("profile-b");
+        AtomicReference<String> aValue = new AtomicReference<>();
+        AtomicReference<String> bValue = new AtomicReference<>();
+
+        try (SessionRuntimeScope.Scope ignored = SessionRuntimeScope.enter(a)) {
+            Thread gameThreadA = new Thread(() ->
+                aValue.set(SessionRuntimeScope.requireCurrent().profileId()));
+            gameThreadA.start();
+            gameThreadA.join();
+        }
+        try (SessionRuntimeScope.Scope ignored = SessionRuntimeScope.enter(b)) {
+            Thread gameThreadB = new Thread(() ->
+                bValue.set(SessionRuntimeScope.requireCurrent().profileId()));
+            gameThreadB.start();
+            gameThreadB.join();
+        }
+
+        assertEquals("profile-a", aValue.get());
+        assertEquals("profile-b", bValue.get());
+        assertNull(SessionRuntimeScope.current());
+    }
+
+    @Test public void childThreadCannotChangeItsParentThreadScope() throws Exception {
+        SessionRuntimeContext a = SessionRuntimeContextTest.context("profile-a");
+        try (SessionRuntimeScope.Scope ignored = SessionRuntimeScope.enter(a)) {
+            AtomicReference<String> childValue = new AtomicReference<>();
+            Thread child = new Thread(() -> {
+                childValue.set(SessionRuntimeScope.requireCurrent().profileId());
+                try (SessionRuntimeScope.Scope nested =
+                        SessionRuntimeScope.enter(SessionRuntimeContextTest.context("profile-b"))) {
+                    assertEquals("profile-b", SessionRuntimeScope.requireCurrent().profileId());
+                }
+                assertEquals("profile-a", SessionRuntimeScope.requireCurrent().profileId());
+            });
+            child.start();
+            child.join();
+            assertEquals("profile-a", childValue.get());
+            assertEquals("profile-a", SessionRuntimeScope.requireCurrent().profileId());
+        }
+        assertNull(SessionRuntimeScope.current());
+    }
+
     @Test public void wrappedCallbackBindsContextOnItsExecutionThreadOnly() throws Exception {
         SessionRuntimeContext a = SessionRuntimeContextTest.context("profile-a");
         AtomicReference<String> workerThreadValue = new AtomicReference<>();
