@@ -90,6 +90,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("SessionNativeLibraryStore.prepare(", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
         self.assertIn("UUID.randomUUID().toString()", HOST)
         self.assertIn("workerInstanceId", HOST)
+        self.assertIn("inspectionInstanceId", HOST)
+        self.assertIn("createWorkerLoader(\n                paths, inspectionInstanceId)", HOST)
 
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
