@@ -439,10 +439,10 @@ def main() -> int:
     replace_once(
         micro_loader,
         '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
-        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\\n'
-        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
-        '        File config = runtimeContext == null\\n'
-        '            ? Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId())\\n'
+        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
+        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '        File config = runtimeContext == null\n'
+        '            ? Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId())\n'
         '            : new File(runtimeContext.appConfigDir());',
         "Resolve MicroLoader config folder from the explicit per-session runtime context",
     )
@@ -999,16 +999,16 @@ def main() -> int:
     )
     replace_once(
         player_listener_cpp,
-        '    PlayerListener::~PlayerListener() {\\n'
-        '        JNIEnvPtr env;\\n'
-        '        env->DeleteGlobalRef(listener);\\n'
+        '    PlayerListener::~PlayerListener() {\n'
+        '        JNIEnvPtr env;\n'
+        '        env->DeleteGlobalRef(listener);\n'
         '    }',
-        '    PlayerListener::~PlayerListener() {\\n'
-        '        std::lock_guard<std::mutex> lock(callbackMutex);\\n'
-        '        JNIEnvPtr env;\\n'
-        '        if (listener != nullptr) env->DeleteGlobalRef(listener);\\n'
-        '        listener = nullptr;\\n'
-        '        method = nullptr;\\n'
+        '    PlayerListener::~PlayerListener() {\n'
+        '        std::lock_guard<std::mutex> lock(callbackMutex);\n'
+        '        JNIEnvPtr env;\n'
+        '        if (listener != nullptr) env->DeleteGlobalRef(listener);\n'
+        '        listener = nullptr;\n'
+        '        method = nullptr;\n'
         '    }',
         "Synchronize native PlayerListener destruction with callback ref acquisition",
     )
@@ -1517,9 +1517,9 @@ def main() -> int:
     )
     replace_once(
         base_player,
-        '\\t\\t\\tpostEvent(PlayerListener.CLOSED, null);',
-        '\\t\\t\\tpostEvent(PlayerListener.CLOSED, null);\\n'
-        '\\t\\t\\tcallbackExecutor.shutdown();',
+        '\t\t\tpostEvent(PlayerListener.CLOSED, null);',
+        '\t\t\tpostEvent(PlayerListener.CLOSED, null);\n'
+        '\t\t\tcallbackExecutor.shutdown();',
         "Shut down the worker-local BasePlayer callback executor after queuing CLOSED",
     )
     replace_once(
