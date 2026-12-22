@@ -79,8 +79,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
             SessionWorkerClassLoader loaderA = createLoader(host, pathsA, nativeA);
             SessionWorkerClassLoader loaderB = createLoader(host, pathsB, nativeB);
-            SessionWorkerBridge.LaunchSpec specA = launchSpec(host, pathsA);
-            SessionWorkerBridge.LaunchSpec specB = launchSpec(host, pathsB);
+            SessionWorkerBridge.LaunchSpec specA = launchSpec(host, pathsA, nativeA);
+            SessionWorkerBridge.LaunchSpec specB = launchSpec(host, pathsB, nativeB);
 
             instrumentation.runOnMainSync(() -> {
                 try {
@@ -232,13 +232,14 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
     }
 
     private static SessionWorkerBridge.LaunchSpec launchSpec(
-            RoleDeckHostActivity host, SessionWorkerProfilePaths paths) throws Exception {
+            RoleDeckHostActivity host, SessionWorkerProfilePaths paths,
+            File workerNativeDirectory) throws Exception {
         File optimized = paths.optimizedDirectory(host.getCodeCacheDir());
         return paths.launchSpec(
             FACTORY_CLASS,
             MIDLET_CLASS,
             optimized,
-            host.getApplicationInfo().nativeLibraryDir);
+            workerNativeDirectory.getAbsolutePath());
     }
 
     private static boolean awaitMidletStart(
