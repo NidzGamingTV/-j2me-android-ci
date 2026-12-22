@@ -24,17 +24,17 @@ This document records the parallel workstreams. A source implementation, a compi
 
 ## Phase 2 — Android ART worker class-identity proof
 
-**Status: INSTRUMENTATION TEST ADDED; EXECUTION NOT TESTED**
+**Status: ART AND TWO-WORKER INSTRUMENTATION IMPLEMENTED; CONNECTED EMULATOR EXECUTION PENDING**
 
-Added `SessionWorkerClassLoaderArtTest` to the Android instrumentation source set. It will check that separate worker DexClassLoaders define distinct `javax.microedition.lcdui.Display` and `javax.microedition.util.ContextHolder` Class identities.
+Added `SessionWorkerClassLoaderArtTest` and `RoleDeckTwoWorkerInstrumentationTest` to the Android instrumentation source set. The tests check distinct worker Class identities across MIDP, RMS, M3G and MMAPI classes; launch two test MIDlets in the same host process; exercise separate RMS stores, per-worker `device://midi` Player initialization and STARTED callbacks, independent M3G Interface initialization, 100 focus switches, host pause/resume, and stopping one worker while the other remains active.
 
-The same test explicitly verifies a known blocker: `ru.playsoftware.j2meloader.config.Config` is still parent-loaded and shared by both workers. That global must be moved behind a worker-scoped facade or otherwise isolated before live worker launch is enabled.
+The same test explicitly records that `ru.playsoftware.j2meloader.config.Config` remains parent-loaded. Path getters are routed through `SessionRuntimeScope`, but mutable Config state still requires ART verification before any unrestricted live-worker claim.
 
 CI now installs an Android 35 Google APIs x86_64 emulator and runs connected Android instrumentation tests, including two real test MIDlets and 100 worker focus switches. Physical-device acceptance remains separate. The new manifest test checks that RoleDeckHostActivity uses the default process while legacy MicroActivity remains in :midlet. A successful compile is not an ART isolation pass.
 
 ## Phase 3 — Multi-MIDlet host and lifecycle
 
-**Status: EXPLICIT GATED START PATH WIRED; LIVE MIDLET BEHAVIOR AND ART TEST EXECUTION PENDING**
+**Status: GATED WORKER START PATH AND END-TO-END TESTS IMPLEMENTED; ANDROID EXECUTION PENDING**
 
 The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostController, WorkerManager, child ClassLoader policy, worker lifecycle helper, per-profile path resolver, a default-process RoleDeckHostActivity scaffold, and mock-worker tests. The legacy manifest MicroActivity remains declared in :midlet; the new host component has no process override and inherits the app's default process.
 
@@ -44,17 +44,17 @@ Next implementation gates:
 3. Ensure Display, EventQueue, MicroLoader, MidletThread, ContextHolder, system properties, RMS, game files, audio/GL/native callbacks, and teardown are isolated.
 4. Test two real MIDlets in one Android process, render/input focus, repeated tab switching, and worker-local Stop on Android ART.
 
-The Session tab now has an explicit Start Game Session action that routes to the shared default-process host. The host can inspect a game's MIDlet descriptor, offer a MIDlet chooser, evaluate the memory/thermal admission policy, create a child ClassLoader, and register/select a worker. This path is debug-only opt-in and remains disabled by default until ART and two-real-MIDlet acceptance tests pass. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization. Worker launch preparation requires an explicit MIDlet class name; multi-MIDlet games will need a MIDlet chooser before a Start action can be enabled. The existing Profile/RoleSlot route stays available as fallback.
+The Session tab now has an explicit Start Game Session action that routes to the shared default-process host. The host can inspect a game's MIDlet descriptor, offer a MIDlet chooser, evaluate the memory/thermal admission policy, create a child ClassLoader, and register/select a worker. The debug build now exposes an explicit **Enable Live Session Preview** switch; it defaults off and only retries the Session the user explicitly opened. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization. Worker launch preparation requires an explicit MIDlet class name; multi-MIDlet games will need a MIDlet chooser before a Start action can be enabled. The existing Profile/RoleSlot route stays available as fallback.
 
 ## Phase 4 — Memory, thermal, and background safeguards
 
-**Status: ADMISSION POLICY AND UNIT TESTS ADDED; NOT CONNECTED TO LIVE WORKER LAUNCH**
+**Status: ADMISSION POLICY CONNECTED; RESOURCE/FOREGROUND SAFEGUARDS PARTIALLY IMPLEMENTED**
 
 Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/PSS/thermal policy to decide whether another live worker may start. It returns an explicit reason (allowed, live worker cap, thermal pressure, or memory pressure) and never stops an existing worker. The worker lifecycle also has a separate render-focus gate; inactive workers can remain initialized without drawing to the selected surface. `MicroLoader` and `ContextHolder` now route cache clearing/access to per-session cache folders, and nested `AppClassLoader` optimized DEX files use per-session subfolders so a second launch cannot clear another worker's cache.
 
 Unit tests cover available headroom, severe thermal pressure, low-memory rejection, max worker count, and unknown memory data. This gate must be called by the eventual worker launch controller before creating a worker. It does not itself measure device memory or run background tasks.
 
-Per-worker FPS throttling, user-opt-in background scheduling, per-worker proxy routing, and lifecycle recovery remain separate implementation gates. The foreground-service notification now includes same-process worker counts from the shared host.
+Per-worker FPS throttling, user-opt-in background scheduling, per-worker proxy routing, process-death recovery and deeper thermal/background tuning remain separate implementation gates. The current implementation does not claim full background immortality or native UDP proxy coverage. The foreground-service notification now includes same-process worker counts from the shared host.
 
 ## Phase 5 — Gradual migration and fallback
 
