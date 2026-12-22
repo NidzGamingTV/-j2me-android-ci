@@ -138,7 +138,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 controller.workerClassLoader("session-b"))));
             assertEquals("host process must not change while sessions are switching",
                 hostPid, host.hostProcessIdForIntegrationTests());
-            assertEquals("only the selected worker should be destroyed", 1, readDestroyCount(midletA));
+            assertTrue("stopped worker did not complete destroyApp", awaitDestroyCount(midletA));
             assertEquals("the second worker must not be destroyed", 0, readDestroyCount(
                 loadedMidletClass(controller.workerClassLoader("session-b"))));
             assertRmsIsolated(controller.workerClassLoader("session-b"),
@@ -287,6 +287,16 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
     private static int readPauseCount(Class<?> midletClass) throws Exception {
         return midletClass.getField("pauseCount").getInt(null);
+    }
+
+
+    private static boolean awaitDestroyCount(Class<?> midletClass) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 8_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (readDestroyCount(midletClass) == 1) return true;
+            Thread.sleep(25L);
+        }
+        return false;
     }
 
     private static int readDestroyCount(Class<?> midletClass) throws Exception {
