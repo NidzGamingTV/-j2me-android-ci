@@ -10,6 +10,7 @@ PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding=
 FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
 BRIDGE = (ROOT / "branding" / "SessionWorkerBridge.java").read_text(encoding="utf-8")
 NATIVE_STORE = (ROOT / "branding" / "SessionNativeLibraryStore.java").read_text(encoding="utf-8")
+NETWORK_PROXY = (ROOT / "branding" / "SessionNetworkProxy.java").read_text(encoding="utf-8")
 RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
 
 
@@ -115,6 +116,25 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("workerInstanceId", HOST)
         self.assertIn("inspectionInstanceId", HOST)
         self.assertIn("createWorkerLoader(\n                paths, inspectionInstanceId)", HOST)
+
+
+    def test_network_routing_is_per_session_and_unsupported_protocols_fail_closed(self):
+        for token in (
+            "SessionRuntimeScope.current()",
+            "Proxy.Type.HTTP",
+            "Proxy.Type.SOCKS",
+            "url.openConnection(proxy)",
+            "InetSocketAddress.createUnresolved",
+            "Datagram/UDP connections are blocked",
+            "HTTP proxy mode supports HTTP/HTTPS connections only",
+            "Server sockets are unavailable while a per-session proxy is configured",
+        ):
+            self.assertIn(token, NETWORK_PROXY)
+        self.assertIn("SessionNetworkProxy.openConnection(url)", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openConnection(cn.getURL())", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openSocket(host, port)", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.requireDatagramDirect()", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openSocket(host, port)", RUNTIME_PATCHER)
 
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
