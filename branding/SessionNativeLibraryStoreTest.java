@@ -73,7 +73,7 @@ public final class SessionNativeLibraryStoreTest {
                 SessionNativeLibraryStore.prepare(source, cache, "session-a", "../escape");
                 throw new AssertionError("unsafe worker instance ID should be rejected");
             } catch (IllegalArgumentException expected) {
-                assertTrue(expected.getMessage().contains("profileId"));
+                assertTrue(expected.getMessage().contains("workerInstanceId"));
             }
         } finally {
             deleteRecursively(root);
