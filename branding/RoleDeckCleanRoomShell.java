@@ -1,6 +1,7 @@
 package ru.playsoftware.j2meloader;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -13,6 +14,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -21,6 +23,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.lang.ref.WeakReference;
 
 /**
  * RoleDeck clean-room Phase 1 shell.
@@ -37,6 +40,7 @@ public final class RoleDeckCleanRoomShell {
     private static final int ACCENT = Color.rgb(45, 212, 191);
     private static final int MUTED = Color.rgb(148, 163, 184);
     private static final int WHITE = Color.WHITE;
+    private static volatile WeakReference<RoleDeckCleanRoomShell> activeInstance = new WeakReference<>(null);
 
     private final Activity activity;
     private LinearLayout root;
@@ -47,13 +51,28 @@ public final class RoleDeckCleanRoomShell {
     private TextView libraryNav;
     private TextView settingsNav;
     private String selectedId;
+    private String pendingAssignmentId;
 
     private RoleDeckCleanRoomShell(Activity activity) {
         this.activity = activity;
     }
 
     public static void attach(Activity activity) {
-        new RoleDeckCleanRoomShell(activity).install();
+        RoleDeckCleanRoomShell shell = new RoleDeckCleanRoomShell(activity);
+        activeInstance = new WeakReference<>(shell);
+        shell.install();
+    }
+
+    /**
+     * Called by the existing Game Library adapter. Returns true only when a
+     * Session tab explicitly opened the Library in game-assignment mode.
+     * Normal Library taps keep the existing J2ME launch behavior.
+     */
+    public static boolean trySelectGame(Context context, int appId, String title, String path) {
+        if (!(context instanceof Activity)) return false;
+        RoleDeckCleanRoomShell shell = activeInstance.get();
+        if (shell == null || shell.activity != context) return false;
+        return shell.assignSelectedGame(appId, title, path);
     }
 
     private void install() {
@@ -212,6 +231,7 @@ public final class RoleDeckCleanRoomShell {
     }
 
     private void showManager() {
+        pendingAssignmentId = null;
         selectedId = "";
         saveSelected();
         renderTabs();
@@ -263,31 +283,117 @@ public final class RoleDeckCleanRoomShell {
     }
 
     private void showSession(String id, String label) {
+        pendingAssignmentId = null;
+        selectedId = id;
         setNavigation(managerNav);
         library.setVisibility(View.GONE);
         dashboard.setVisibility(View.VISIBLE);
         dashboard.removeAllViews();
 
-        dashboard.addView(text("SAVED SESSION TAB", 11, ACCENT, true));
+        JSONObject session = findSession(id);
+        int gameId = session == null ? -1 : session.optInt("gameId", -1);
+        String gameTitle = session == null ? "" : session.optString("gameTitle", "");
+        String gamePath = session == null ? "" : session.optString("gamePath", "");
+
+        dashboard.addView(text("GAME SESSION", 11, ACCENT, true));
         TextView title = text(label, 28, WHITE, true);
         title.setPadding(0, dp(10), 0, dp(8));
         dashboard.addView(title);
-        TextView status = text("NOT STARTED", 12, ACCENT, true);
+
+        TextView status = text(gameId > 0 && !gamePath.isEmpty()
+                ? "GAME ASSIGNED  /  NOT STARTED" : "NO GAME ASSIGNED",
+                12, ACCENT, true);
         status.setPadding(0, 0, 0, dp(14));
         dashboard.addView(status);
-        TextView detail = text(
-                "This tab stores workspace metadata only. It does not launch, pause, or stop a MIDlet in this preview.",
-                15, MUTED, false);
-        dashboard.addView(detail);
-        TextView libraryButton = actionButton("CHOOSE A GAME IN LIBRARY");
+
+        if (gameId > 0 && !gamePath.isEmpty()) {
+            dashboard.addView(text("ASSIGNED GAME", 10, MUTED, true));
+            TextView game = text(gameTitle, 20, WHITE, true);
+            game.setPadding(0, dp(5), 0, dp(8));
+            dashboard.addView(game);
+            TextView path = text(gamePath, 11, MUTED, false);
+            path.setMaxLines(2);
+            dashboard.addView(path);
+        } else {
+            TextView detail = text(
+                    "Choose an installed game from your Game Library to attach it to this session.",
+                    15, MUTED, false);
+            dashboard.addView(detail);
+        }
+
+        TextView libraryButton = actionButton(gameId > 0 ? "CHANGE ASSIGNED GAME" : "ADD GAME FROM LIBRARY");
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
         params.setMargins(0, dp(20), 0, 0);
         dashboard.addView(libraryButton, params);
-        libraryButton.setOnClickListener(v -> showLibrary());
+        libraryButton.setOnClickListener(v -> showLibraryForSession(id));
+
+        TextView note = text(
+                "Game assignment is saved per session. Live same-process MIDlet launch remains behind the worker-validation gate.",
+                12, MUTED, false);
+        note.setPadding(0, dp(18), 0, 0);
+        dashboard.addView(note);
+    }
+
+    private JSONObject findSession(String id) {
+        JSONArray tabs = readTabs();
+        for (int i = 0; i < tabs.length(); i++) {
+            JSONObject item = tabs.optJSONObject(i);
+            if (item != null && id.equals(item.optString("id", ""))) return item;
+        }
+        return null;
+    }
+
+    private void showLibraryForSession(String id) {
+        if (findSession(id) == null) return;
+        pendingAssignmentId = id;
+        setNavigation(libraryNav);
+        dashboard.setVisibility(View.GONE);
+        library.setVisibility(View.VISIBLE);
+    }
+
+    private boolean assignSelectedGame(int appId, String title, String path) {
+        String targetId = pendingAssignmentId;
+        if (targetId == null || appId <= 0 || title == null || title.trim().isEmpty()
+                || path == null || path.trim().isEmpty()) {
+            return false;
+        }
+        JSONArray tabs = readTabs();
+        String sessionName = "Session";
+        boolean updated = false;
+        for (int i = 0; i < tabs.length(); i++) {
+            JSONObject item = tabs.optJSONObject(i);
+            if (item == null || !targetId.equals(item.optString("id", ""))) continue;
+            try {
+                item.put("gameId", appId);
+                item.put("gameTitle", title.trim());
+                item.put("gamePath", path);
+                item.put("state", "ASSIGNED");
+                sessionName = item.optString("name", sessionName);
+                updated = true;
+            } catch (JSONException error) {
+                return false;
+            }
+            break;
+        }
+        if (!updated) {
+            pendingAssignmentId = null;
+            return false;
+        }
+        activity.getSharedPreferences(PREFS, 0).edit()
+                .putString(KEY_TABS, tabs.toString())
+                .putString(KEY_SELECTED, targetId)
+                .apply();
+        pendingAssignmentId = null;
+        selectedId = targetId;
+        renderTabs();
+        showSession(targetId, sessionName);
+        Toast.makeText(activity, "Game assigned to " + sessionName, Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private void showLibrary() {
+        pendingAssignmentId = null;
         setNavigation(libraryNav);
         dashboard.setVisibility(View.GONE);
         library.setVisibility(View.VISIBLE);
