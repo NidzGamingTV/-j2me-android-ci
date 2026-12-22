@@ -554,6 +554,9 @@ def main() -> int:
     copy_template(root, templates, "SessionWorkerProfilePathsTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerProfilePathsTest.java")
 
+    copy_template(root, templates, "SessionWorkerRecoveryStore.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStore.java")
+
     copy_template(root, templates, "SessionNetworkProxy.java",
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionNetworkProxy.java")
     copy_template(root, templates, "SessionNetworkProxyTest.java",
@@ -2093,6 +2096,22 @@ def main() -> int:
         if token not in context_holder_source:
             raise RuntimeError(f"Child ContextHolder host routing is missing: {token}")
     lifecycle_helper_source = (java / "javax/microedition/shell/SessionWorkerLifecycle.java").read_text(encoding="utf-8")
+    recovery_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStore.java").read_text(encoding="utf-8")
+    for token in ("PROCESS_TOKEN = UUID.randomUUID().toString()", "markStarting(", "markRunning(",
+                  "markInterrupted(", "Session was interrupted", "reconcile(Context context, String profileId)",
+                  "markStoppedUnlessFailed("):
+        if token not in recovery_store_source:
+            raise RuntimeError(f"Persistent per-session recovery is missing: {token}")
+    for token in ("SessionWorkerRecoveryStore.markFailed(context, id, message)",
+                  "SessionWorkerRecoveryStore.markStoppedUnlessFailed(context, id)"):
+        if token not in lifecycle_helper_source:
+            raise RuntimeError(f"Worker completion is not persisted: {token}")
+    for token in ("SessionWorkerRecoveryStore.markStarting(this, profileId)",
+                  "SessionWorkerRecoveryStore.markRunning(this, profileId)",
+                  "SessionWorkerRecoveryStore.markStopping(this, currentProfileId)",
+                  "savedInstanceState == null"):
+        if token not in (templates / "RoleDeckHostActivity.java").read_text(encoding="utf-8"):
+            raise RuntimeError(f"Host recovery lifecycle is missing: {token}")
     for token in ("bindContextHolder(callbackHost.androidContext())",
                   'getMethod("setCurrentActivity", activityType)',
                   "callbackHost.androidContext()",
