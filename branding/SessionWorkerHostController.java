@@ -183,6 +183,10 @@ public final class SessionWorkerHostController
         return manager.workerCount();
     }
 
+    public boolean containsWorker(String profileId) {
+        return manager.worker(normalize(profileId)) != null;
+    }
+
     public List<SessionWorkerManager.Snapshot> snapshot() {
         return manager.snapshot();
     }
