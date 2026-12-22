@@ -32,11 +32,27 @@ public final class SessionWorkerClassLoader extends DexClassLoader {
         if (app == null || app.sourceDir == null) {
             throw new IllegalStateException("installed RoleDeck APK path is unavailable");
         }
+        return forProfile(context, gameDex, optimizedDirectory,
+            new File(app.nativeLibraryDir), parent);
+    }
+
+    public static SessionWorkerClassLoader forProfile(Context context, File gameDex,
+                                                       File optimizedDirectory,
+                                                       File workerNativeLibraryDirectory,
+                                                       ClassLoader parent) {
+        if (context == null) throw new IllegalArgumentException("context is null");
+        ApplicationInfo app = context.getApplicationInfo();
+        if (app == null || app.sourceDir == null) {
+            throw new IllegalStateException("installed RoleDeck APK path is unavailable");
+        }
+        if (workerNativeLibraryDirectory == null || !workerNativeLibraryDirectory.isDirectory()) {
+            throw new IllegalArgumentException("worker-private native library directory is unavailable");
+        }
         return new SessionWorkerClassLoader(
             gameDex,
             new File(app.sourceDir),
             optimizedDirectory,
-            app.nativeLibraryDir,
+            workerNativeLibraryDirectory.getAbsolutePath(),
             parent);
     }
 
