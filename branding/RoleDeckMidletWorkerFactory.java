@@ -69,6 +69,7 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
         private MicroLoader microLoader;
         private boolean initialized;
         private boolean stopped;
+        private boolean pausedForHiddenHost;
 
         MidletWorker(SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
             this.spec = spec;
@@ -135,8 +136,16 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
         }
 
         @Override public void onHostVisibilityChanged(boolean visible) {
-            // SessionWorkerHandle updates the child lifecycle visibility gate
-            // before invoking this method. Tab selection is not MIDlet pause.
+            // This callback is Activity/background visibility only. Selecting another
+            // Session tab changes render focus but never pauses this MIDlet.
+            boolean keepPlaying = spec.runtimeContext().backgroundAllowed();
+            if (!visible && !keepPlaying && !pausedForHiddenHost) {
+                MidletThread.pauseApp();
+                pausedForHiddenHost = true;
+            } else if (visible && pausedForHiddenHost) {
+                pausedForHiddenHost = false;
+                MidletThread.resumeApp();
+            }
         }
 
         @Override public void dispatchKeyEvent(
