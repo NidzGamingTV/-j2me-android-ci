@@ -2352,7 +2352,7 @@ def main() -> int:
     for token in ("appConfigDir()", "fsInternalDir()", "fsExternalDir()", "profileId()"):
         if token not in worker_context_source:
             raise RuntimeError(f"Per-worker runtime context is missing path field: {token}")
-    for token in ("ThreadLocal<SessionRuntimeContext>", "try (Scope ignored = enter(context))",
+    for token in ("InheritableThreadLocal<SessionRuntimeContext>", "try (Scope ignored = enter(context))",
                   "Runnable wrap(", "Callable<T> wrap(", "Runnable wrapIfBound(",
                   "TimerTask wrapIfBound(", "CURRENT.remove()"):
         if token not in worker_scope_source:
