@@ -422,6 +422,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             }
 
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
+            seedSessionConfig(paths);
             String workerInstanceId = UUID.randomUUID().toString();
             File workerNativeDirectory = createWorkerNativeLibraryDirectory(paths, workerInstanceId);
             LaunchSpec spec = prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory);
