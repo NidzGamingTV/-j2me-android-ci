@@ -94,7 +94,7 @@ def main() -> int:
         "Set the branded RoleDeck application ID",
     )
     set_gradle_property(
-        gradle, "versionCode", 109, {103, 104, 105, 106, 107, 108, 109},
+        gradle, "versionCode", 110, {103, 104, 105, 106, 107, 108, 109, 110},
         "Increment the pre-release version code",
     )
     set_gradle_property(
@@ -1744,7 +1744,7 @@ def main() -> int:
     if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in switcher_source or "FLAG_ACTIVITY_NEW_TASK" not in switcher_source:
         raise RuntimeError("RoleDeck profile tab switching lost dedicated-task routing")
 
-    for token in ("com.nidzgamingtv.roledeck", "versionCode = 109", 'versionName = "1.9.2"'):
+    for token in ("com.nidzgamingtv.roledeck", "versionCode = 110", 'versionName = "1.9.2"'):
         if token not in gradle_source:
             raise RuntimeError(f"Pre-release app identity is incomplete: {token}")
     for token in ('String appName = "RoleDeck";', 'getExternalFilesDir("RoleDeck")'):
