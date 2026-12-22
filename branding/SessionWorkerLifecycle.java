@@ -211,6 +211,25 @@ public final class SessionWorkerLifecycle {
         }
     }
 
+    /**
+     * Clear a temporary runtime binding used only to inspect a converted game
+     * before any MIDlet worker is created. Unlike terminal worker destruction,
+     * this resets the one-loader lifecycle so the same temporary loader can be
+     * discarded without notifying the live worker registry.
+     */
+    public static void releasePreparation() {
+        synchronized (LOCK) {
+            if (!workerMode || destructionReported) return;
+            host = null;
+            profileId = null;
+            workerMode = false;
+            hostVisible = true;
+            renderEnabled = false;
+            destructionReported = false;
+        }
+        clearContextHolderActivity();
+    }
+
     /** Package-private reset available only to same-package JVM regression tests. */
     static void resetForTests() {
         synchronized (LOCK) {
