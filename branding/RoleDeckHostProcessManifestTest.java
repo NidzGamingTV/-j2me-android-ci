@@ -18,9 +18,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
 /**
- * Manifest-level process test. CI compiles/packages this test; it requires
- * actual Android instrumentation execution before the process boundary is
- * accepted for live worker launches.
+ * Manifest-level process test executed on the Android ART emulator by CI.
  */
 @RunWith(AndroidJUnit4.class)
 public final class RoleDeckHostProcessManifestTest {
