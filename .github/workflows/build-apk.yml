@@ -166,23 +166,21 @@ jobs:
           test -n "$EMULATOR"
           test -x "$ADB"
 
-          # Force avdmanager and emulator to use the same per-run AVD directory.
-          AVD_USER_HOME="$RUNNER_TEMP/android-user-home"
-          export ANDROID_USER_HOME="$AVD_USER_HOME"
-          export ANDROID_EMULATOR_HOME="$AVD_USER_HOME"
-          export ANDROID_AVD_HOME="$AVD_USER_HOME/avd"
-          export ANDROID_SDK_HOME="$RUNNER_TEMP"
+          # avdmanager honours ANDROID_AVD_HOME only when the directory already exists.
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
           mkdir -p "$ANDROID_AVD_HOME"
 
           printf 'no\n' | "$AVDMANAGER" create avd --force \
             -n roledeck-ci \
-            -p "$ANDROID_AVD_HOME/roledeck-ci.avd" \
             -k "system-images;android-35;google_apis;x86_64" \
             --device "pixel_2"
           "$AVDMANAGER" list avd
           if [ ! -f "$ANDROID_AVD_HOME/roledeck-ci.ini" ]; then
             echo "::error::avdmanager did not create roledeck-ci.ini in $ANDROID_AVD_HOME"
-            find "$AVD_USER_HOME" -maxdepth 4 -type f -name 'roledeck-ci.ini' -print || true
+            find "$HOME/.android" -maxdepth 4 -type f -name 'roledeck-ci.ini' -print || true
             exit 1
           fi
           "$EMULATOR" -list-avds
