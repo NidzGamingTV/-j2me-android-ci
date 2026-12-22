@@ -50,6 +50,25 @@ public final class SessionWorkerClassLoaderArtTest {
         assertNotSame(contextA, contextB);
         assertSame(workerA, contextA.getClassLoader());
         assertSame(workerB, contextB.getClassLoader());
+
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletThread");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MicroLoader");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.AppClassLoader");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletSystem");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.rms.RecordStore");
+        assertDistinctWorkerClass(workerA, workerB,
+            "javax.microedition.rms.impl.AndroidRecordStoreManager");
+    }
+
+    private static void assertDistinctWorkerClass(
+            SessionWorkerClassLoader workerA,
+            SessionWorkerClassLoader workerB,
+            String className) throws Exception {
+        Class<?> typeA = Class.forName(className, false, workerA);
+        Class<?> typeB = Class.forName(className, false, workerB);
+        assertNotSame(typeA, typeB);
+        assertSame(workerA, typeA.getClassLoader());
+        assertSame(workerB, typeB.getClassLoader());
     }
 
     @Test
