@@ -1,7 +1,7 @@
 # RoleDeck Parallel Phase Progress
 
 **Branch:** `feature/roledeck-nro-cleanroom`  
-**Preview version target:** 109  
+**Preview version target:** 110  
 **Baseline:** Run #298, commit `3d75a23bcf8a786d52b3221928ba9c8e03ae6089`  
 **Updated:** 2026-12-22
 
@@ -44,7 +44,7 @@ Next implementation gates:
 3. Ensure Display, EventQueue, MicroLoader, MidletThread, ContextHolder, system properties, RMS, game files, audio/GL/native callbacks, and teardown are isolated.
 4. Test two real MIDlets in one Android process, render/input focus, repeated tab switching, and worker-local Stop on Android ART.
 
-The new Session tab is not yet wired to create that real worker. The shared host Activity installs the parent worker controller but shows a safe landing page only; its worker launch route is still gated. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization. Worker launch preparation requires an explicit MIDlet class name; multi-MIDlet games will need a MIDlet chooser before a Start action can be enabled. The existing Profile/RoleSlot route stays available as fallback.
+The Session tab now has an explicit Start Game Session action that routes to the shared default-process host. The host can inspect a game's MIDlet descriptor, offer a MIDlet chooser, evaluate the memory/thermal admission policy, create a child ClassLoader, and register/select a worker. This path is debug-only opt-in and remains disabled by default until ART and two-real-MIDlet acceptance tests pass. The factory now binds the child SessionWorkerLifecycle before MicroLoader initialization. Worker launch preparation requires an explicit MIDlet class name; multi-MIDlet games will need a MIDlet chooser before a Start action can be enabled. The existing Profile/RoleSlot route stays available as fallback.
 
 ## Phase 4 — Memory, thermal, and background safeguards
 
@@ -54,7 +54,7 @@ Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/
 
 Unit tests cover available headroom, severe thermal pressure, low-memory rejection, max worker count, and unknown memory data. This gate must be called by the eventual worker launch controller before creating a worker. It does not itself measure device memory or run background tasks.
 
-Per-worker FPS throttling, user-opt-in background scheduling, per-worker proxy routing, and lifecycle recovery remain separate implementation gates.
+Per-worker FPS throttling, user-opt-in background scheduling, per-worker proxy routing, and lifecycle recovery remain separate implementation gates. The foreground-service notification now includes same-process worker counts from the shared host.
 
 ## Phase 5 — Gradual migration and fallback
 
@@ -76,3 +76,13 @@ The next GitHub Actions run is expected to:
 - Build and validate the universal Open Debug APK.
 
 The physical-device test is still required for UI interaction, actual assignment persistence, process identity, ART class loading, and all live MIDlet/worker behavior.
+
+## Explicit worker start path (gated)
+
+- Session detail now exposes **Start Game Session** for an assigned game.
+- The default-process host can inspect the converted game's MIDlet list using a temporary worker class loader, then release the temporary runtime binding without starting a MIDlet.
+- Multi-MIDlet games show an explicit class chooser; no implicit first-MIDlet selection is used.
+- Before actual worker creation, the host evaluates available/total memory, Android low-memory/low-RAM signals, process PSS estimate, thermal status, and the in-process worker cap.
+- The host creates a new per-session DexClassLoader, registers the factory, selects render/input focus, and starts the foreground service only after an explicit user start.
+- The live-worker preference is debug-only and defaults to false. Startup never restores or auto-launches games.
+- The in-process worker registry feeds the foreground notification count; a worker completion removes only its own session ID.
