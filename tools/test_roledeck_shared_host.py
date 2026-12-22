@@ -17,6 +17,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
         self.assertIn("Shared-process host initialized", HOST)
         self.assertIn("Live multi-session launch is locked", HOST)
+        self.assertIn("Live worker preview is a developer-only opt-in", HOST)
         self.assertIn("createAndRegisterWorker(workerLoader, spec)", HOST)
         self.assertIn("SessionWorkerAdmissionPolicy.evaluate(", HOST)
         self.assertIn("toggleLiveWorkerPreview()", HOST)
