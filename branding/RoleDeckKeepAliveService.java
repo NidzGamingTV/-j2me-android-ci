@@ -50,9 +50,14 @@ public final class RoleDeckKeepAliveService extends Service {
         @Override
         public void run() {
             if (!foregroundStarted) return;
+            int inProcessWorkers = RoleDeckHostActivity.liveWorkerCount();
             SessionRuntimeMonitor.Snapshot snapshot = SessionRuntimeMonitor.capture(
                 RoleDeckKeepAliveService.this);
-            if (!snapshot.processInfoAvailable) {
+            if (inProcessWorkers > 0) {
+                emptySnapshots = 0;
+                int totalSessions = inProcessWorkers + snapshot.activeLaneCount;
+                updateNotification(totalSessions + " Java game session(s) active");
+            } else if (!snapshot.processInfoAvailable) {
                 emptySnapshots = RoleDeckKeepAlivePolicy.nextEmptySnapshots(
                     false, 0, emptySnapshots);
                 updateNotification("Checking active game sessions");
