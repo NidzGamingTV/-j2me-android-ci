@@ -378,21 +378,21 @@ def main() -> int:
     # worker's resources and optimized DEX files.
     replace_once(
         micro_loader,
-        '\\t\\tFile cacheDir = ContextHolder.getCacheDir();',
-        '\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext cacheContext =\\n'
-        '\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
-        '\\t\\tFile cacheDir = cacheContext == null ? ContextHolder.getCacheDir()\\n'
-        '\\t\\t\\t\\t: new File(context.getCacheDir(), "roledeck-sessions/" + cacheContext.profileId());',
+        '\t\tFile cacheDir = ContextHolder.getCacheDir();',
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext cacheContext =\n'
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\tFile cacheDir = cacheContext == null ? ContextHolder.getCacheDir()\n'
+        '\t\t\t\t: new File(context.getCacheDir(), "roledeck-sessions/" + cacheContext.profileId());',
         "Use a profile-private cache directory for each worker",
     )
     replace_once(
         micro_loader,
-        '\\t\\t\\tFile dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);',
-        '\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext workerContext =\\n'
-        '\\t\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
-        '\\t\\t\\tFile dexOptDir = workerContext == null\\n'
-        '\\t\\t\\t\\t\\t? new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR)\\n'
-        '\\t\\t\\t\\t\\t: new File(codeCacheDir, "roledeck-workers/" + workerContext.profileId() + "/dex_opt");',
+        '\t\t\tFile dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);',
+        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext workerContext =\n'
+        '\t\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\t\tFile dexOptDir = workerContext == null\n'
+        '\t\t\t\t\t? new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR)\n'
+        '\t\t\t\t\t: new File(codeCacheDir, "roledeck-workers/" + workerContext.profileId() + "/dex_opt");',
         "Use a profile-private nested AppClassLoader DEX optimization directory",
     )
 
