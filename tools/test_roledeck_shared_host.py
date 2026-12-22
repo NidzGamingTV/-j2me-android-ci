@@ -158,6 +158,24 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("if (!visible && !keepPlaying && !pausedForHiddenHost)", source)
         self.assertIn("else if (visible && pausedForHiddenHost)", source)
 
+
+    def test_session_recovery_is_persistent_and_never_auto_relaunches(self):
+        store = (ROOT / "branding" / "SessionWorkerRecoveryStore.java").read_text(encoding="utf-8")
+        for token in (
+            "PROCESS_TOKEN = UUID.randomUUID().toString()",
+            "STARTING", "RUNNING", "STOPPING", "STOPPED", "FAILED", "INTERRUPTED",
+            "SessionWorkerRecoveryStore.markFailed(context, id, message)",
+            "markStoppedUnlessFailed",
+            "PROCESS_TOKEN.equals(owner)",
+        ):
+            self.assertIn(token, store + (ROOT / "branding" / "SessionWorkerLifecycle.java").read_text(encoding="utf-8"))
+        self.assertIn("SessionWorkerRecoveryStore.reconcile(activity, id)", (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8"))
+        self.assertIn("savedInstanceState == null", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markStarting(this, profileId)", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markRunning(this, profileId)", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markStopping(this, currentProfileId)", HOST)
+        self.assertIn("RESUME GAME SESSION", (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8"))
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
