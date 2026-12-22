@@ -58,6 +58,12 @@ public final class SessionWorkerClassLoaderArtTest {
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.rms.RecordStore");
         assertDistinctWorkerClass(workerA, workerB,
             "javax.microedition.rms.impl.AndroidRecordStoreManager");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.m3g.Graphics3D");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.m3g.Interface");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.media.Manager");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.SynthPlayer");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.tsf.LibTSF");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.eas.LibEAS");
     }
 
     private static void assertDistinctWorkerClass(
