@@ -5,6 +5,7 @@ on:
     branches: [main, feature/roledeck-nro-cleanroom]
     tags: ["v1.9.2-preview.*"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
   workflow_dispatch:
     inputs:
