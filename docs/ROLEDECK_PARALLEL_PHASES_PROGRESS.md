@@ -84,7 +84,7 @@ The physical-device test is still required for UI interaction, actual assignment
 - Multi-MIDlet games show an explicit class chooser; no implicit first-MIDlet selection is used.
 - Before actual worker creation, the host evaluates available/total memory, Android low-memory/low-RAM signals, process PSS estimate, thermal status, and the in-process worker cap.
 - The host creates a new per-session DexClassLoader, registers the factory, selects render/input focus, and starts the foreground service only after an explicit user start.
-- The live-worker preference is debug-only and defaults to false. Startup never restores or auto-launches games.
+- The live-worker preference is debug-only and defaults to false. The shared host provides an explicit **Enable Live Session Preview** control in debug builds; enabling it retries the current user-opened Session only. Startup never restores or auto-launches games.
 - The in-process worker registry feeds the foreground notification count; a worker completion removes only its own session ID.
 
 ## Session configuration seeding
