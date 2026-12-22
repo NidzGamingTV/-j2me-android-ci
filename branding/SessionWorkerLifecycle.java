@@ -183,6 +183,10 @@ public final class SessionWorkerLifecycle {
                 ? "MIDlet worker failed with an unknown error"
                 : failure.getClass().getName() + ": " + String.valueOf(failure.getMessage());
             try {
+                Context context = callback.androidContext();
+                if (context != null) {
+                    SessionWorkerRecoveryStore.markFailed(context, id, message);
+                }
                 callback.reportFailure(id, message);
             } catch (Throwable ignored) {
                 // A faulty host callback must not turn one worker crash into a process crash.
@@ -204,6 +208,10 @@ public final class SessionWorkerLifecycle {
         clearContextHolderActivity();
         if (callback != null) {
             try {
+                Context context = callback.androidContext();
+                if (context != null) {
+                    SessionWorkerRecoveryStore.markStoppedUnlessFailed(context, id);
+                }
                 callback.onWorkerDestroyed(id);
             } catch (Throwable ignored) {
                 // Host cleanup failures must not escape into the worker thread.
