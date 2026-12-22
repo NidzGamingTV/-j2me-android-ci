@@ -57,7 +57,7 @@ Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/
 
 Unit tests cover available headroom, severe thermal pressure, low-memory rejection, max worker count, and unknown memory data. The host calls this policy before each worker start, using Android memory/PSS/thermal signals. It never stops a running worker and does not itself schedule background game updates.
 
-Per-worker FPS throttling, user-opt-in background scheduling, per-worker proxy routing, process-death recovery and deeper thermal/background tuning remain separate implementation gates. The current implementation does not claim full background immortality or native UDP proxy coverage. The foreground-service notification now includes same-process worker counts from the shared host.
+Per-worker FPS caps, per-session HTTP/SOCKS routes (with UDP and unsupported raw routes fail-closed), and opt-in host-background pause/resume are now wired in source. Persistent worker status detects a previous process token and marks stale RUNNING/STARTING sessions as INTERRUPTED without auto-relaunch. Actual app-restart, background, native network, and device-load behavior still require emulator/physical-device tests. The current implementation does not claim full background immortality or native UDP proxy coverage. The foreground-service notification now includes same-process worker counts from the shared host.
 
 ## Phase 5 — Gradual migration and fallback
 
