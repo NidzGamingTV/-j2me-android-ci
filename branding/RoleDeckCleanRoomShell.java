@@ -269,7 +269,7 @@ public final class RoleDeckCleanRoomShell {
         stats.setOrientation(LinearLayout.HORIZONTAL);
         stats.setPadding(0, dp(26), 0, dp(18));
         stats.addView(statCard("SAVED TABS", String.valueOf(tabs.length())));
-        stats.addView(statCard("LIVE GAMES", "0"));
+        stats.addView(statCard("LIVE GAMES", String.valueOf(RoleDeckHostActivity.liveWorkerCount())));
         dashboard.addView(stats);
 
         TextView empty = text(
@@ -341,8 +341,18 @@ public final class RoleDeckCleanRoomShell {
         dashboard.addView(libraryButton, params);
         libraryButton.setOnClickListener(v -> showLibraryForSession(id));
 
+        if (gameId > 0 && !gamePath.isEmpty()) {
+            TextView openSession = actionButton("START GAME SESSION");
+            LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+            openParams.setMargins(0, dp(16), 0, 0);
+            dashboard.addView(openSession, openParams);
+            openSession.setOnClickListener(v -> activity.startActivity(
+                    RoleDeckHostActivity.createSessionIntent(activity, id, gameTitle, gamePath)));
+        }
+
         TextView note = text(
-                "Game assignment is saved per session. Live same-process MIDlet launch remains behind the worker-validation gate.",
+                "Game assignment is saved per session. Live worker launch remains developer-gated until Android ART and two-game device tests pass.",
                 12, MUTED, false);
         note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
