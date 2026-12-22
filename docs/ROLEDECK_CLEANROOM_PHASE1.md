@@ -58,3 +58,11 @@ A successful workflow validates build and automated checks only. Device acceptan
 - **Phase 3:** Added a child-loaded `RoleDeckMidletWorkerFactory` foundation that initializes one profile's MicroLoader/MIDlet, routes key/pointer events, supports render-focus repaint, and uses the worker-mode destroy path. It is not wired to visible Session Launch yet.
 - **Phase 4:** Added a pure memory/thermal worker admission policy and tests. The policy rejects new starts under pressure without stopping current workers; it is not yet connected to a live launch control.
 - **Phase 5:** Legacy Profile/RoleSlot remains the fallback; no session auto-launch or default worker migration is enabled.
+
+## Shared-process host Activity scaffold
+
+A new `RoleDeckHostActivity` subclasses the parent-loaded `MicroActivity`, but the manifest registers it without a process suffix. It therefore inherits the default application process, while the original manifest `MicroActivity` remains explicitly in `:midlet` as the rollback path.
+
+The base Activity now recognizes a host-only intent and returns before initializing the legacy singleton `MicroLoader`. The subclass installs `SessionWorkerHostController` and shows a host landing screen only. It can resolve an assigned game into a validated `LaunchSpec`, but it does not create or start a worker. This is intentional until ART class identity, Config/static state, two-real-MIDlet, surface/input, and worker teardown tests pass.
+
+An Android instrumentation test checks manifest process names for the host and legacy Activity. CI compiles/packages this test; it does not execute it.
