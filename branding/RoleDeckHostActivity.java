@@ -216,18 +216,27 @@ public final class RoleDeckHostActivity extends MicroActivity {
         if (mainClassName == null || mainClassName.trim().isEmpty()) {
             throw new IllegalArgumentException("select a MIDlet class before preparing the worker");
         }
-        String selectedMain = mainClassName.trim();
-
         SessionWorkerProfilePaths paths = SessionWorkerProfilePaths.resolve(
             profileId, new File(Config.getEmulatorDir()), convertedGameDirectory);
-        File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
+        return prepareWorkerLaunch(paths, mainClassName.trim(), null);
+    }
 
+    private LaunchSpec prepareWorkerLaunch(
+            SessionWorkerProfilePaths paths,
+            String mainClassName,
+            File workerNativeLibraryDirectory) throws IOException {
+        if (mainClassName == null || mainClassName.trim().isEmpty()) {
+            throw new IllegalArgumentException("select a MIDlet class before preparing the worker");
+        }
+        File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
         seedSessionConfig(paths);
+        String nativePath = workerNativeLibraryDirectory == null
+            ? null : workerNativeLibraryDirectory.getAbsolutePath();
         return paths.launchSpec(
             FACTORY_CLASS,
-            selectedMain,
+            mainClassName.trim(),
             optimizedDirectory,
-            getApplicationInfo().nativeLibraryDir);
+            nativePath);
     }
 
     /**
@@ -269,14 +278,24 @@ public final class RoleDeckHostActivity extends MicroActivity {
             profileId, new File(Config.getEmulatorDir()), new File(gameDirectory));
     }
 
-    private SessionWorkerClassLoader createWorkerLoader(
+    private File createWorkerNativeLibraryDirectory(
             SessionWorkerProfilePaths paths, String workerInstanceId) throws IOException {
-        File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
-        File workerNativeDirectory = SessionNativeLibraryStore.prepare(
+        return SessionNativeLibraryStore.prepare(
             new File(getApplicationInfo().nativeLibraryDir),
             getCodeCacheDir(),
             paths.profileId(),
             workerInstanceId);
+    }
+
+    private SessionWorkerClassLoader createWorkerLoader(
+            SessionWorkerProfilePaths paths, String workerInstanceId) throws IOException {
+        return createWorkerLoader(
+            paths, createWorkerNativeLibraryDirectory(paths, workerInstanceId));
+    }
+
+    private SessionWorkerClassLoader createWorkerLoader(
+            SessionWorkerProfilePaths paths, File workerNativeDirectory) throws IOException {
+        File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
         return SessionWorkerClassLoader.forProfile(
             this, paths.gameDexFile(), optimizedDirectory,
             workerNativeDirectory, getClassLoader());
@@ -403,9 +422,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
             }
 
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
-            LaunchSpec spec = prepareWorkerLaunch(profileId, new File(gameDirectory), mainClassName);
             String workerInstanceId = UUID.randomUUID().toString();
-            SessionWorkerClassLoader workerLoader = createWorkerLoader(paths, workerInstanceId);
+            File workerNativeDirectory = createWorkerNativeLibraryDirectory(paths, workerInstanceId);
+            LaunchSpec spec = prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory);
+            SessionWorkerClassLoader workerLoader = createWorkerLoader(paths, workerNativeDirectory);
             LIVE_PROFILE_IDS.add(profileId);
             try {
                 controller.createAndRegisterWorker(workerLoader, spec);
