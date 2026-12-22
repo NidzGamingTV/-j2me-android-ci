@@ -97,6 +97,10 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
 
         @Override public void setRenderEnabled(boolean enabled) {
             SessionWorkerLifecycle.setRenderEnabled(enabled);
+            if (enabled) {
+                Canvas canvas = activeCanvas();
+                if (canvas != null) canvas.repaint();
+            }
         }
 
         @Override public void onHostVisibilityChanged(boolean visible) {
