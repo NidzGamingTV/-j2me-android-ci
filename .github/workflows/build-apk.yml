@@ -203,9 +203,13 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
-          tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
-          tail -n 500 "$RUNNER_TEMP/roledeck-emulator.log" || true
+          if command -v adb >/dev/null 2>&1; then
+            adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
+            tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" || true
+          else
+            echo "adb is unavailable because SDK setup did not complete."
+          fi
+          [ ! -f "$RUNNER_TEMP/roledeck-emulator.log" ] || tail -n 500 "$RUNNER_TEMP/roledeck-emulator.log" || true
 
       - name: List generated APKs
         if: always()
