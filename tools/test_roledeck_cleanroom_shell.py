@@ -25,6 +25,7 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("NOT STARTED", JAVA)
         self.assertIn('"GAME ASSIGNED  /  NOT STARTED"', JAVA)
         self.assertIn('actionButton("START GAME SESSION")', JAVA)
+        self.assertIn("import ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity;", JAVA)
         self.assertIn("RoleDeckHostActivity.createSessionIntent(activity, id, gameTitle, gamePath)", JAVA)
         self.assertIn("Game assignment is saved per Session. Enable Live Session Preview in the debug host only when ready to test; no Session starts automatically.", JAVA)
         self.assertNotIn("MicroActivity", JAVA)
