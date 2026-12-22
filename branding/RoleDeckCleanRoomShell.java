@@ -21,6 +21,7 @@ import android.text.InputType;
 
 import androidx.appcompat.app.AlertDialog;
 import ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity;
+import ru.playsoftware.j2meloader.sessions.SessionWorkerRecoveryStore;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -308,6 +309,7 @@ public final class RoleDeckCleanRoomShell {
 
         JSONObject session = findSession(id);
         int gameId = session == null ? -1 : session.optInt("gameId", -1);
+        String workerState = SessionWorkerRecoveryStore.reconcile(activity, id);
         String gameTitle = session == null ? "" : session.optString("gameTitle", "");
         String gamePath = session == null ? "" : session.optString("gamePath", "");
 
@@ -316,9 +318,20 @@ public final class RoleDeckCleanRoomShell {
         title.setPadding(0, dp(10), 0, dp(8));
         dashboard.addView(title);
 
-        TextView status = text(gameId > 0 && !gamePath.isEmpty()
-                ? "GAME ASSIGNED  /  NOT STARTED" : "NO GAME ASSIGNED",
-                12, ACCENT, true);
+        String statusLabel;
+        if (SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)) {
+            statusLabel = "SESSION INTERRUPTED  /  TAP START TO RESUME";
+        } else if (SessionWorkerRecoveryStore.RUNNING.equals(workerState)) {
+            statusLabel = "SESSION RUNNING";
+        } else if (SessionWorkerRecoveryStore.FAILED.equals(workerState)) {
+            statusLabel = "SESSION FAILED  /  CHECK DETAILS THEN RETRY";
+        } else if (SessionWorkerRecoveryStore.STARTING.equals(workerState)) {
+            statusLabel = "SESSION STARTING";
+        } else {
+            statusLabel = gameId > 0 && !gamePath.isEmpty()
+                ? "GAME ASSIGNED  /  NOT STARTED" : "NO GAME ASSIGNED";
+        }
+        TextView status = text(statusLabel, 12, ACCENT, true);
         status.setPadding(0, 0, 0, dp(14));
         dashboard.addView(status);
 
@@ -370,6 +383,8 @@ public final class RoleDeckCleanRoomShell {
             LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
             openParams.setMargins(0, dp(16), 0, 0);
+            openSession.setText(SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)
+                ? "RESUME GAME SESSION" : "START GAME SESSION");
             dashboard.addView(openSession, openParams);
             openSession.setOnClickListener(v -> activity.startActivity(
                     RoleDeckHostActivity.createSessionIntent(
