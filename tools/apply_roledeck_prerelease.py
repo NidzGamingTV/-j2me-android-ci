@@ -2099,7 +2099,7 @@ def main() -> int:
     recovery_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStore.java").read_text(encoding="utf-8")
     for token in ("PROCESS_TOKEN = UUID.randomUUID().toString()", "markStarting(", "markRunning(",
                   "markInterrupted(", "Session was interrupted", "reconcile(Context context, String profileId)",
-                  "markStoppedUnlessFailed("):
+                  "markStoppedUnlessFailed(", "workerProcessToken", "workerState"):
         if token not in recovery_store_source:
             raise RuntimeError(f"Persistent per-session recovery is missing: {token}")
     for token in ("SessionWorkerRecoveryStore.markFailed(context, id, message)",
@@ -2109,7 +2109,9 @@ def main() -> int:
     for token in ("SessionWorkerRecoveryStore.markStarting(this, profileId)",
                   "SessionWorkerRecoveryStore.markRunning(this, profileId)",
                   "SessionWorkerRecoveryStore.markStopping(this, currentProfileId)",
-                  "savedInstanceState == null"):
+                  "savedInstanceState == null",
+                  "clearOneShotRequestExtras()",
+                  "retryCurrentSessionExplicitly()"):
         if token not in (templates / "RoleDeckHostActivity.java").read_text(encoding="utf-8"):
             raise RuntimeError(f"Host recovery lifecycle is missing: {token}")
     for token in ("bindContextHolder(callbackHost.androidContext())",
