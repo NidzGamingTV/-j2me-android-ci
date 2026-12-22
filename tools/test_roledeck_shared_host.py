@@ -85,7 +85,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         for token in (
             "roledeck-native-libs",
             "MessageDigest.getInstance(\"SHA-256\")",
-            "workerDirectory.getAbsolutePath()",
+            "File workerDirectory",
+            "isChildOf(root, workerDirectory)",
             "destination.setWritable(false, false)",
             "workerDirectory.setWritable(false, false)",
             "SessionNativeLibraryStore.prepare(",
