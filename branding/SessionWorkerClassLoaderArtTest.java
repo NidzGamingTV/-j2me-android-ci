@@ -40,10 +40,10 @@ public final class SessionWorkerClassLoaderArtTest {
         File nativeB = SessionNativeLibraryStore.prepare(
             new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
         assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
-        SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
-            installedApk, installedApk, optimizedA, nativeA.getAbsolutePath(), parent);
-        SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
-            installedApk, installedApk, optimizedB, nativeB.getAbsolutePath(), parent);
+        SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
+            context, installedApk, optimizedA, nativeA, parent);
+        SessionWorkerClassLoader workerB = SessionWorkerClassLoader.forProfile(
+            context, installedApk, optimizedB, nativeB, parent);
 
         Class<?> displayA = Class.forName("javax.microedition.lcdui.Display", false, workerA);
         Class<?> displayB = Class.forName("javax.microedition.lcdui.Display", false, workerB);
@@ -91,12 +91,16 @@ public final class SessionWorkerClassLoaderArtTest {
         File optimizedRoot = new File(context.getCodeCacheDir(), "roledeck-worker-art-tests-config");
         ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
 
-        SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
-            installedApk, installedApk, new File(optimizedRoot, "worker-a"),
-            app.nativeLibraryDir, parent);
-        SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
-            installedApk, installedApk, new File(optimizedRoot, "worker-b"),
-            app.nativeLibraryDir, parent);
+        File nativeA = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(),
+            "config-worker-a", "config-instance-a");
+        File nativeB = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(),
+            "config-worker-b", "config-instance-b");
+        SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
+            context, installedApk, new File(optimizedRoot, "worker-a"), nativeA, parent);
+        SessionWorkerClassLoader workerB = SessionWorkerClassLoader.forProfile(
+            context, installedApk, new File(optimizedRoot, "worker-b"), nativeB, parent);
 
         Class<?> configA = Class.forName(
             "ru.playsoftware.j2meloader.config.Config", false, workerA);
