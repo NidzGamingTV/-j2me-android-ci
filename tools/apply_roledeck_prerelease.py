@@ -357,6 +357,9 @@ def main() -> int:
     copy_template(root, templates, "SessionNativeLibraryStoreTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStoreTest.java")
 
+    copy_template(root, templates, "SessionWorkerRecoveryStoreInstrumentationTest.java",
+        "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStoreInstrumentationTest.java")
+
     for name in (
         "SessionWorker.java",
         "SessionWorkerManager.java",
@@ -2086,6 +2089,16 @@ def main() -> int:
     ):
         if token not in worker_lifecycle_source:
             raise RuntimeError(f"Child worker lifecycle is missing behavior: {token}")
+    recovery_test_path = root / "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStoreInstrumentationTest.java"
+    if not recovery_test_path.is_file():
+        raise RuntimeError("Session worker recovery Android instrumentation test was not copied")
+    recovery_test_source = recovery_test_path.read_text(encoding="utf-8")
+    for token in ("persistsStatesAndMarksOldProcessWorkerInterruptedWithoutRelaunch",
+                  "SessionWorkerRecoveryStore.reconcile(context, id)",
+                  "SessionWorkerRecoveryStore.INTERRUPTED",
+                  "Tap Start to resume"):
+        if token not in recovery_test_source:
+            raise RuntimeError(f"Session recovery instrumentation test is missing: {token}")
     if 'SessionWorkerLifecycle.isWorkerMode()' not in midlet_thread.read_text(encoding="utf-8"):
         raise RuntimeError("MIDlet teardown is not guarded by its child-loader worker mode")
     context_holder_source = context_holder.read_text(encoding="utf-8")
@@ -2099,6 +2112,7 @@ def main() -> int:
     recovery_store_source = (java / "ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStore.java").read_text(encoding="utf-8")
     for token in ("PROCESS_TOKEN = UUID.randomUUID().toString()", "markStarting(", "markRunning(",
                   "markInterrupted(", "Session was interrupted", "reconcile(Context context, String profileId)",
+                  "STOPPING.equals(state)",
                   "markStoppedUnlessFailed(", "workerProcessToken", "workerState"):
         if token not in recovery_store_source:
             raise RuntimeError(f"Persistent per-session recovery is missing: {token}")
