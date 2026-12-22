@@ -372,6 +372,30 @@ def main() -> int:
     copy_template(root, templates, "SessionPropertyBytecodeRewriteTest.java",
         "dexlib/src/test/java/org/microemu/android/asm/SessionPropertyBytecodeRewriteTest.java")
 
+    # Give every worker its own cache and nested DEX optimization folder.
+    # The upstream singleton MicroActivity shares the same Android cache/codeCache
+    # paths; clearing those paths during a second launch would corrupt another
+    # worker's resources and optimized DEX files.
+    replace_once(
+        micro_loader,
+        '\\t\\tFile cacheDir = ContextHolder.getCacheDir();',
+        '\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext cacheContext =\\n'
+        '\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
+        '\\t\\tFile cacheDir = cacheContext == null ? ContextHolder.getCacheDir()\\n'
+        '\\t\\t\\t\\t: new File(context.getCacheDir(), "roledeck-sessions/" + cacheContext.profileId());',
+        "Use a profile-private cache directory for each worker",
+    )
+    replace_once(
+        micro_loader,
+        '\\t\\t\\tFile dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);',
+        '\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext workerContext =\\n'
+        '\\t\\t\\t\\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
+        '\\t\\t\\tFile dexOptDir = workerContext == null\\n'
+        '\\t\\t\\t\\t\\t? new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR)\\n'
+        '\\t\\t\\t\\t\\t: new File(codeCacheDir, "roledeck-workers/" + workerContext.profileId() + "/dex_opt");',
+        "Use a profile-private nested AppClassLoader DEX optimization directory",
+    )
+
     # The nested game AppClassLoader must inherit from the worker runtime loader.
     # The legacy RoleSlot path keeps the parent Activity loader unchanged.
     replace_once(
@@ -1633,6 +1657,10 @@ def main() -> int:
             raise RuntimeError(f"MIDlet HandlerThread is missing context propagation: {token}")
     if "SessionRuntimeScope.wrap(context, this)" not in event_queue_source:
         raise RuntimeError("MIDlet EventQueue thread is not bound to its creating worker")
+    if "roledeck-sessions/" not in micro_loader_source:
+        raise RuntimeError("MicroLoader cache directory is still shared across workers")
+    if "roledeck-workers/" not in micro_loader_source or '"/dex_opt"' not in micro_loader_source:
+        raise RuntimeError("Nested AppClassLoader optimization directory is not worker-private")
     for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event, delayMillis)"):
         if token not in view_handler_source:
             raise RuntimeError(f"Android view callback is missing worker context propagation: {token}")
