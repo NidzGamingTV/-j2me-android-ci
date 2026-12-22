@@ -68,18 +68,16 @@ def apply(engine: pathlib.Path) -> None:
             "host-only MicroActivity intent constant"
         )
 
-    on_create_anchor = (
-        '\t\tIntent intent = getIntent();\n'
-        '\t\tif (BuildConfig.FULL_EMULATOR) {'
-    )
+    # The multi-role patcher inserts RoleSessionContext initialization between
+    # getIntent() and the flavor branch. Anchor only on the stable declaration.
+    on_create_anchor = '\\t\\tIntent intent = getIntent();\\n'
     on_create_replacement = (
-        '\t\tIntent intent = getIntent();\n'
-        '\t\tif (intent.getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)) {\n'
-        '\t\t\tappName = "RoleDeck";\n'
-        '\t\t\tappPath = "";\n'
-        '\t\t\treturn;\n'
-        '\t\t}\n'
-        '\t\tif (BuildConfig.FULL_EMULATOR) {'
+        on_create_anchor
+        + '\\t\\tif (intent.getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)) {\\n'
+        + '\\t\\t\\tappName = "RoleDeck";\\n'
+        + '\\t\\t\\tappPath = "";\\n'
+        + '\\t\\t\\treturn;\\n'
+        + '\\t\\t}\\n'
     )
     if "getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)" not in micro_text:
         micro_text = replace_once(
