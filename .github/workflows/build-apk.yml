@@ -170,7 +170,7 @@ jobs:
           adb wait-for-device
           BOOTED=0
           for attempt in $(seq 1 180); do
-            state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+            state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
             if [ "$state" = "1" ]; then BOOTED=1; break; fi
             sleep 2
           done
