@@ -825,6 +825,17 @@ def main() -> int:
     )
     replace_once(
         tsf_player_cpp,
+        '            if (midi == nullptr) {\n'
+        '                return -2;\n'
+        '            }',
+        '            if (midi == nullptr) {\n'
+        '                tsf_close(synth);\n'
+        '                return -2;\n'
+        '            }',
+        "Release a per-player TSF synth if the MIDI source cannot be loaded",
+    )
+    replace_once(
+        tsf_player_cpp,
         '            tsf *synth = tsf_load_filename(sound_bank);\n'
         '            if (synth == nullptr) {\n'
         '                return -1;\n'
