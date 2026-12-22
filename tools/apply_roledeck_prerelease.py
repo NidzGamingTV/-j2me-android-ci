@@ -429,11 +429,12 @@ def main() -> int:
     replace_once(
         micro_loader,
         '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
-        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
-        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
-        '        String profileId = runtimeContext == null ? RoleSessionContext.getProfileId() : runtimeContext.profileId();\n'
-        '        File config = Config.getAppConfigDir(workDir, appDirName, profileId);',
-        "Resolve MicroLoader config profile from worker context",
+        '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\\n'
+        '            ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\\n'
+        '        File config = runtimeContext == null\\n'
+        '            ? Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId())\\n'
+        '            : new File(runtimeContext.appConfigDir());',
+        "Resolve MicroLoader config folder from the explicit per-session runtime context",
     )
     replace_once(
         micro_loader,
@@ -1687,6 +1688,8 @@ def main() -> int:
         raise RuntimeError("MIDlet EventQueue thread is not bound to its creating worker")
     if "roledeck-sessions/" not in micro_loader_source:
         raise RuntimeError("MicroLoader cache directory is still shared across workers")
+    if "new File(runtimeContext.appConfigDir())" not in micro_loader_source:
+        raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
     if "roledeck-workers/" not in micro_loader_source or '"/dex_opt"' not in micro_loader_source:
         raise RuntimeError("Nested AppClassLoader optimization directory is not worker-private")
     for token in ("SessionRuntimeScope.wrap(context, event)", "handler.post(event)", "handler.postDelayed(event, delayMillis)"):
