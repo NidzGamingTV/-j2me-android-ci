@@ -71,7 +71,7 @@ public final class SessionWorkerRecoveryStore {
         JSONObject item = find(context, profileId);
         if (item == null) return STOPPED;
         String state = item.optString("workerState", STOPPED);
-        if (!STARTING.equals(state) && !RUNNING.equals(state)) return state;
+        if (!STARTING.equals(state) && !RUNNING.equals(state) && !STOPPING.equals(state)) return state;
 
         String owner = item.optString("workerProcessToken", "");
         if (PROCESS_TOKEN.equals(owner)) return state;
