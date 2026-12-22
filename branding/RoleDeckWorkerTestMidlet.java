@@ -35,7 +35,7 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public RoleDeckWorkerTestMidlet() { }
 
     @Override
-    protected void startApp() throws MIDletStateChangeException {
+    public void startApp() throws MIDletStateChangeException {
         startCount++;
         form = new Form("RoleDeck worker " + startCount);
         form.append("This MIDlet is running in its own worker ClassLoader.");
@@ -78,10 +78,10 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     }
 
     @Override
-    protected void pauseApp() { pauseCount++; }
+    public void pauseApp() { pauseCount++; }
 
     @Override
-    protected void destroyApp(boolean unconditional) throws MIDletStateChangeException {
+    public void destroyApp(boolean unconditional) throws MIDletStateChangeException {
         destroyCount++;
         if (midiPlayer != null) {
             midiPlayer.close();
