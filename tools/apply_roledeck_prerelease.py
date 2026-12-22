@@ -1030,15 +1030,7 @@ def main() -> int:
     replace_once(
         player_listener_cpp,
         '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\n'
-        '        std::thread thread([callbackTarget, callbackMethod, type, time]() {\n'
-        '            JNIEnvPtr callbackEnv;\n'
-        '            callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time);\n'
-        '            if (callbackEnv->ExceptionCheck()) {\n'
-        '                callbackEnv->ExceptionDescribe();\n'
-        '                callbackEnv->ExceptionClear();\n'
-        '            }\n'
-        '            callbackEnv->DeleteGlobalRef(callbackTarget);\n'
-        '        });\n'
+        '        std::thread thread(&PlayerListener::sendEvent, this, type, time);\n'
         '        thread.detach();\n'
         '    }',
         '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\n'
