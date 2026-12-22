@@ -15,6 +15,7 @@ This document records the parallel workstreams. A source implementation, a compi
 - That action opens the existing Game Library in a session-selection mode.
 - Selecting an installed library entry intercepts the normal item click and saves its AppItem ID, title, and converted-game path to the selected session record.
 - If Library is opened normally, its existing Config.startApp() launch behavior is unchanged.
+- The row click callback resolves ContextWrapper chains before deciding whether the active MainActivity is in assignment mode.
 - If the user imports a JAR/JAD while assignment mode is active, the user can select the imported title after it appears in the Library.
 - Assignment state is persisted in the clean-room session SharedPreferences record.
 - The session displays the assigned game and the explicit state `GAME ASSIGNED / NOT STARTED`.
@@ -33,7 +34,7 @@ CI compiles the Android instrumentation test but does not execute it on an emula
 
 ## Phase 3 — Multi-MIDlet host and lifecycle
 
-**Status: HOST/BRIDGE PRIMITIVES AND MOCK-WORKER TESTS EXIST; REAL MIDLET INTEGRATION NOT TESTED**
+**Status: HOST/BRIDGE PRIMITIVES, CHILD WORKER FACTORY FOUNDATION, AND MOCK-WORKER TESTS EXIST; REAL MIDLET INTEGRATION NOT TESTED**
 
 The branch contains the parent-loaded SessionWorkerBridge, HostRouter, HostController, WorkerManager, child ClassLoader policy, worker lifecycle helper, per-profile path resolver, and mock-worker tests.
 
@@ -43,13 +44,13 @@ Next implementation gates:
 3. Ensure Display, EventQueue, MicroLoader, MidletThread, ContextHolder, system properties, RMS, game files, audio/GL/native callbacks, and teardown are isolated.
 4. Test two real MIDlets in one Android process, render/input focus, repeated tab switching, and worker-local Stop on Android ART.
 
-The new Session tab is not yet wired to create that real worker. The existing Profile/RoleSlot route stays available as fallback.
+The new Session tab is not yet wired to create that real worker. The factory is compiled as a foundation only; there is no launch button route or shared-process host Activity/session registry connection yet. The existing Profile/RoleSlot route stays available as fallback.
 
 ## Phase 4 — Memory, thermal, and background safeguards
 
 **Status: ADMISSION POLICY AND UNIT TESTS ADDED; NOT CONNECTED TO LIVE WORKER LAUNCH**
 
-Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/PSS/thermal policy to decide whether another live worker may start. It returns an explicit reason (allowed, live worker cap, thermal pressure, or memory pressure) and never stops an existing worker.
+Added `SessionWorkerAdmissionPolicy`, which reuses the existing measured-memory/PSS/thermal policy to decide whether another live worker may start. It returns an explicit reason (allowed, live worker cap, thermal pressure, or memory pressure) and never stops an existing worker. The worker lifecycle also has a separate render-focus gate; inactive workers can remain initialized without drawing to the selected surface.
 
 Unit tests cover available headroom, severe thermal pressure, low-memory rejection, max worker count, and unknown memory data. This gate must be called by the eventual worker launch controller before creating a worker. It does not itself measure device memory or run background tasks.
 
