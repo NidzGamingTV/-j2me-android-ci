@@ -54,6 +54,32 @@ public final class SessionNativeLibraryStoreTest {
         }
     }
 
+    @Test
+    public void rejectsUnsafeSessionAndInstanceIdentifiers() throws Exception {
+        File root = Files.createTempDirectory("roledeck-native-store-identifiers").toFile();
+        File source = new File(root, "apk-libs");
+        File cache = new File(root, "code-cache");
+        assertTrue(source.mkdirs());
+        assertTrue(cache.mkdirs());
+        write(new File(source, "libm3g.so"), "m3g-library");
+        try {
+            try {
+                SessionNativeLibraryStore.prepare(source, cache, "../escape", "worker-a");
+                throw new AssertionError("unsafe profile ID should be rejected");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("profileId"));
+            }
+            try {
+                SessionNativeLibraryStore.prepare(source, cache, "session-a", "../escape");
+                throw new AssertionError("unsafe worker instance ID should be rejected");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("profileId"));
+            }
+        } finally {
+            deleteRecursively(root);
+        }
+    }
+
     private static void write(File file, String value) throws Exception {
         try (FileOutputStream output = new FileOutputStream(file)) {
             output.write(value.getBytes(StandardCharsets.UTF_8));
