@@ -159,7 +159,7 @@ jobs:
         working-directory: roledeck-engine
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:compileOpenDebugAndroidTestSources :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:assembleOpenDebug
 
       - name: List generated APKs
         if: always()
