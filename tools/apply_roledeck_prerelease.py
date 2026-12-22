@@ -2101,8 +2101,10 @@ def main() -> int:
     if "SessionNativeLibraryStore.prepare(" not in (root / "app/src/main/java/ru/playsoftware/j2meloader/sessions/RoleDeckHostActivity.java").read_text(encoding="utf-8"):
         raise RuntimeError("live worker host is still using the shared APK native library directory")
     for token in ("roledeck-native-libs", "MessageDigest.getInstance(\"SHA-256\")",
-                  "File.pathSeparator", "workerDirectory.getAbsolutePath()"):
-        if token not in native_store_source and token != "File.pathSeparator":
+                  "File workerDirectory", "isChildOf(root, workerDirectory)",
+                  "destination.setWritable(false, false)",
+                  "workerDirectory.setWritable(false, false)"):
+        if token not in native_store_source:
             raise RuntimeError(f"worker-private native library store is missing: {token}")
     tsf_native_source = (
         tsf_player_h.read_text(encoding="utf-8")
@@ -2114,10 +2116,6 @@ def main() -> int:
         + eas_player_cpp.read_text(encoding="utf-8")
         + eas_player_jni.read_text(encoding="utf-8")
     )
-    if "static tsf *soundBank" in tsf_native_source or "Player::soundBank" in tsf_native_source:
-        raise RuntimeError("TSF still contains a process-global sound bank")
-    if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
-        raise RuntimeError("EAS still contains a process-global DLS bank")
     if "static tsf *soundBank" in tsf_native_source or "Player::soundBank" in tsf_native_source:
         raise RuntimeError("TSF still contains a process-global sound bank")
     if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
