@@ -3,7 +3,7 @@
 **Branch:** `feature/roledeck-nro-cleanroom`  
 **Baseline:** Run #298, source commit `3d75a23bcf8a786d52b3221928ba9c8e03ae6089`  
 **Preview version code:** 107  
-**Status:** Implemented in source; CI/device validation pending
+**Status:** Session-to-Library assignment implemented in source; CI/device validation pending
 
 ## Delivered in this phase
 
@@ -18,7 +18,7 @@
 
 ## Runtime boundary
 
-Phase 1 implements the host UI and persisted tab metadata only. A saved tab is a workspace placeholder with state NEW / NOT STARTED. Selecting it changes the shell content only.
+Phase 1 implements the host UI and persisted tab metadata only. A saved tab may have no game or an assigned game. Selecting a game from the Library in assignment mode stores the game metadata and shows `GAME ASSIGNED / NOT STARTED`. It still does not instantiate or run a MIDlet inside that tab.
 
 The existing J2ME-Loader compatibility and legacy launch path are retained as the rollback/fallback route. The existing upstream MicroActivity runtime remains in its current process/lifecycle model. The new tabs do not yet host separate live MIDlets inside one Android process.
 
@@ -51,3 +51,10 @@ A successful workflow validates build and automated checks only. Device acceptan
 2. Audit the pinned engine's process-global state and implement the isolated worker proof on Android ART without enabling it as the default launch route.
 3. Pass two real MIDlets, 100 tab switches, single-worker Stop, render/input focus, and profile storage isolation before declaring multi-session support.
 4. Keep the existing launch route available until the worker tests pass. Do not merge to main or publish a release without explicit approval.
+
+## Parallel foundations added
+
+- **Phase 2:** Android ART instrumentation test added for distinct child-loaded Display and ContextHolder class identities; it also checks that the shared parent-loaded Config class is still a blocker. CI compiles/packages the androidTest APK but does not execute it.
+- **Phase 3:** Added a child-loaded `RoleDeckMidletWorkerFactory` foundation that initializes one profile's MicroLoader/MIDlet, routes key/pointer events, supports render-focus repaint, and uses the worker-mode destroy path. It is not wired to visible Session Launch yet.
+- **Phase 4:** Added a pure memory/thermal worker admission policy and tests. The policy rejects new starts under pressure without stopping current workers; it is not yet connected to a live launch control.
+- **Phase 5:** Legacy Profile/RoleSlot remains the fallback; no session auto-launch or default worker migration is enabled.
