@@ -138,6 +138,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         if (savedInstanceState == null) {
             processSessionRequest(hostIntent);
             processExplicitPrepareRequest(hostIntent);
+            clearOneShotRequestExtras();
         } else {
             statusView.setText("Session host restored. Select Resume from the Session Hub to start a game.");
         }
@@ -417,10 +418,37 @@ public final class RoleDeckHostActivity extends MicroActivity {
         updateLivePreviewButton();
         if (enabled) {
             statusView.setText("Developer preview enabled. Starting the assigned Session...");
-            processSessionRequest(getIntent());
+            retryCurrentSessionExplicitly();
         } else {
             statusView.setText("Live worker preview disabled. Saved Sessions and Profile data remain unchanged.");
         }
+    }
+
+    private void clearOneShotRequestExtras() {
+        Intent current = getIntent();
+        if (current == null) return;
+        Intent safe = new Intent(current);
+        safe.removeExtra(EXTRA_PROFILE_ID);
+        safe.removeExtra(EXTRA_GAME_DIRECTORY);
+        safe.removeExtra(EXTRA_GAME_TITLE);
+        safe.removeExtra(EXTRA_NETWORK_MODE);
+        safe.removeExtra(EXTRA_PROXY_HOST);
+        safe.removeExtra(EXTRA_PROXY_PORT);
+        safe.removeExtra(EXTRA_MAX_FPS);
+        safe.removeExtra(EXTRA_BACKGROUND_ALLOWED);
+        safe.removeExtra(EXTRA_MIDLET_CLASS);
+        safe.removeExtra(EXTRA_PREPARE_ONLY);
+        setIntent(safe);
+    }
+
+    private void retryCurrentSessionExplicitly() {
+        if (currentProfileId == null || currentGameDirectory == null) {
+            statusView.setText("Open a saved Session and assign a game before starting.");
+            return;
+        }
+        processSessionRequest(createSessionIntent(this, currentProfileId, currentGameTitle,
+            currentGameDirectory, currentNetworkMode, currentProxyHost, currentProxyPort,
+            currentMaxFps, currentBackgroundAllowed));
     }
 
     private boolean isLiveWorkerLaunchEnabled() {
@@ -599,6 +627,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         setIntent(intent);
         processSessionRequest(intent);
         processExplicitPrepareRequest(intent);
+        clearOneShotRequestExtras();
     }
 
     @Override
