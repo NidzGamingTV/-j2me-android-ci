@@ -40,6 +40,12 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory)", HOST)
         self.assertIn("workerNativeDirectory.getAbsolutePath()", HOST)
         self.assertIn("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST)
+        self.assertLess(
+            HOST.index("seedSessionConfig(paths);", HOST.index("private void startWorker(")),
+            HOST.index("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST.index("private void startWorker(")),
+        )
+        self.assertIn("native library root escaped the application code cache", NATIVE_STORE)
+        self.assertIn("native worker instance directory escaped its profile directory", NATIVE_STORE)
         self.assertIn("createSessionIntent(", HOST)
         self.assertIn("controllerForIntegrationTests()", HOST)
         self.assertIn("hostProcessIdForIntegrationTests()", HOST)
