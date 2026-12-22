@@ -62,6 +62,11 @@ public final class SessionWorkerRecoveryStore {
             message == null || message.trim().isEmpty() ? "Session failed" : message);
     }
 
+    public static void markInterrupted(Context context, String profileId) {
+        mark(context, profileId, INTERRUPTED,
+            "Session was interrupted because Android restarted the app process. Tap Start to resume.");
+    }
+
     public static String reconcile(Context context, String profileId) {
         JSONObject item = find(context, profileId);
         if (item == null) return STOPPED;
@@ -71,8 +76,7 @@ public final class SessionWorkerRecoveryStore {
         String owner = item.optString("workerProcessToken", "");
         if (PROCESS_TOKEN.equals(owner)) return state;
 
-        mark(context, profileId, INTERRUPTED,
-            "Android restarted this app process while the Session was active. Tap Start to resume.");
+        markInterrupted(context, profileId);
         return INTERRUPTED;
     }
 
