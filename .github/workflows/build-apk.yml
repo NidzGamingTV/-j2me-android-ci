@@ -161,24 +161,51 @@ jobs:
           set -euo pipefail
           AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager 2>/dev/null | sort -V | tail -n 1)"
           EMULATOR="$(find "$ANDROID_HOME" -type f -name emulator -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          ADB="$ANDROID_HOME/platform-tools/adb"
           test -n "$AVDMANAGER"
           test -n "$EMULATOR"
-          printf 'no\n' | "$AVDMANAGER" create avd --force -n roledeck-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          ADB="$ANDROID_HOME/platform-tools/adb"
           test -x "$ADB"
+
+          printf 'no\n' | "$AVDMANAGER" create avd --force -n roledeck-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$ADB" start-server
+
           nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
             > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
           EMULATOR_PID=$!
           BOOTED=0
+          EMULATOR_SERIAL=""
+
           for attempt in $(seq 1 240); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "::error::Android emulator process exited before boot completed"
               cat "$RUNNER_TEMP/roledeck-emulator.log"
               exit 1
             fi
-            if "$ADB" devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device
+
+            EMULATOR_SERIAL="$("$ADB" devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" {print $1; exit}')"
+            if [ -n "$EMULATOR_SERIAL" ]; then
+              BOOT_COMPLETED="$("$ADB" -s "$EMULATOR_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$BOOT_COMPLETED" = "1" ]; then
+                BOOTED=1
+                break
+              fi
+            fi
+            sleep 5
+          done
+
+          if [ "$BOOTED" -ne 1 ]; then
+            echo "::error::Android ART emulator did not become ready within 20 minutes"
+            "$ADB" devices || true
+            cat "$RUNNER_TEMP/roledeck-emulator.log" || true
+            exit 1
+          fi
+
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global window_animation_scale 0
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global transition_animation_scale 0
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global animator_duration_scale 0
+          echo "Android ART emulator ready: $EMULATOR_SERIAL"
+
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
