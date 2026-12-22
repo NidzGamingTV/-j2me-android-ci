@@ -28,6 +28,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertNotIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0])", HOST)
         self.assertIn("prepareWorkerLaunch(", HOST)
         self.assertIn("createSessionIntent(", HOST)
+        self.assertIn("controllerForIntegrationTests()", HOST)
+        self.assertIn("hostProcessIdForIntegrationTests()", HOST)
         self.assertIn("listMidlets", FACTORY)
         self.assertIn("Read MIDlet descriptor entries without initializing Display", FACTORY)
         self.assertIn('listMidlets", String.class, Context.class', HOST)
@@ -41,6 +43,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn('android:launchMode="singleTask"', PATCHER)
         self.assertNotIn('android:process=', 'HOST_MANIFEST = """' + PATCHER.split('HOST_MANIFEST = """', 1)[1].split('"""', 1)[0])
         self.assertIn('android:process=":midlet"', PATCHER)
+        self.assertIn("RoleDeckTwoWorkerInstrumentationTest.java", PATCHER)
+        self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
         self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
 
