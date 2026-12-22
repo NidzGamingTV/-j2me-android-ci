@@ -39,6 +39,19 @@ public final class SessionWorkerProfilePaths {
     public static SessionWorkerProfilePaths resolve(
             String profileId, File emulatorDirectory, File profileGameDirectory)
             throws IOException {
+        return resolve(profileId, emulatorDirectory, profileGameDirectory,
+            "DIRECT", "", 0, 0, false);
+    }
+
+    public static SessionWorkerProfilePaths resolve(
+            String profileId,
+            File emulatorDirectory,
+            File profileGameDirectory,
+            String networkMode,
+            String proxyHost,
+            int proxyPort,
+            int maxFps,
+            boolean backgroundAllowed) throws IOException {
         requireProfileId(profileId);
         File root = requireExistingDirectory("emulator directory", emulatorDirectory)
                 .getCanonicalFile();
@@ -81,7 +94,12 @@ public final class SessionWorkerProfilePaths {
             convertedRoot,
             internalFs,
             externalFs,
-            appConfig);
+            appConfig,
+            networkMode,
+            proxyHost,
+            proxyPort,
+            maxFps,
+            backgroundAllowed);
 
         return new SessionWorkerProfilePaths(
             profileId, gameDirectory, gameDex, context);
