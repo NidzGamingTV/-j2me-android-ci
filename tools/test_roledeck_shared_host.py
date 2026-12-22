@@ -152,7 +152,11 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("spec.runtimeContext().backgroundAllowed()", source)
         self.assertIn("MidletThread.pauseApp()", source)
         self.assertIn("MidletThread.resumeApp()", source)
-        self.assertIn("Selecting another Session tab changes render focus but never pauses this MIDlet", source)
+        self.assertIn("onHostVisibilityChanged(boolean visible)", source)
+        self.assertIn("Activity/background visibility only", source)
+        self.assertIn("tab changes render focus but never pauses this MIDlet", source)
+        self.assertIn("if (!visible && !keepPlaying && !pausedForHiddenHost)", source)
+        self.assertIn("else if (visible && pausedForHiddenHost)", source)
 
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
