@@ -62,14 +62,22 @@ public final class SessionNativeLibraryStore {
             File destination = new File(workerDirectory, library.getName());
             copyVerified(library, destination, expectedHash);
         }
+        if (!workerDirectory.setReadable(true, true)
+                || !workerDirectory.setExecutable(true, true)
+                || !workerDirectory.setWritable(false, false)) {
+            throw new IOException("Unable to lock native library directory after verification: " + workerDirectory);
+        }
         return workerDirectory;
     }
 
     private static void copyVerified(File source, File destination, String expectedHash)
             throws IOException {
         if (destination.isFile() && expectedHash.equals(sha256(destination))) {
-            destination.setReadable(true, true);
-            destination.setExecutable(true, true);
+            if (!destination.setReadable(true, true)
+                    || !destination.setExecutable(true, true)
+                    || !destination.setWritable(false, false)) {
+                throw new IOException("Unable to enforce read-only native library permissions: " + destination);
+            }
             return;
         }
 
@@ -94,9 +102,11 @@ public final class SessionNativeLibraryStore {
             temporary.delete();
             throw new IOException("Native library copy failed SHA-256 verification: " + source.getName());
         }
-        if (!temporary.setReadable(true, true) || !temporary.setExecutable(true, true)) {
+        if (!temporary.setReadable(true, true)
+                || !temporary.setExecutable(true, true)
+                || !temporary.setWritable(false, false)) {
             temporary.delete();
-            throw new IOException("Unable to set native library read/execute permissions: " + temporary);
+            throw new IOException("Unable to set read-only native library permissions: " + temporary);
         }
         if (destination.exists() && !destination.delete()) {
             temporary.delete();
