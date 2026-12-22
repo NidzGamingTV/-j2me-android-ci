@@ -136,6 +136,24 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("SessionNetworkProxy.requireDatagramDirect()", RUNTIME_PATCHER)
         self.assertIn("SessionNetworkProxy.openSocket(host, port)", RUNTIME_PATCHER)
 
+
+    def test_frame_rate_cap_is_scoped_and_never_overrides_a_stricter_game_limit(self):
+        for token in (
+            "SessionRuntimeScope.current()",
+            "fpsContext.maxFps()",
+            "Math.min(effectiveFps, fpsContext.maxFps())",
+            "1000 / effectiveFps",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+        self.assertIn("maxFps() { return maxFps; }", (ROOT / "branding" / "SessionRuntimeContext.java").read_text(encoding="utf-8"))
+
+    def test_background_play_is_explicit_and_pauses_only_on_host_visibility(self):
+        source = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+        self.assertIn("spec.runtimeContext().backgroundAllowed()", source)
+        self.assertIn("MidletThread.pauseApp()", source)
+        self.assertIn("MidletThread.resumeApp()", source)
+        self.assertIn("Selecting another Session tab changes render focus but never pauses this MIDlet", source)
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
