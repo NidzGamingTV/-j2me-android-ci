@@ -8,6 +8,7 @@ HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf
 PROCESS_TEST = (ROOT / "branding" / "RoleDeckHostProcessManifestTest.java").read_text(encoding="utf-8")
 PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding="utf-8")
 FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
 
 
 class SharedProcessHostContractTest(unittest.TestCase):
@@ -62,6 +63,21 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("keepAlive.processName", PROCESS_TEST)
         self.assertIn("keepAlive.processName", PROCESS_TEST)
         self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
+
+
+    def test_native_audio_sound_banks_are_scoped_to_each_player(self):
+        for token in (
+            "private final String soundBankPath;",
+            "createPlayerWithBank(locator, soundBankPath)",
+            "Player::createPlayer(*locator, *soundBankPath, &player)",
+            "tsf_load_filename(soundBankPath)",
+            "tsf_close(synth)",
+            "EAS_LoadDLSCollection(easHandle, nullptr, &bankFile.easFile)",
+            "new Player(easHandle, dls, file, stream, duration)",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+        self.assertIn("TSF still contains a process-global sound bank", RUNTIME_PATCHER)
+        self.assertIn("EAS still contains a process-global DLS bank", RUNTIME_PATCHER)
 
     def test_host_only_mode_skips_legacy_midlet_initialization(self):
         self.assertIn("EXTRA_ROLEDECK_HOST_MODE", PATCHER)
