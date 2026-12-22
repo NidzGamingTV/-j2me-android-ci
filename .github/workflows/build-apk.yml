@@ -191,10 +191,10 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
-          grep -q "versionCode='109'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "versionCode='110'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           grep -q "sdkVersion:'29'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
           echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
-          echo "PASS: RoleDeck package, version code 109 and Android 10/API 29 minimum"
+          echo "PASS: RoleDeck package, version code 110 and Android 10/API 29 minimum"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
