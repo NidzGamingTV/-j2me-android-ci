@@ -90,6 +90,7 @@ def main() -> int:
     eas_player_cpp = root / "app/src/main/cpp/mmapi_eas/eas_player.cpp"
     eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
     player_listener_cpp = root / "app/src/main/cpp/mmapi_common/src/PlayerListener.cpp"
+    player_listener_h = root / "app/src/main/cpp/mmapi_common/include/mmapi/PlayerListener.h"
 
     if not gradle.is_file() or not manifest.is_file():
         raise RuntimeError(f"Not a supported Android source tree: {root}")
@@ -982,32 +983,79 @@ def main() -> int:
     )
 
     replace_once(
-        player_listener_cpp,
-        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\n'
-        '        std::thread thread(&PlayerListener::sendEvent, this, type, time);\n'
-        '        thread.detach();\n'
-        '    }',
-        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\n'
-        '        JNIEnvPtr currentEnv;\n'
-        '        jobject callbackTarget = currentEnv->NewGlobalRef(listener);\n'
-        '        jmethodID callbackMethod = method;\n'
-        '        if (callbackTarget == nullptr || callbackMethod == nullptr) {\n'
-        '            if (callbackTarget != nullptr) currentEnv->DeleteGlobalRef(callbackTarget);\n'
-        '            return;\n'
-        '        }\n'
-        '        std::thread thread([callbackTarget, callbackMethod, type, time]() {\n'
-        '            JNIEnvPtr callbackEnv;\n'
-        '            callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time);\n'
-        '            if (callbackEnv->ExceptionCheck()) {\n'
-        '                callbackEnv->ExceptionDescribe();\n'
-        '                callbackEnv->ExceptionClear();\n'
-        '            }\n'
-        '            callbackEnv->DeleteGlobalRef(callbackTarget);\n'
-        '        });\n'
-        '        thread.detach();\n'
-        '    }',
-        "Keep detached MMAPI callbacks alive independently from native PlayerListener destruction",
+        player_listener_h,
+        '#include <jni.h>',
+        '#include <jni.h>\\n#include <mutex>',
+        "Protect native MMAPI callback state with a mutex",
     )
+    replace_once(
+        player_listener_h,
+        '        jobject listener;\\n'
+        '        jmethodID method;',
+        '        jobject listener;\\n'
+        '        jmethodID method;\\n'
+        '        std::mutex callbackMutex;',
+        "Add callback lifetime synchronization to PlayerListener",
+    )
+    replace_once(
+        player_listener_cpp,
+        '    PlayerListener::~PlayerListener() {\\n'
+        '        JNIEnvPtr env;\\n'
+        '        env->DeleteGlobalRef(listener);\\n'
+        '    }',
+        '    PlayerListener::~PlayerListener() {\\n'
+        '        std::lock_guard<std::mutex> lock(callbackMutex);\\n'
+        '        JNIEnvPtr env;\\n'
+        '        if (listener != nullptr) env->DeleteGlobalRef(listener);\\n'
+        '        listener = nullptr;\\n'
+        '        method = nullptr;\\n'
+        '    }',
+        "Synchronize native PlayerListener destruction with callback ref acquisition",
+    )
+    replace_once(
+        player_listener_cpp,
+        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\\n'
+        '        std::thread thread([callbackTarget, callbackMethod, type, time]() {\\n'
+        '            JNIEnvPtr callbackEnv;\\n'
+        '            callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time);\\n'
+        '            if (callbackEnv->ExceptionCheck()) {\\n'
+        '                callbackEnv->ExceptionDescribe();\\n'
+        '                callbackEnv->ExceptionClear();\\n'
+        '            }\\n'
+        '            callbackEnv->DeleteGlobalRef(callbackTarget);\\n'
+        '        });\\n'
+        '        thread.detach();\\n'
+        '    }',
+        '    void PlayerListener::postEvent(PlayerListenerEvent type, int64_t time) {\\n'
+        '        jobject callbackTarget = nullptr;\\n'
+        '        jmethodID callbackMethod = nullptr;\\n'
+        '        {\\n'
+        '            std::lock_guard<std::mutex> lock(callbackMutex);\\n'
+        '            if (listener == nullptr || method == nullptr) return;\\n'
+        '            JNIEnvPtr currentEnv;\\n'
+        '            callbackTarget = currentEnv->NewGlobalRef(listener);\\n'
+        '            callbackMethod = method;\\n'
+        '        }\\n'
+        '        if (callbackTarget == nullptr || callbackMethod == nullptr) return;\\n'
+        '        try {\\n'
+        '            std::thread thread([callbackTarget, callbackMethod, type, time]() {\\n'
+        '                JNIEnvPtr callbackEnv;\\n'
+        '                callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time);\\n'
+        '                if (callbackEnv->ExceptionCheck()) {\\n'
+        '                    callbackEnv->ExceptionDescribe();\\n'
+        '                    callbackEnv->ExceptionClear();\\n'
+        '                }\\n'
+        '                callbackEnv->DeleteGlobalRef(callbackTarget);\\n'
+        '            });\\n'
+        '            thread.detach();\\n'
+        '        } catch (...) {\\n'
+        '            JNIEnvPtr cleanupEnv;\\n'
+        '            cleanupEnv->DeleteGlobalRef(callbackTarget);\\n'
+        '        }\\n'
+        '    }',
+        "Acquire a stable JNI listener reference before detaching MMAPI callback work",
+    )
+
 
     replace_once(
         context_holder,
@@ -1466,6 +1514,13 @@ def main() -> int:
         'new Thread(r, "MidletPlayerCallback")',
         'new Thread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(callbackContext, r), "MidletPlayerCallback")',
         "Bind BasePlayer media listener executor",
+    )
+    replace_once(
+        base_player,
+        '\\t\\t\\tpostEvent(PlayerListener.CLOSED, null);',
+        '\\t\\t\\tpostEvent(PlayerListener.CLOSED, null);\\n'
+        '\\t\\t\\tcallbackExecutor.shutdown();',
+        "Shut down the worker-local BasePlayer callback executor after queuing CLOSED",
     )
     replace_once(
         synth_player,
