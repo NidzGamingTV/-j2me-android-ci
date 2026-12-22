@@ -37,37 +37,27 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
      * Inspect the MIDlet descriptor using a temporary worker-local runtime.
      * Returns alternating class-name/title strings and never starts a MIDlet.
      */
-    public static String[] listMidlets(
-            String profileId, String gameDirectory,
-            SessionWorkerBridge.Host host) throws Exception {
-        if (profileId == null || gameDirectory == null || host == null) {
+    /**
+     * Read MIDlet descriptor entries without initializing Display, Graphics3D,
+     * ContextHolder, or starting a worker lifecycle.
+     */
+    public static String[] listMidlets(String gameDirectory, Context context) throws Exception {
+        if (gameDirectory == null || context == null) {
             throw new IllegalArgumentException("MIDlet inspection arguments are incomplete");
         }
-        Context context = host.androidContext();
-        if (!(context instanceof MicroActivity)) {
-            throw new IllegalStateException("worker host must be the parent-loaded MicroActivity");
+        File directory = new File(gameDirectory);
+        if (!directory.isDirectory()) {
+            throw new IllegalArgumentException("converted game directory is missing");
         }
-        SessionWorkerLifecycle.bind(profileId, host);
-        try {
-            File directory = new File(gameDirectory);
-            if (!directory.isDirectory()) {
-                throw new IllegalArgumentException("converted game directory is missing");
-            }
-            MicroLoader loader = new MicroLoader(context, directory.getAbsolutePath());
-            if (!loader.init()) {
-                throw new IllegalStateException("game configuration could not be loaded");
-            }
-            LinkedHashMap<String, String> midlets = loader.loadMIDletList();
-            String[] result = new String[midlets.size() * 2];
-            int index = 0;
-            for (java.util.Map.Entry<String, String> item : midlets.entrySet()) {
-                result[index++] = item.getKey();
-                result[index++] = item.getValue();
-            }
-            return result;
-        } finally {
-            SessionWorkerLifecycle.releasePreparation();
+        MicroLoader loader = new MicroLoader(context, directory.getAbsolutePath());
+        LinkedHashMap<String, String> midlets = loader.loadMIDletList();
+        String[] result = new String[midlets.size() * 2];
+        int index = 0;
+        for (java.util.Map.Entry<String, String> item : midlets.entrySet()) {
+            result[index++] = item.getKey();
+            result[index++] = item.getValue();
         }
+        return result;
     }
 
     private static final class MidletWorker implements SessionWorkerBridge.Worker {
