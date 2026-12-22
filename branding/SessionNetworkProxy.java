@@ -69,6 +69,14 @@ public final class SessionNetworkProxy {
         }
     }
 
+    /** Server sockets accept inbound connections and cannot be routed through an outbound proxy. */
+    public static void requireServerSocketDirect() throws IOException {
+        SessionRuntimeContext context = SessionRuntimeScope.current();
+        if (context != null && !"DIRECT".equals(context.networkMode())) {
+            throw new IOException("Server sockets are unavailable while a per-session proxy is configured");
+        }
+    }
+
     /** UDP has no transparent HTTP/SOCKS routing in the current worker runtime. */
     public static void requireDatagramDirect() throws IOException {
         SessionRuntimeContext context = SessionRuntimeScope.current();
