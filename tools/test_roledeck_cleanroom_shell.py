@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8")
 PATCHER = (ROOT / "tools" / "apply_roledeck_cleanroom_shell.py").read_text(encoding="utf-8")
+RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
 
 
 class CleanRoomShellContractTest(unittest.TestCase):
@@ -35,6 +36,13 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("private void showLibrary()", JAVA)
         self.assertIn("ru.playsoftware.j2meloader.settings.SettingsActivity", JAVA)
 
+
+    def test_worker_cache_paths_are_scoped_and_legacy_role_cache_is_retained(self):
+        self.assertIn("SessionRuntimeScope.current()", RUNTIME_PATCHER)
+        self.assertIn("RoleSessionContext.isRoleScoped()", RUNTIME_PATCHER)
+        self.assertIn("roledeck-sessions/", RUNTIME_PATCHER)
+        self.assertIn("roledeck-workers/", RUNTIME_PATCHER)
+
     def test_only_explicit_navigation_opens_settings(self):
         self.assertIn("settingsNav.setOnClickListener(v -> openSettings())", JAVA)
         self.assertNotIn("startActivity(new Intent", JAVA)
@@ -45,9 +53,6 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("WORKER_FACTORY_SOURCE", PATCHER)
         self.assertIn("ADAPTER_REL", PATCHER)
         self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
-        self.assertIn("SessionRuntimeScope.current()", PATCHER)
-        self.assertIn("RoleSessionContext.isRoleScoped()", PATCHER)
-        self.assertIn("roledeck-sessions/", PATCHER)
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", PATCHER)
         self.assertIn("if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame(", PATCHER)
 
