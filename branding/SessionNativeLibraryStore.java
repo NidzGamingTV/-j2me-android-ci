@@ -23,9 +23,11 @@ public final class SessionNativeLibraryStore {
     private SessionNativeLibraryStore() { }
 
     public static File prepare(
-            File sourceNativeDirectory, File codeCacheDirectory, String profileId)
+            File sourceNativeDirectory, File codeCacheDirectory,
+            String profileId, String workerInstanceId)
             throws IOException {
         requireProfileId(profileId);
+        requireProfileId(workerInstanceId);
         File source = requireDirectory("source native library directory", sourceNativeDirectory);
         File cache = requireDirectory("code cache directory", codeCacheDirectory);
 
@@ -39,7 +41,7 @@ public final class SessionNativeLibraryStore {
         String version = manifestDigest(libraries);
         File root = new File(cache, DIRECTORY_NAME).getCanonicalFile();
         File workerDirectory = new File(
-            new File(root, profileId), version).getCanonicalFile();
+            new File(new File(root, profileId), workerInstanceId), version).getCanonicalFile();
         if (!isChildOf(root, workerDirectory)) {
             throw new IOException("native worker directory escaped the code cache root");
         }
