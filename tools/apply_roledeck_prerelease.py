@@ -990,10 +990,10 @@ def main() -> int:
     )
     replace_once(
         player_listener_h,
-        '        jobject listener;\\n'
+        '        jobject listener;\n'
         '        jmethodID method;',
-        '        jobject listener;\\n'
-        '        jmethodID method;\\n'
+        '        jobject listener;\n'
+        '        jmethodID method;\n'
         '        std::mutex callbackMutex;',
         "Add callback lifetime synchronization to PlayerListener",
     )
