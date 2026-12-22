@@ -4,8 +4,6 @@ on:
   push:
     branches: [main, feature/roledeck-nro-cleanroom]
     tags: ["v1.9.2-preview.*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       publish_prerelease:
