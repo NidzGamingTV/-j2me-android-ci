@@ -63,6 +63,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private SessionWorkerHostController controller;
     private TextView statusView;
     private TextView stopButton;
+    private TextView livePreviewButton;
     private TextView hostTitleView;
     private TextView managerButton;
     private String currentProfileId;
@@ -155,6 +156,16 @@ public final class RoleDeckHostActivity extends MicroActivity {
         managerButton.setBackground(background);
         managerButton.setOnClickListener(v -> returnToManager());
 
+        livePreviewButton = new TextView(this);
+        livePreviewButton.setTextSize(11);
+        livePreviewButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        livePreviewButton.setGravity(Gravity.CENTER);
+        livePreviewButton.setPadding(dp(18), dp(12), dp(18), dp(12));
+        livePreviewButton.setBackground(roundBackground(0xFF2563EB, 12));
+        livePreviewButton.setVisibility(BuildConfig.DEBUG ? View.VISIBLE : View.GONE);
+        updateLivePreviewButton();
+        livePreviewButton.setOnClickListener(v -> toggleLiveWorkerPreview());
+
         stopButton = new TextView(this);
         stopButton.setText("STOP THIS SESSION");
         stopButton.setTextColor(Color.WHITE);
@@ -172,6 +183,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(managerButton, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        previewParams.topMargin = dp(12);
+        panel.addView(livePreviewButton, previewParams);
         LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         stopParams.topMargin = dp(12);
@@ -307,6 +322,31 @@ public final class RoleDeckHostActivity extends MicroActivity {
         } catch (Exception failure) {
             statusView.setText("Unable to inspect " + currentGameTitle + ": "
                 + failure.getMessage());
+        }
+    }
+
+    private void updateLivePreviewButton() {
+        if (livePreviewButton == null) return;
+        boolean enabled = isLiveWorkerLaunchEnabled();
+        livePreviewButton.setText(enabled
+            ? "DISABLE LIVE SESSION PREVIEW"
+            : "ENABLE LIVE SESSION PREVIEW");
+        livePreviewButton.setBackground(roundBackground(
+            enabled ? 0xFFB45309 : 0xFF2563EB, 12));
+    }
+
+    private void toggleLiveWorkerPreview() {
+        if (!BuildConfig.DEBUG) return;
+        boolean enabled = !isLiveWorkerLaunchEnabled();
+        getSharedPreferences(WORKER_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_ENABLE_LIVE_WORKERS, enabled)
+            .apply();
+        updateLivePreviewButton();
+        if (enabled) {
+            statusView.setText("Developer preview enabled. Starting the assigned Session...");
+            processSessionRequest(getIntent());
+        } else {
+            statusView.setText("Live worker preview disabled. Saved Sessions and Profile data remain unchanged.");
         }
     }
 
