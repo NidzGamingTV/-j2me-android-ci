@@ -25,7 +25,8 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("listMidlets", FACTORY)
         self.assertIn("releasePreparation()", FACTORY)
         self.assertIn("select a MIDlet class before preparing the worker", HOST)
-        self.assertNotIn("createAndRegisterWorker(", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.add(profileId)", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.remove(profileId)", HOST)
 
     def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
         self.assertIn('android:name=".sessions.RoleDeckHostActivity"', PATCHER)
