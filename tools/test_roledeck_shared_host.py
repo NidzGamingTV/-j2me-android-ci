@@ -39,7 +39,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("if (count == 1)", HOST)
         self.assertIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0]);", HOST)
         self.assertIn("prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory)", HOST)
-        self.assertIn("workerNativeDirectory.getAbsolutePath()", HOST)
+        self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", HOST)
         self.assertIn("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST)
         self.assertLess(
             HOST.index("seedSessionConfig(paths);", HOST.index("private void startWorker(")),
