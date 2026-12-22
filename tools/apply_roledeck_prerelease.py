@@ -1512,7 +1512,7 @@ def main() -> int:
     replace_once(
         base_player,
         '\tpublic synchronized void postEvent(String event, Object eventData) {',
-        '\tpublic synchronized void postEvent(String event, Object eventData) {\\n'
+        '\tpublic synchronized void postEvent(String event, Object eventData) {\n'
         '\t\tif (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;',
         "Ignore late non-terminal BasePlayer callbacks after close",
     )
@@ -1546,14 +1546,14 @@ def main() -> int:
     replace_once(
         synth_player,
         '\tprivate void postEvent(int type, long time) {',
-        '\tprivate synchronized void postEvent(int type, long time) {\\n'
+        '\tprivate synchronized void postEvent(int type, long time) {\n'
         '\t\tif (state == CLOSED) return;',
         "Ignore late native SynthPlayer events after close",
     )
     replace_once(
         synth_player,
         '\tprivate synchronized void postEvent(String event, Object eventData) {',
-        '\tprivate synchronized void postEvent(String event, Object eventData) {\\n'
+        '\tprivate synchronized void postEvent(String event, Object eventData) {\n'
         '\t\tif (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;',
         "Ignore non-terminal SynthPlayer listener events after close",
     )
