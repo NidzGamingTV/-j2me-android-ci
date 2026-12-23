@@ -136,8 +136,8 @@ private View buildProfileCard(SessionAccountStore.Profile profile) { return card
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", normalized)
 
     def test_old_clean_room_shell_is_removed_not_reinstalled(self):
-        self.assertIn("RoleDeckCleanRoomShell.attach(this)", CLEANROOM_PATCHER)
-        self.assertIn("RoleDeckCleanRoomShell.trySelectGame(", CLEANROOM_PATCHER)
+        self.assertIn(r"RoleDeckCleanRoomShell\\.attach\\(this\\)", CLEANROOM_PATCHER)
+        self.assertIn(r"RoleDeckCleanRoomShell\\.trySelectGame\\(", CLEANROOM_PATCHER)
         self.assertIn("cleanroom.unlink()", CLEANROOM_PATCHER)
         self.assertIn("MainActivity still installs the duplicate Manager/Profile shell", CLEANROOM_PATCHER)
         self.assertNotIn("RoleDeckCleanRoomShell.attach(this)", RUNTIME_PATCHER)
