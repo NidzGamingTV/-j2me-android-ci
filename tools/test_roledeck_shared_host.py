@@ -229,6 +229,17 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("tab switching must not add a pause to Session A", source)
         self.assertIn("for (int i = 0; i < 100; i++)", source)
 
+
+    def test_android_two_worker_fixture_clicks_the_real_host_rail(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn("refreshHostSessionTabs(host)", source)
+        self.assertIn('findHostSessionTab(host, "Switch to Session B")', source)
+        self.assertIn('findHostSessionTab(host, "Switch to Session A")', source)
+        self.assertIn("tabB.performClick()", source)
+        self.assertIn("tabA.performClick()", source)
+        self.assertIn('assertEquals(2, controller.workerCount())', source)
+        self.assertIn("host.hostProcessIdForIntegrationTests()", source)
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
