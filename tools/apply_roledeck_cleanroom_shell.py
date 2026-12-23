@@ -277,7 +277,9 @@ def apply(engine: pathlib.Path) -> None:
     legacy_running_count = manager_source.count(legacy_running)
     if legacy_running_count == 3:
         manager_source = manager_source.replace(legacy_running, host_running + "(requireContext(), profile)")
-    elif legacy_running_count == 0 and host_running in manager_source:
+    elif legacy_running_count == 0 and (
+        "RoleDeckHostActivity" in manager_source and ".isProfileRunning" in manager_source
+    ):
         pass
     else:
         raise RuntimeError(
@@ -290,7 +292,7 @@ def apply(engine: pathlib.Path) -> None:
             manager_source, legacy_open, host_open,
             "Route Manager Launch/Return to the shared per-profile worker host")
     elif not (
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(" in manager_source
+        "RoleDeckHostActivity.openProfile(" in manager_source
         and "requireContext(), profile.id)" in manager_source
     ):
         raise RuntimeError("Manager Launch/Return is not connected to the shared worker host")
@@ -302,7 +304,7 @@ def apply(engine: pathlib.Path) -> None:
             manager_source, legacy_stop, host_stop,
             "Route per-Profile Stop to its actual worker host or legacy RoleSlot")
     elif not (
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(" in manager_source
+        "RoleDeckHostActivity.stopProfile(" in manager_source
         and "requireContext(), profile.id);" in manager_source
     ):
         raise RuntimeError("Manager Stop is not connected to the shared worker host")
