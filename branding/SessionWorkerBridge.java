@@ -165,6 +165,6 @@ public final class SessionWorkerBridge {
             throw new IllegalStateException(
                 "worker lifecycle state was not defined by the profile ClassLoader");
         }
-        return new SessionWorkerHandle(spec.runtimeContext(), worker);
+        return new SessionWorkerHandle(spec.runtimeContext(), worker, host);
     }
 }
