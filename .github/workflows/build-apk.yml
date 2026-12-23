@@ -2,7 +2,7 @@ name: Build RoleDeck Android Emulator
 
 on:
   push:
-    branches: [main, feature/roledeck-nro-cleanroom]
+    branches: [main, feature/roledeck-nro-cleanroom, fix/roledeck-phase1-continuation-20261223]
     tags: ["v1.9.2-preview.*"]
   workflow_dispatch:
     inputs:
@@ -562,10 +562,13 @@ jobs:
               'This repository checkpoint is stored separately from the downloadable recovery artifact so the project can be resumed even if a chat is lost.'
             ].join('\n');
             const path = 'checkpoints/run-' + String(runNumber).padStart(5, '0') + '-attempt-' + attempt + '.md';
+            const checkpointBranch = context.ref.startsWith('refs/heads/')
+              ? context.ref.slice('refs/heads/'.length)
+              : (context.payload.repository.default_branch || 'main');
             await github.rest.repos.createOrUpdateFileContents({
               owner, repo, path,
               message: 'Save recovery checkpoint for build run ' + runNumber + ' attempt ' + attempt,
               content: Buffer.from(body, 'utf8').toString('base64'),
-              branch: context.payload.repository.default_branch || 'main'
+              branch: checkpointBranch
             });
             core.info('Committed persistent checkpoint: ' + path);
