@@ -237,12 +237,24 @@ def main() -> int:
         'import ru.playsoftware.j2meloader.sessions.ProfileUiPolicy;\n',
         "Import profile UI policy",
     )
-    replace_once(
-        hub,
-        'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
-        'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
-        "Make the Manager Multi-Role Deck explicit",
-    )
+    hub_source = hub.read_text(encoding="utf-8")
+    if 'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),' in hub_source:
+        hub_source = replace_once(
+            hub_source,
+            'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
+            'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
+            "Make the Manager Multi-Role Deck explicit",
+        )
+    elif 'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),' in hub_source:
+        hub_source = replace_once(
+            hub_source,
+            'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),',
+            'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
+            "Keep the existing Multi-Role Deck heading and show uncapped saved profiles",
+        )
+    else:
+        raise RuntimeError("Manager is missing the expected Profile Deck heading")
+    hub.write_text(hub_source, encoding="utf-8")
     replace_once(
         hub,
         'profileCount.setText(profiles.size() + " SAVED");',
