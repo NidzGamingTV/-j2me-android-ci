@@ -300,6 +300,7 @@ public final class AccountManagerFragment extends Fragment {
         if (accountPanel == null || getContext() == null) return;
         List<SessionAccountStore.Profile> profiles =
             SessionAccountStore.list(requireContext());
+        ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.syncSavedProfiles(requireContext());
         accountPanel.removeAllViews();
 
         if (selectedProfileId == null ||
@@ -356,11 +357,14 @@ public final class AccountManagerFragment extends Fragment {
         LinearLayout identity = column();
         identity.setPadding(dp(11), 0, 0, 0);
         identity.addView(text(profile.name, 18, WHITE, true));
-        boolean running = SessionLaunchManager.isProfileRunning(requireContext(), profile);
+        boolean running = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile);
         String status;
         int statusColor;
-        if (running) {
-            status = "RUNNING  •  LANE " + profile.lane;
+        if (ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileLive(profile.id)) {
+            status = "RUNNING  •  WORKER";
+            statusColor = TEAL;
+        } else if (running) {
+            status = "RUNNING  •  LEGACY LANE " + profile.lane;
             statusColor = TEAL;
         } else if (!profile.hasGame()) {
             status = "NEEDS A GAME";
@@ -394,7 +398,8 @@ public final class AccountManagerFragment extends Fragment {
             () -> SessionLaunchManager.configureProfile(requireContext(), profile.id)));
         controls.addView(action(running ? "Return" : "Launch",
             running ? Color.rgb(34, 125, 111) : TEAL,
-            () -> SessionLaunchManager.openProfile(requireContext(), profile.id)));
+            () -> ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(
+                requireContext(), profile.id)));
         controls.addView(action("Stop & free RAM", Color.rgb(164, 66, 74),
             () -> confirmStop(profile)));
         controlsScroll.addView(controls);
@@ -421,7 +426,8 @@ public final class AccountManagerFragment extends Fragment {
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         if (manager != null) manager.getMemoryInfo(info);
 
-        int active = SessionLaunchManager.runningCount(requireContext());
+        int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
+            .runningCount(requireContext());
         int limit = SessionLaunchManager.maxConcurrentSessions(requireContext());
         boolean lowRam = SessionLaunchManager.isLowRamModeEnabled(requireContext());
         activeValue.setText(active + " / " + limit + " active sessions");
@@ -494,7 +500,8 @@ public final class AccountManagerFragment extends Fragment {
     }
 
     private void removeProfile(SessionAccountStore.Profile profile) {
-        if (SessionLaunchManager.isProfileRunning(requireContext(), profile)) {
+        if (ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(
+                requireContext(), profile)) {
             Toast.makeText(requireContext(),
                 "Stop this profile before removing its tab.", Toast.LENGTH_LONG).show();
             return;
@@ -521,7 +528,8 @@ public final class AccountManagerFragment extends Fragment {
             .setMessage("The game process will close. Data already saved by the game remains in its profile storage, but unsaved live progress may be lost.")
             .setNegativeButton("Keep running", null)
             .setPositiveButton("Stop & free RAM", (dialog, which) -> {
-                SessionLaunchManager.stopProfile(requireContext(), profile.id);
+                ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(
+                    requireContext(), profile.id);
                 handler.postDelayed(() -> {
                     renderProfiles();
                     updateMetrics();
@@ -540,12 +548,8 @@ public final class AccountManagerFragment extends Fragment {
             .setMessage("This closes every active game process to release memory. Saved profile tabs and files remain. Unsaved live progress may be lost.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Stop all", (dialog, which) -> {
-                for (SessionAccountStore.Profile profile :
-                    SessionAccountStore.list(requireContext())) {
-                    if (SessionLaunchManager.isProfileRunning(requireContext(), profile)) {
-                        SessionLaunchManager.stopProfile(requireContext(), profile.id);
-                    }
-                }
+                ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles(
+                    requireContext(), SessionAccountStore.list(requireContext()));
                 handler.postDelayed(() -> {
                     renderProfiles();
                     updateMetrics();
