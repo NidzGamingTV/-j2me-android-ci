@@ -38,10 +38,10 @@ class SharedProcessHostContractTest(unittest.TestCase):
     def test_host_installs_controller_without_auto_launching(self):
         self.assertIn("extends MicroActivity", HOST)
         self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
-        self.assertIn("Shared-process host initialized", HOST)
-        self.assertIn("Live multi-session launch is locked", HOST)
-        self.assertIn("Live worker launch remains disabled until Android ART and ", HOST)
-        self.assertIn(".getBoolean(PREF_ENABLE_LIVE_WORKERS, false)", HOST)
+        self.assertIn("Shared-process host ready", HOST)
+        self.assertNotIn("Live multi-session launch is locked", HOST)
+        self.assertIn("return !BuildConfig.DEBUG ||", HOST)
+        self.assertIn(".getBoolean(PREF_ENABLE_LIVE_WORKERS, true)", HOST)
         self.assertIn("createAndRegisterWorker(workerLoader, spec)", HOST)
         self.assertIn("SessionWorkerAdmissionPolicy.evaluate(", HOST)
         self.assertIn("toggleLiveWorkerPreview()", HOST)
@@ -89,6 +89,21 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("LIVE_PROFILE_IDS.remove(currentProfileId)", HOST)
         self.assertIn("RoleDeckKeepAliveService.refresh(this)", HOST)
         self.assertIn("LIVE_PROFILE_IDS.remove(profileId)", HOST)
+
+
+    def test_each_session_canvas_owns_a_loader_local_overlay_view(self):
+        for token in (
+            "createRoleDeckOverlayView()",
+            "new OverlayView(activity, null)",
+            "Canvas.this.overlayView",
+            "canvasFrame.addView(overlayView, overlayParams)",
+            "vk.setView(overlayView)",
+            "targetCanvas.getRoleDeckOverlayView()",
+            "worker Canvas must not read parent ActivityMicroBinding.overlayView",
+            "worker CameraPlayer must not read parent ActivityMicroBinding.overlayView",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+
 
     def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
         self.assertIn('android:name=".sessions.RoleDeckHostActivity"', PATCHER)
