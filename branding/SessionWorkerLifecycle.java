@@ -121,8 +121,8 @@ public final class SessionWorkerLifecycle {
             hostVisible = visible;
             if (!visible) {
                 // An actual Activity background transition is not a tab handoff.
-                pendingSurfaceHandoff = false;
-                pendingSurfaceRestore = false;
+                pendingSurfaceHandoffs = 0;
+                pendingSurfaceRestores = 0;
             }
         }
     }
@@ -247,8 +247,8 @@ public final class SessionWorkerLifecycle {
             callback = host;
             host = null;
             id = profileId;
-            pendingSurfaceHandoff = false;
-            pendingSurfaceRestore = false;
+            pendingSurfaceHandoffs = 0;
+            pendingSurfaceRestores = 0;
         }
         clearContextHolderActivity();
         if (callback != null) {
@@ -278,8 +278,8 @@ public final class SessionWorkerLifecycle {
             workerMode = false;
             hostVisible = true;
             renderEnabled = false;
-            pendingSurfaceHandoff = false;
-            pendingSurfaceRestore = false;
+            pendingSurfaceHandoffs = 0;
+            pendingSurfaceRestores = 0;
             destructionReported = false;
         }
         clearContextHolderActivity();
@@ -293,8 +293,8 @@ public final class SessionWorkerLifecycle {
             workerMode = false;
             hostVisible = true;
             renderEnabled = false;
-            pendingSurfaceHandoff = false;
-            pendingSurfaceRestore = false;
+            pendingSurfaceHandoffs = 0;
+            pendingSurfaceRestores = 0;
             destructionReported = false;
         }
     }
