@@ -146,9 +146,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 .putString("tabs", savedSessions.toString())
                 .putString("selected", "session-a")
                 .commit();
-            instrumentation.runOnMainSync(() -> refreshHostSessionTabs(host));
+            RoleDeckHostActivity railHost = host;
+            instrumentation.runOnMainSync(() -> refreshHostSessionTabs(railHost));
             instrumentation.runOnMainSync(() -> {
-                View tabB = findHostSessionTab(host, "Switch to Session B");
+                View tabB = findHostSessionTab(railHost, "Switch to Session B");
                 assertNotNull("Session B must be visible in the host tab rail", tabB);
                 assertTrue("Session B tab click was not handled", tabB.performClick());
             });
@@ -156,7 +157,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertEquals(2, controller.workerCount());
             assertEquals(hostPid, host.hostProcessIdForIntegrationTests());
             instrumentation.runOnMainSync(() -> {
-                View tabA = findHostSessionTab(host, "Switch to Session A");
+                View tabA = findHostSessionTab(railHost, "Switch to Session A");
                 assertNotNull("Session A must remain in the host tab rail", tabA);
                 assertTrue("Session A tab click was not handled", tabA.performClick());
             });
