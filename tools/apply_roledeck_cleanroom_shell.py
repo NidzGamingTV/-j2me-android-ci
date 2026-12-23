@@ -273,9 +273,9 @@ def apply(engine: pathlib.Path) -> None:
     # host. A profile that is still running in an older :roleN process is returned
     # to that process instead; it is never duplicated into worker mode.
     legacy_running = "SessionLaunchManager.isProfileRunning(requireContext(), profile)"
-    if manager_source.count(legacy_running) != 2:
+    if manager_source.count(legacy_running) != 3:
         raise RuntimeError(
-            "Expected the profile-card and Stop-dialog legacy-running checks before worker-host routing")
+            "Expected the profile-card, Stop-dialog and Remove-dialog legacy-running checks before worker-host routing")
     manager_source = manager_source.replace(
         legacy_running,
         "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
@@ -320,6 +320,23 @@ def apply(engine: pathlib.Path) -> None:
         "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id);",
         "Route per-Profile Stop to its actual worker host or legacy RoleSlot",
     )
+    # Keep the host tab rail synchronized with the authoritative Manager DB.
+    render_start = manager_source.index("private void renderProfiles()")
+    render_end = manager_source.find("\\n    private ", render_start + 1)
+    if render_end < 0:
+        render_end = len(manager_source)
+    render_method = manager_source[render_start:render_end]
+    profile_query = (
+        "List<SessionAccountStore.Profile> profiles =\\n"
+        "            SessionAccountStore.list(requireContext());"
+    )
+    if render_method.count(profile_query) != 1:
+        raise RuntimeError("Manager renderProfiles() no longer has one authoritative Profile query")
+    render_method = render_method.replace(
+        profile_query,
+        profile_query + "\\n        ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.syncSavedProfiles(requireContext());",
+        1)
+    manager_source = manager_source[:render_start] + render_method + manager_source[render_end:]
     manager.write_text(manager_source, encoding="utf-8")
 
     for token in (
