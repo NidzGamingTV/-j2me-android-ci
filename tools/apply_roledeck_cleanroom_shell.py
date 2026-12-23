@@ -289,7 +289,10 @@ def apply(engine: pathlib.Path) -> None:
         manager_source = replace_once(
             manager_source, legacy_open, host_open,
             "Route Manager Launch/Return to the shared per-profile worker host")
-    elif host_open not in manager_source:
+    elif not (
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(" in manager_source
+        and "requireContext(), profile.id)" in manager_source
+    ):
         raise RuntimeError("Manager Launch/Return is not connected to the shared worker host")
 
     legacy_stop = "SessionLaunchManager.stopProfile(requireContext(), profile.id);"
@@ -298,7 +301,10 @@ def apply(engine: pathlib.Path) -> None:
         manager_source = replace_once(
             manager_source, legacy_stop, host_stop,
             "Route per-Profile Stop to its actual worker host or legacy RoleSlot")
-    elif host_stop not in manager_source:
+    elif not (
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(" in manager_source
+        and "requireContext(), profile.id);" in manager_source
+    ):
         raise RuntimeError("Manager Stop is not connected to the shared worker host")
 
     stop_all_token = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles("
@@ -355,9 +361,10 @@ def apply(engine: pathlib.Path) -> None:
         'brand.addView(text("MULTI-ROLE CONTROL", 10, TEAL, true));',
         "private void renderProfiles()",
         "private View buildProfileCard(SessionAccountStore.Profile profile)",
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(",
         "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(",
+        "requireContext(), profile.id);",
         "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles(",
         "SessionAccountStore.list(requireContext())",
     ):
