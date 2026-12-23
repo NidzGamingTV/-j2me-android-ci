@@ -269,14 +269,14 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertNotNull(controller.workerClassLoader("session-b"));
             assertEquals("session-b", controller.activeProfileId());
             assertEquals(1, readStartCount(loadedMidletClass(
-                controller.workerClassLoader("session-b"))));
+                controller.workerClassLoader("session-b"), MIDLET_CLASS_B)));
             assertEquals("host process must not change while sessions are switching",
                 hostPid, host.hostProcessIdForIntegrationTests());
             assertTrue("stopped worker did not complete destroyApp", awaitDestroyCount(midletA));
             assertEquals("the second worker must not be destroyed", 0, readDestroyCount(
-                loadedMidletClass(controller.workerClassLoader("session-b"))));
+                loadedMidletClass(controller.workerClassLoader("session-b"), MIDLET_CLASS_B)));
             assertRmsIsolated(controller.workerClassLoader("session-b"),
-                loadedMidletClass(controller.workerClassLoader("session-b")));
+                loadedMidletClass(controller.workerClassLoader("session-b"), MIDLET_CLASS_B));
         } finally {
             sessionPreferences.edit()
                 .putString("tabs", previousSessions)
