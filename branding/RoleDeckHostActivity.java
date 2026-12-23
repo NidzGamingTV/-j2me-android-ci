@@ -35,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import javax.microedition.shell.MicroActivity;
 
-import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.MainActivity;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge.LaunchSpec;
@@ -58,9 +57,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private static final String EXTRA_BACKGROUND_ALLOWED = "roledeck.host.background_allowed";
     private static final String EXTRA_MIDLET_CLASS = "roledeck.host.midlet_class";
     private static final String EXTRA_PREPARE_ONLY = "roledeck.host.prepare_only";
+    private static final String EXTRA_STOP_PROFILE_ID = "roledeck.host.stop_profile_id";
 
-    private static final String WORKER_PREFS = "roledeck_worker_runtime";
-    private static final String PREF_ENABLE_LIVE_WORKERS = "enable_experimental_workers";
     private static final String SESSION_PREFS = "roledeck_cleanroom_tabs_v1";
     private static final String SESSION_TABS_KEY = "tabs";
     private static final String SESSION_SELECTED_KEY = "selected";
@@ -77,9 +75,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private SessionWorkerHostController controller;
     private TextView statusView;
     private TextView stopButton;
-    private TextView livePreviewButton;
     private TextView hostTitleView;
-    private TextView managerButton;
     private HorizontalScrollView sessionTabScroll;
     private LinearLayout sessionTabRow;
     private String currentProfileId;
@@ -124,6 +120,20 @@ public final class RoleDeckHostActivity extends MicroActivity {
         return LIVE_PROFILE_IDS.size();
     }
 
+    public static boolean isProfileLive(String profileId) {
+        return profileId != null && LIVE_PROFILE_IDS.contains(profileId);
+    }
+
+    public static Intent createStopSessionIntent(Context context, String profileId) {
+        if (profileId == null || profileId.trim().isEmpty()) {
+            throw new IllegalArgumentException("profileId is empty");
+        }
+        Intent intent = createHostIntent(context);
+        intent.putExtra(EXTRA_STOP_PROFILE_ID, profileId);
+        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return intent;
+    }
+
     SessionWorkerHostController controllerForIntegrationTests() {
         return controller;
     }
@@ -144,8 +154,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
         controller = installWorkerHostController(new SessionWorkerManager());
         renderHostLanding();
         // A restored Activity must never replay an old Start intent after process
-        // death. The user can explicitly resume from the Session Hub.
+        // death. The Manager explicitly resumes the selected Profile.
         if (savedInstanceState == null) {
+            processStopRequest(hostIntent);
             processSessionRequest(hostIntent);
             processExplicitPrepareRequest(hostIntent);
             clearOneShotRequestExtras();
@@ -167,7 +178,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         panel.setBackgroundColor(0xE60F172A);
 
         hostTitleView = new TextView(this);
-        hostTitleView.setText("ROLEDECK SESSION HOST");
+        hostTitleView.setText("ROLEDECK MULTI-ROLE");
         hostTitleView.setTextColor(Color.WHITE);
         hostTitleView.setTextSize(13);
         hostTitleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -175,39 +186,15 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         statusView = new TextView(this);
         statusView.setText(
-            "Shared-process host ready.\n"
-            + "Select a Profile tab to launch its assigned game Session.");
+            "Profile runtime ready.\n"
+            + "Use the Profile tabs to switch between assigned games.");
         statusView.setTextColor(MUTED);
         statusView.setTextSize(14);
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, dp(14), 0, dp(20));
 
-        managerButton = new TextView(this);
-        managerButton.setText("MANAGER");
-        managerButton.setTextColor(INK);
-        managerButton.setTextSize(11);
-        managerButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        managerButton.setGravity(Gravity.CENTER);
-        managerButton.setPadding(dp(14), dp(10), dp(14), dp(10));
-        android.graphics.drawable.GradientDrawable background =
-            new android.graphics.drawable.GradientDrawable();
-        background.setColor(ACCENT);
-        background.setCornerRadius(dp(12));
-        managerButton.setBackground(background);
-        managerButton.setOnClickListener(v -> returnToManager());
-
-        livePreviewButton = new TextView(this);
-        livePreviewButton.setTextSize(11);
-        livePreviewButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        livePreviewButton.setGravity(Gravity.CENTER);
-        livePreviewButton.setPadding(dp(18), dp(12), dp(18), dp(12));
-        livePreviewButton.setBackground(roundBackground(0xFF2563EB, 12));
-        livePreviewButton.setVisibility(BuildConfig.DEBUG ? View.VISIBLE : View.GONE);
-        updateLivePreviewButton();
-        livePreviewButton.setOnClickListener(v -> toggleLiveWorkerPreview());
-
         stopButton = new TextView(this);
-        stopButton.setText("STOP THIS SESSION");
+        stopButton.setText("STOP THIS PROFILE");
         stopButton.setTextColor(Color.WHITE);
         stopButton.setTextSize(11);
         stopButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -221,12 +208,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(statusView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        panel.addView(managerButton, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        previewParams.topMargin = dp(12);
-        panel.addView(livePreviewButton, previewParams);
         LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         stopParams.topMargin = dp(12);
@@ -238,7 +219,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         createSessionTabRail();
 
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle("RoleDeck Session Host");
+            getSupportActionBar().setTitle("RoleDeck Multi-Role");
         }
     }
 
@@ -384,16 +365,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
             return;
         }
 
-        if (!isLiveWorkerLaunchEnabled()) {
-            persistSelectedSession(profileId);
-            statusView.setText(
-                currentGameTitle + " is assigned to this session.\n"
-                + "Live Session preview is disabled in Developer settings. "
-                + "Re-enable it to start this game.");
-            refreshSessionTabRail();
-            return;
-        }
-
         try {
             SessionWorkerProfilePaths paths = resolvePaths(profileId, gameDirectory);
             String inspectionInstanceId = UUID.randomUUID().toString();
@@ -484,7 +455,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             String id = session.optString("id", "");
             if (id.isEmpty()) continue;
 
-            String name = session.optString("name", "Session " + (i + 1));
+            String name = profileLabel(session.optString("name", ""), i + 1);
             boolean loaded = controller != null && controller.containsWorker(id);
             boolean active = id.equals(selectedId);
             TextView tab = new TextView(this);
@@ -506,19 +477,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
             if (active) selectedTab = tab;
         }
 
-        TextView managerTab = new TextView(this);
-        managerTab.setText("MANAGER  +");
-        managerTab.setTextColor(Color.WHITE);
-        managerTab.setTextSize(10);
-        managerTab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        managerTab.setGravity(Gravity.CENTER);
-        managerTab.setPadding(dp(12), dp(9), dp(12), dp(9));
-        managerTab.setBackground(roundBackground(0xFF334155, 10));
-        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-        sessionTabRow.addView(managerTab, managerParams);
-        managerTab.setOnClickListener(v -> returnToManager());
-
         if (selectedTab != null) {
             TextView target = selectedTab;
             sessionTabScroll.post(() -> sessionTabScroll.smoothScrollTo(
@@ -526,10 +484,20 @@ public final class RoleDeckHostActivity extends MicroActivity {
         }
     }
 
+    private static String profileLabel(String storedName, int index) {
+        if (storedName == null || storedName.trim().isEmpty()) return "Profile " + index;
+        String value = storedName.trim();
+        if (value.matches("(?i)^session\\s+\\d+$")) {
+            return "Profile " + value.replaceFirst("(?i)^session\\s+", "");
+        }
+        if ("Session".equalsIgnoreCase(value)) return "Profile " + index;
+        return value;
+    }
+
     private void openSavedSession(String profileId) {
         JSONObject session = findSavedSession(profileId);
         if (session == null) {
-            statusView.setText("This saved Session is no longer available.");
+            statusView.setText("This saved Profile is no longer available.");
             refreshSessionTabRail();
             return;
         }
@@ -568,31 +536,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
         refreshSessionTabRail();
     }
 
-    private void updateLivePreviewButton() {
-        if (livePreviewButton == null) return;
-        boolean enabled = isLiveWorkerLaunchEnabled();
-        livePreviewButton.setText(enabled
-            ? "DISABLE LIVE SESSION PREVIEW"
-            : "ENABLE LIVE SESSION PREVIEW");
-        livePreviewButton.setBackground(roundBackground(
-            enabled ? 0xFFB45309 : 0xFF2563EB, 12));
-    }
-
-    private void toggleLiveWorkerPreview() {
-        if (!BuildConfig.DEBUG) return;
-        boolean enabled = !isLiveWorkerLaunchEnabled();
-        getSharedPreferences(WORKER_PREFS, MODE_PRIVATE).edit()
-            .putBoolean(PREF_ENABLE_LIVE_WORKERS, enabled)
-            .apply();
-        updateLivePreviewButton();
-        if (enabled) {
-            statusView.setText("Developer preview enabled. Starting the assigned Session...");
-            retryCurrentSessionExplicitly();
-        } else {
-            statusView.setText("Live worker preview disabled. Saved Sessions and Profile data remain unchanged.");
-        }
-    }
-
     private void clearOneShotRequestExtras() {
         Intent current = getIntent();
         if (current == null) return;
@@ -607,6 +550,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         safe.removeExtra(EXTRA_BACKGROUND_ALLOWED);
         safe.removeExtra(EXTRA_MIDLET_CLASS);
         safe.removeExtra(EXTRA_PREPARE_ONLY);
+        safe.removeExtra(EXTRA_STOP_PROFILE_ID);
         setIntent(safe);
     }
 
@@ -690,7 +634,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
             }
         } catch (Exception failure) {
             SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
-            statusView.setText("Unable to start " + gameTitle + ": " + failure.getMessage());
+            statusView.setText("Unable to start Profile " + profileId + " (" + gameTitle + "): "
+                + failure.getClass().getSimpleName() + ": " + failure.getMessage());
         }
         refreshSessionTabRail();
     }
@@ -730,8 +675,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     private void showRunningSession(String profileId) {
         hostTitleView.setText("LIVE SESSION HOST");
-        statusView.setText("RUNNING  /  " + (currentGameTitle == null ? "Java Game" : currentGameTitle)
-            + "\\nSession: " + profileId
+        statusView.setText("PROFILE RUNNING  /  " + (currentGameTitle == null ? "Java Game" : currentGameTitle)
+            + "\\nProfile: " + profileId
             + "\\nInactive sessions stay loaded while render and input focus follow the selected tab.");
         showStopButton(true);
         persistSelectedSession(profileId);
@@ -745,19 +690,42 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private void stopCurrentWorker() {
         if (controller == null || currentProfileId == null) return;
         try {
-            SessionWorkerRecoveryStore.markStopping(this, currentProfileId);
-            controller.stop(currentProfileId);
-            SessionWorkerRecoveryStore.markStopped(this, currentProfileId);
-            LIVE_PROFILE_IDS.remove(currentProfileId);
-            RoleDeckKeepAliveService.refresh(this);
-            statusView.setText("Stop requested for session " + currentProfileId + ".");
-            hostTitleView.setText("ROLEDECK SESSION HOST");
+            stopProfileWorker(currentProfileId);
+            statusView.setText("Stop requested for Profile " + currentProfileId + ".");
+            hostTitleView.setText("ROLEDECK MULTI-ROLE");
             showStopButton(false);
             refreshSessionTabRail();
         } catch (RuntimeException failure) {
             SessionWorkerRecoveryStore.markFailed(this, currentProfileId, failure.getMessage());
-            statusView.setText("Unable to stop session: " + failure.getMessage());
+            statusView.setText("Unable to stop Profile: " + failure.getMessage());
         }
+    }
+
+    private void processStopRequest(Intent intent) {
+        if (intent == null) return;
+        String profileId = intent.getStringExtra(EXTRA_STOP_PROFILE_ID);
+        if (profileId == null || profileId.trim().isEmpty()) return;
+        currentProfileId = profileId;
+        try {
+            stopProfileWorker(profileId);
+            statusView.setText("Profile " + profileId + " stopped.");
+            showStopButton(false);
+        } catch (RuntimeException failure) {
+            SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
+            statusView.setText("Unable to stop Profile " + profileId + ": " + failure.getMessage());
+        }
+        refreshSessionTabRail();
+        returnToManager();
+    }
+
+    private void stopProfileWorker(String profileId) {
+        SessionWorkerRecoveryStore.markStopping(this, profileId);
+        if (controller != null && controller.containsWorker(profileId)) {
+            controller.stop(profileId);
+        }
+        LIVE_PROFILE_IDS.remove(profileId);
+        SessionWorkerRecoveryStore.markStopped(this, profileId);
+        RoleDeckKeepAliveService.refresh(this);
     }
 
     @Override
@@ -805,6 +773,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        processStopRequest(intent);
         processSessionRequest(intent);
         processExplicitPrepareRequest(intent);
         clearOneShotRequestExtras();
