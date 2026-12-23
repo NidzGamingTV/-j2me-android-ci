@@ -24,9 +24,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("controller.containsWorker(profileId)", HOST)
         self.assertIn("controller.select(profileId)", HOST)
         self.assertIn("The worker remains registered in the same host process", HOST)
-        self.assertIn("SESSION_PREFS = \\"roledeck_cleanroom_tabs_v1\\"", HOST)
-        self.assertIn("SESSION_TABS_KEY = \\"tabs\\"", HOST)
-        self.assertIn("SESSION_SELECTED_KEY = \\"selected\\"", HOST)
+        self.assertIn('SESSION_PREFS = "roledeck_cleanroom_tabs_v1"', HOST)
+        self.assertIn('SESSION_TABS_KEY = "tabs"', HOST)
+        self.assertIn('SESSION_SELECTED_KEY = "selected"', HOST)
+        open_saved = HOST[HOST.index("private void openSavedSession("):HOST.index("private void updateLivePreviewButton()")]
+        self.assertIn("controller.select(profileId)", open_saved)
+        self.assertNotIn("startActivity(", open_saved)
+        self.assertNotIn("finish()", open_saved)
+        self.assertIn("processSessionRequest(createSessionIntent(", open_saved)
         self.assertIn("public void onResume()", HOST)
         self.assertIn("returnToManager()", HOST)
 
