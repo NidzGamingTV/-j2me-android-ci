@@ -32,20 +32,21 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 def remove_legacy_adapter_hook(adapter_text: str) -> str:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
-    legacy_wrapper = (
-        "if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
-        "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\n"
-        "                    " + launch_call + "\n"
-        "                }"
+    pattern = (
+        r"(?m)^(?P<indent>[ \t]*)if \(!ru\.playsoftware\.j2meloader\."
+        r"RoleDeckCleanRoomShell\.trySelectGame\(v\.getContext\(\), item\.getId\(\), "
+        r"item\.getTitle\(\), item\.getPathExt\(\)\)\) \{\s*\n"
+        r"[ \t]*Config\.startApp\(v\.getContext\(\), item\.getTitle\(\), "
+        r"item\.getPathExt\(\), false\);\s*\n[ \t]*\}"
     )
-    if legacy_wrapper in adapter_text:
-        adapter_text = replace_once(
-            adapter_text, legacy_wrapper, launch_call, "Remove duplicate Game Vault assignment interception"
-        )
+    adapter_text, count = re.subn(
+        pattern, lambda match: match.group("indent") + launch_call, adapter_text, count=1
+    )
+    if count == 0 and "RoleDeckCleanRoomShell.trySelectGame(" in adapter_text:
+        raise RuntimeError("Could not safely remove the obsolete Game Vault interception")
     if "RoleDeckCleanRoomShell.trySelectGame(" in adapter_text:
         raise RuntimeError("AppsListAdapter still routes through the obsolete clean-room shell")
     return adapter_text
-
 
 def apply(engine: pathlib.Path) -> None:
     main = engine / MAIN_REL
