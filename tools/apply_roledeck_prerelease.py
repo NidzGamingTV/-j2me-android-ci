@@ -637,6 +637,15 @@ def main() -> int:
         "Route J2ME TLS sockets through DIRECT or SOCKS and preserve TLS layering",
     )
 
+    replace_once(
+        canvas,
+        '\tprivate long lastFrameTime = System.currentTimeMillis();\n',
+        '\tprivate long lastFrameTime = System.currentTimeMillis();\n'
+        '\tprivate final ru.playsoftware.j2meloader.sessions.SessionRuntimeContext roledeckRuntimeContext =\n'
+        '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n',
+        "Capture the immutable Session runtime context when the worker Canvas is created",
+    )
+
     # Enforce a user-selected per-session frame cap without replacing the
     # existing per-game FPS setting. The stricter positive limit wins.
     replace_once(
@@ -646,7 +655,7 @@ def main() -> int:
         '\tprivate void limitFps() {\n'
         '\t\tint effectiveFps = fpsLimit;\n'
         '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeContext fpsContext =\n'
-        '\t\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n'
+        '\t\t\troledeckRuntimeContext;\n'
         '\t\tif (fpsContext != null && fpsContext.maxFps() > 0) {\n'
         '\t\t\teffectiveFps = effectiveFps > 0\n'
         '\t\t\t\t? Math.min(effectiveFps, fpsContext.maxFps()) : fpsContext.maxFps();\n'
@@ -2253,7 +2262,8 @@ def main() -> int:
         raise RuntimeError("MicroLoader game config folder is not bound to the worker runtime context")
     network_proxy_source = (java / "ru/playsoftware/j2meloader/sessions/SessionNetworkProxy.java").read_text(encoding="utf-8")
     canvas_runtime_source = canvas.read_text(encoding="utf-8")
-    for token in ("SessionRuntimeScope.current()", "fpsContext.maxFps()",
+    for token in ("roledeckRuntimeContext =", "SessionRuntimeScope.current()",
+                  "roledeckRuntimeContext;", "fpsContext.maxFps()",
                   "Math.min(effectiveFps, fpsContext.maxFps())",
                   "1000 / effectiveFps"):
         if token not in canvas_runtime_source:
