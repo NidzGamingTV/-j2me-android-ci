@@ -1,0 +1,109 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
+
+/**
+ * Runs on Android ART, not on the host JVM. This proves the class-identity
+ * prerequisite only; it deliberately also asserts that Config remains shared
+ * so the worker runtime cannot be enabled as a production default yet.
+ */
+@RunWith(AndroidJUnit4.class)
+public final class SessionWorkerClassLoaderArtTest {
+    @Test
+    public void mutableMidpRuntimeClassesHaveDistinctWorkerIdentity() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        ApplicationInfo app = context.getApplicationInfo();
+        assertNotNull(app.sourceDir);
+
+        File installedApk = new File(app.sourceDir);
+        File optimizedRoot = new File(context.getCodeCacheDir(), "roledeck-worker-art-tests");
+        File optimizedA = new File(optimizedRoot, "worker-a");
+        File optimizedB = new File(optimizedRoot, "worker-b");
+
+        ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
+        File nativeA = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-a", "art-instance-a");
+        File nativeB = SessionNativeLibraryStore.prepare(
+            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
+        assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
+        SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
+            installedApk, installedApk, optimizedA, nativeA.getAbsolutePath(), parent);
+        SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
+            installedApk, installedApk, optimizedB, nativeB.getAbsolutePath(), parent);
+
+        Class<?> displayA = Class.forName("javax.microedition.lcdui.Display", false, workerA);
+        Class<?> displayB = Class.forName("javax.microedition.lcdui.Display", false, workerB);
+        Class<?> contextA = Class.forName("javax.microedition.util.ContextHolder", false, workerA);
+        Class<?> contextB = Class.forName("javax.microedition.util.ContextHolder", false, workerB);
+
+        assertNotSame(displayA, displayB);
+        assertSame(workerA, displayA.getClassLoader());
+        assertSame(workerB, displayB.getClassLoader());
+        assertNotSame(contextA, contextB);
+        assertSame(workerA, contextA.getClassLoader());
+        assertSame(workerB, contextB.getClassLoader());
+
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletThread");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MicroLoader");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.AppClassLoader");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletSystem");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.rms.RecordStore");
+        assertDistinctWorkerClass(workerA, workerB,
+            "javax.microedition.rms.impl.AndroidRecordStoreManager");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.m3g.Graphics3D");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.m3g.Interface");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.media.Manager");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.SynthPlayer");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.tsf.LibTSF");
+        assertDistinctWorkerClass(workerA, workerB, "ru.woesss.j2me.mmapi.synth.eas.LibEAS");
+    }
+
+    private static void assertDistinctWorkerClass(
+            SessionWorkerClassLoader workerA,
+            SessionWorkerClassLoader workerB,
+            String className) throws Exception {
+        Class<?> typeA = Class.forName(className, false, workerA);
+        Class<?> typeB = Class.forName(className, false, workerB);
+        assertNotSame(typeA, typeB);
+        assertSame(workerA, typeA.getClassLoader());
+        assertSame(workerB, typeB.getClassLoader());
+    }
+
+    @Test
+    public void engineConfigIsStillSharedAndMustBeIsolatedBeforeEnablement() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        ApplicationInfo app = context.getApplicationInfo();
+        File installedApk = new File(app.sourceDir);
+        File optimizedRoot = new File(context.getCodeCacheDir(), "roledeck-worker-art-tests-config");
+        ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
+
+        SessionWorkerClassLoader workerA = new SessionWorkerClassLoader(
+            installedApk, installedApk, new File(optimizedRoot, "worker-a"),
+            app.nativeLibraryDir, parent);
+        SessionWorkerClassLoader workerB = new SessionWorkerClassLoader(
+            installedApk, installedApk, new File(optimizedRoot, "worker-b"),
+            app.nativeLibraryDir, parent);
+
+        Class<?> configA = Class.forName(
+            "ru.playsoftware.j2meloader.config.Config", false, workerA);
+        Class<?> configB = Class.forName(
+            "ru.playsoftware.j2meloader.config.Config", false, workerB);
+
+        assertSame(configA, configB);
+        assertSame(parent, configA.getClassLoader());
+    }
+}

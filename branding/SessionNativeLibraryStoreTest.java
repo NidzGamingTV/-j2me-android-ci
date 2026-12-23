@@ -1,0 +1,69 @@
+package ru.playsoftware.j2meloader.sessions;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+public final class SessionNativeLibraryStoreTest {
+    @Test
+    public void copiesLibrariesToDistinctImmutableWorkerPaths() throws Exception {
+        File root = Files.createTempDirectory("roledeck-native-store").toFile();
+        try {
+            File source = new File(root, "apk-libs");
+            File cache = new File(root, "code-cache");
+            assertTrue(source.mkdirs());
+            assertTrue(cache.mkdirs());
+            write(new File(source, "libmmapi_common.so"), "common-library-v1");
+            write(new File(source, "libm3g.so"), "m3g-library-v1");
+
+            byte[] original = Files.readAllBytes(new File(source, "libm3g.so").toPath());
+            File workerA = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-a");
+            File workerB = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-b");
+
+            assertNotEquals(workerA.getCanonicalPath(), workerB.getCanonicalPath());
+            assertArrayEquals(original,
+                Files.readAllBytes(new File(workerA, "libm3g.so").toPath()));
+            assertTrue("worker native library must be read-only",
+                !new File(workerA, "libm3g.so").canWrite());
+            assertTrue("worker native directory must be locked",
+                !workerA.canWrite());
+            assertArrayEquals(original,
+                Files.readAllBytes(new File(workerB, "libm3g.so").toPath()));
+            assertArrayEquals(original,
+                Files.readAllBytes(new File(source, "libm3g.so").toPath()));
+
+            write(new File(source, "libm3g.so"), "m3g-library-v2");
+            File updatedA = SessionNativeLibraryStore.prepare(
+                source, cache, "session-a", "worker-instance-c");
+            assertNotEquals(workerA.getCanonicalPath(), updatedA.getCanonicalPath());
+            assertArrayEquals(original,
+                Files.readAllBytes(new File(workerA, "libm3g.so").toPath()));
+            assertArrayEquals("m3g-library-v2".getBytes(StandardCharsets.UTF_8),
+                Files.readAllBytes(new File(updatedA, "libm3g.so").toPath()));
+        } finally {
+            deleteRecursively(root);
+        }
+    }
+
+    private static void write(File file, String value) throws Exception {
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteRecursively(child);
+        file.delete();
+    }
+}

@@ -5,17 +5,15 @@ import android.content.Context;
 import android.os.Build;
 import android.os.PowerManager;
 
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Lightweight snapshot of RoleDeck's own process memory and Android device pressure.
  * PSS values are estimates; Android may still reclaim background processes independently.
  */
 public final class SessionRuntimeMonitor {
-    private static final int MAX_LANES = 12;
+    private static final int MAX_LANES = 32;
 
     private SessionRuntimeMonitor() { }
 
@@ -102,35 +100,40 @@ public final class SessionRuntimeMonitor {
         }
 
         String packageName = context.getPackageName();
-        ArrayList<Integer> pids = new ArrayList<>();
-        ArrayList<Integer> lanesByPid = new ArrayList<>();
-        Set<Integer> activeLanes = new HashSet<>();
+        int[] pids = new int[running.size()];
+        int[] lanesByPid = new int[running.size()];
+        boolean[] activeLanes = new boolean[MAX_LANES + 1];
+        int pidCount = 0;
+        int activeLaneCount = 0;
 
         for (ActivityManager.RunningAppProcessInfo process : running) {
             if (process == null || process.pid <= 0 || process.processName == null) continue;
             if (!process.processName.equals(packageName)
                 && !process.processName.startsWith(packageName + ":")) continue;
 
-            pids.add(process.pid);
             int lane = parseLane(process.processName, packageName);
-            lanesByPid.add(lane);
-            if (lane > 0) activeLanes.add(lane);
+            pids[pidCount] = process.pid;
+            lanesByPid[pidCount] = lane;
+            pidCount++;
+            if (lane > 0 && !activeLanes[lane]) {
+                activeLanes[lane] = true;
+                activeLaneCount++;
+            }
         }
 
         long totalAppPss = 0L;
         long totalSessionPss = 0L;
-        if (!pids.isEmpty()) {
-            int[] pidArray = new int[pids.size()];
-            for (int i = 0; i < pids.size(); i++) pidArray[i] = pids.get(i);
+        if (pidCount > 0) {
+            int[] pidArray = Arrays.copyOf(pids, pidCount);
             try {
                 android.os.Debug.MemoryInfo[] memories = manager.getProcessMemoryInfo(pidArray);
                 if (memories != null) {
-                    int count = Math.min(memories.length, lanesByPid.size());
+                    int count = Math.min(memories.length, pidCount);
                     for (int i = 0; i < count; i++) {
                         if (memories[i] == null) continue;
                         long pssKb = Math.max(0, memories[i].getTotalPss());
                         totalAppPss += pssKb;
-                        int lane = lanesByPid.get(i);
+                        int lane = lanesByPid[i];
                         if (lane > 0) {
                             lanePss[lane] += pssKb;
                             totalSessionPss += pssKb;
@@ -142,7 +145,7 @@ public final class SessionRuntimeMonitor {
             }
         }
 
-        return new Snapshot(total, available, lowMemory, true, activeLanes.size(),
+        return new Snapshot(total, available, lowMemory, true, activeLaneCount,
             thermal, totalAppPss, totalSessionPss, lanePss);
     }
 
