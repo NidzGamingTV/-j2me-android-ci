@@ -280,33 +280,50 @@ def apply(engine: pathlib.Path) -> None:
     if "profileTabs" in manager_source:
         raise RuntimeError("Manager must not render a second Profile tab strip")
 
-    # A live game exposes one Manager return control only. All Profile selection
-    # and Multi-Role controls stay on the external Manager screen.
+    # A live game keeps an NRO-style name rail for fast profile switching.
+    # The pinned Manager button opens the only full Multi-Role management screen.
     tabs_source = tabs.read_text(encoding="utf-8")
     for token in (
         'managerButton.setText("MANAGER");',
-        'managerButton.setContentDescription(',
+        "managerButton.setContentDescription(",
+        "managerButton.setOnClickListener(",
+        "SessionLaunchManager.requestSessionHub(",
+        "RoleSessionContext.getProfileId()",
         "Gravity.TOP | Gravity.START",
-    ):
-        if token not in tabs_source:
-            raise RuntimeError(f"In-game Manager return control is incomplete: {token}")
-    if re.search(
-        r"SessionLaunchManager\.requestSessionHub\s*\(\s*context\s*,\s*"
-        r"RoleSessionContext\.getProfileId\(\)\s*\)",
-        tabs_source,
-    ) is None:
-        raise RuntimeError("In-game Manager return control has no valid Session Hub route")
-    for token in (
-        "SessionLaunchManager.openProfile(",
-        "SessionLaunchManager.requestNewProfile(",
+        "private HorizontalScrollView strip;",
+        "private LinearLayout tabs;",
         "SessionAccountStore.list(context)",
         "SessionAccountProvider.contentUri(context)",
-        "profileTabs",
+        "SessionLaunchManager.openProfile(context, profile.id)",
+        "private void rebuildTabs(",
+        "private void updateTabStates(",
+        "strip.bringToFront();",
+        "strip.setElevation(dp(18));",
+        "view.setClickable(true);",
+        "view.setMinHeight(dp(28));",
+        "view.setMinWidth(dp(60));",
+        "view.setTextSize(11);",
+        "tab.setText(profile.name);",
+        "Color.rgb(12, 145, 89)",
+        "Color.rgb(23, 37, 59)",
+        "keepSelectedTabVisible(tab);",
+    ):
+        if token not in tabs_source:
+            raise RuntimeError(f"NRO-style in-game profile rail is incomplete: {token}")
+    refresh_start = tabs_source.index("    public void refresh() {")
+    refresh_end = tabs_source.index("    private void rebuildTabs(", refresh_start)
+    refresh_method = tabs_source[refresh_start:refresh_end]
+    if "tabs.removeAllViews()" in refresh_method:
+        raise RuntimeError("Profile status refresh must not detach live tab buttons")
+    if "updateTabStates(profiles)" not in refresh_method or "ids.equals(displayedProfileIds)" not in refresh_method:
+        raise RuntimeError("Stable profile-tab refresh is missing its in-place update path")
+    for token in (
+        "SessionLaunchManager.requestNewProfile(",
         'chip("+ Add"',
+        "profileTabs",
     ):
         if token in tabs_source:
-            raise RuntimeError(
-                "The live-game overlay must not duplicate Profile or Add controls: " + token)
+            raise RuntimeError("The live-game profile rail must not add nested management controls: " + token)
 
     micro_source = micro_activity.read_text(encoding="utf-8")
     if "new ru.playsoftware.j2meloader.sessions.SessionTabsOverlay(this)" not in micro_source:
