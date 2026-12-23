@@ -191,6 +191,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("childThreadCannotChangeItsParentThreadScope", scope_test)
         self.assertIn("pre-existing executor threads still use wrap", (ROOT / "branding" / "SessionWorkerManager.java").read_text(encoding="utf-8"))
 
+
+    def test_session_fps_cap_is_captured_per_canvas_for_ui_thread_repaints(self):
+        self.assertIn("Capture the immutable Session runtime context when the worker Canvas is created", RUNTIME_PATCHER)
+        self.assertIn("roledeckRuntimeContext;", RUNTIME_PATCHER)
+        self.assertIn("roledeckRuntimeContext =", RUNTIME_PATCHER)
+        self.assertIn("Math.min(effectiveFps, fpsContext.maxFps())", RUNTIME_PATCHER)
+        self.assertIn("1000 / effectiveFps", RUNTIME_PATCHER)
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
