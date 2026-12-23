@@ -1,7 +1,8 @@
 package test.worker;
 
+import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Display;
-import javax.microedition.lcdui.Form;
+import javax.microedition.lcdui.Graphics;
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.midlet.MIDletStateChangeException;
 import javax.microedition.media.Manager;
@@ -29,16 +30,19 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile String midiFailure;
     public static volatile int m3gReadyCount;
     public static volatile String m3gFailure;
+    public static volatile int paintCount;
+    public static volatile int keyPressCount;
+    public static volatile int pointerPressCount;
     private Player midiPlayer;
-    private Form form;
+    private ProbeCanvas canvas;
 
     public RoleDeckWorkerTestMidlet() { }
 
     @Override
     public void startApp() throws MIDletStateChangeException {
         startCount++;
-        form = new Form("RoleDeck worker " + startCount);
-        form.append("This MIDlet is running in its own worker ClassLoader.");
+        canvas = new ProbeCanvas();
+        canvas.setTitle("RoleDeck worker " + startCount);
         try {
             rmsMarker = UUID.randomUUID().toString();
             RecordStore store = RecordStore.openRecordStore("RoleDeckWorkerStore", true);
@@ -74,7 +78,7 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
         } catch (Exception failure) {
             midiFailure = failure.toString();
         }
-        Display.getDisplay(this).setCurrent(form);
+        Display.getDisplay(this).setCurrent(canvas);
     }
 
     @Override
@@ -87,6 +91,24 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
             midiPlayer.close();
             midiPlayer = null;
         }
-        form = null;
+        canvas = null;
+    }
+
+    /** Canvas probe records real worker-local draw and input delivery. */
+    private static final class ProbeCanvas extends Canvas {
+        @Override
+        protected void paint(Graphics graphics) {
+            paintCount++;
+        }
+
+        @Override
+        protected void keyPressed(int keyCode) {
+            keyPressCount++;
+        }
+
+        @Override
+        protected void pointerPressed(int x, int y) {
+            pointerPressCount++;
+        }
     }
 }
