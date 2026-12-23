@@ -347,6 +347,19 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("Enable C++ exception support for the MMAPI callback cleanup module", RUNTIME_PATCHER)
         self.assertIn("MMAPI listener callback cleanup requires C++ exceptions in mmapi_common", RUNTIME_PATCHER)
 
+    def test_native_mmapi_player_start_is_idempotent(self):
+        for token in (
+            'base_player_cpp = root / "app/src/main/cpp/mmapi_common/src/BasePlayer.cpp"',
+            "Make native MMAPI Player.start idempotent across EAS prefetch and Java start",
+            "if (state == STARTED)",
+            "oboeStream->getState()",
+            "oboe::StreamState::Starting",
+            "oboe::StreamState::Started",
+            "oboe::Result::ErrorInvalidState",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
