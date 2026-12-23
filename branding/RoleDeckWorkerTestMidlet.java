@@ -26,6 +26,7 @@ import java.util.UUID;
  */
 public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile int startCount;
+    public static volatile boolean startAppCompleted;
     public static volatile int pauseCount;
     public static volatile int destroyCount;
     public static volatile String rmsMarker;
@@ -103,6 +104,7 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
             midiFailure = failure.toString();
         }
         Display.getDisplay(this).setCurrent(canvas);
+        startAppCompleted = true;
     }
 
     @Override
