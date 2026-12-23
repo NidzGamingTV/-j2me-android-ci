@@ -303,7 +303,7 @@ def apply(engine: pathlib.Path) -> None:
 
     stop_all_token = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles("
     if stop_all_token not in manager_source:
-        stop_all_pattern = r"(?ms)    private void confirmStopAll\\(\\) \\{.*?^    \\}"
+        stop_all_pattern = r"(?ms)    private void confirmStopAll\(\) \{.*?^    \}"
         stop_all_replacement = """    private void confirmStopAll() {
         int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
             .runningCount(requireContext());
@@ -331,12 +331,12 @@ def apply(engine: pathlib.Path) -> None:
 
     # Keep the host tab rail synchronized with the authoritative Manager DB.
     render_start = manager_source.index("private void renderProfiles()")
-    render_end = manager_source.find("\\n    private ", render_start + 1)
+    render_end = manager_source.find("\n    private ", render_start + 1)
     if render_end < 0:
         render_end = len(manager_source)
     render_method = manager_source[render_start:render_end]
     profile_query = (
-        "List<SessionAccountStore.Profile> profiles =\\n"
+        "List<SessionAccountStore.Profile> profiles =\n"
         "            SessionAccountStore.list(requireContext());"
     )
     sync_token = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.syncSavedProfiles(requireContext());"
@@ -344,7 +344,7 @@ def apply(engine: pathlib.Path) -> None:
         if render_method.count(profile_query) != 1:
             raise RuntimeError("Manager renderProfiles() no longer has one authoritative Profile query")
         render_method = render_method.replace(
-            profile_query, profile_query + "\\n        " + sync_token, 1)
+            profile_query, profile_query + "\n        " + sync_token, 1)
         manager_source = manager_source[:render_start] + render_method + manager_source[render_end:]
     elif render_method.count(sync_token) != 1:
         raise RuntimeError("Manager must synchronize the authoritative Profile DB exactly once per render")
