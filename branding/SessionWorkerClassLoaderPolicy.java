@@ -8,11 +8,11 @@ package ru.playsoftware.j2meloader.sessions;
  * worker path first (game DEX, then engine APK), which is required because a
  * converted game's package name is not known when the worker is created.
  *
- * IMPORTANT: keeping ru.playsoftware.j2meloader.* parent-loaded also means
- * mutable engine state such as Config is not isolated yet. That package
- * boundary is deliberate until host Activities/services are split from
- * session-owned runtime configuration; this policy alone does not make the
- * worker runtime safe to enable.
+ * Host/UI classes in ru.playsoftware.j2meloader.* remain parent-loaded, except
+ * Config and its nested implementation types. Each worker defines its own
+ * Config copy so mutable directory state and SharedPreferences listeners are
+ * not shared with the host or another worker. Android components and services
+ * remain parent-loaded to preserve manifest class identity.
  */
 public final class SessionWorkerClassLoaderPolicy {
     private static final String[] PARENT_FIRST = {
@@ -79,10 +79,16 @@ public final class SessionWorkerClassLoaderPolicy {
             return true;
         }
 
+        // Config owns mutable static directory paths and a preference listener.
+        // Give each worker its own Config class while keeping ConfigActivity,
+        // MainActivity, services and every other host/UI class parent-loaded.
+        if (isExactOrNested(className, "ru.playsoftware.j2meloader.config.Config")) {
+            return false;
+        }
+
         // Java SE javax APIs stay parent-loaded through the explicit prefixes
         // in PARENT_FIRST. J2ME optional APIs (Bluetooth, OBEX, WMA, MIDP) are
         // worker-loaded so their static state is not shared across profiles.
-
         for (String prefix : PARENT_FIRST) {
             if (className.startsWith(prefix)) return true;
         }
