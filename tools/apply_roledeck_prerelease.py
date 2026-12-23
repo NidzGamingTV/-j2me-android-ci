@@ -2303,13 +2303,15 @@ def main() -> int:
     roledeck_host_template = templates / "RoleDeckHostActivity.java"
     if not roledeck_host_template.is_file():
         raise FileNotFoundError(f"Missing shared-process RoleDeck host template: {roledeck_host_template}")
-    if "SessionNativeLibraryStore.prepare(" not in roledeck_host_template.read_text(encoding="utf-8"):
+    if "SessionNativeLibraryStore.prepare(\\n            this, getCodeCacheDir()" not in roledeck_host_template.read_text(encoding="utf-8"):
         raise RuntimeError("live worker host is still using the shared APK native library directory")
     for token in ("roledeck-native-libs", "MessageDigest.getInstance(\"SHA-256\")",
                   "File workerDirectory", "requireCanonicalChild(",
                   "if (!rootCandidate.equals(root) || !cache.equals(root.getParentFile()))",
                   "destination.setWritable(false, false)",
-                  "workerDirectory.setWritable(false, false)"):
+                  "workerDirectory.setWritable(false, false)",
+                  "prepareFromApk(", "new ZipFile(installedApk)",
+                  "app.primaryCpuAbi", "lib/" + abi + "/"):
         if token not in native_store_source:
             raise RuntimeError(f"worker-private native library store is missing: {token}")
     tsf_native_source = (
