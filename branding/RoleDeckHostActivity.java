@@ -175,9 +175,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         statusView = new TextView(this);
         statusView.setText(
-            "Shared-process host initialized.\n"
-            + "Live worker launch remains disabled until Android ART and "
-            + "two-game acceptance tests pass.");
+            "Shared-process host ready.\n"
+            + "Select a Profile tab to launch its assigned game Session.");
         statusView.setTextColor(MUTED);
         statusView.setTextSize(14);
         statusView.setGravity(Gravity.CENTER);
@@ -389,8 +388,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
             persistSelectedSession(profileId);
             statusView.setText(
                 currentGameTitle + " is assigned to this session.\n"
-                + "Live multi-session launch is locked until the worker and device "
-                + "acceptance tests are complete.");
+                + "Live Session preview is disabled in Developer settings. "
+                + "Re-enable it to start this game.");
             refreshSessionTabRail();
             return;
         }
@@ -622,8 +621,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     private boolean isLiveWorkerLaunchEnabled() {
-        return BuildConfig.DEBUG && getSharedPreferences(WORKER_PREFS, MODE_PRIVATE)
-            .getBoolean(PREF_ENABLE_LIVE_WORKERS, false);
+        // Release and fresh debug installs launch Session workers by default.
+        // The debug preview toggle remains an explicit diagnostic opt-out only.
+        return !BuildConfig.DEBUG || getSharedPreferences(WORKER_PREFS, MODE_PRIVATE)
+            .getBoolean(PREF_ENABLE_LIVE_WORKERS, true);
     }
 
     private void showMidletChooser(
