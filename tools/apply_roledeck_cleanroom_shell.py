@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""Inject the independent RoleDeck Phase 1 shell into the pinned J2ME-Loader checkout."""
+"""Keep the native RoleDeck Manager deck and avoid injecting a duplicate Profile UI."""
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "branding" / "RoleDeckCleanRoomShell.java"
+
 ART_TEST_SOURCE = ROOT / "branding" / "SessionWorkerClassLoaderArtTest.java"
 ADMISSION_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicy.java"
 ADMISSION_TEST_SOURCE = ROOT / "branding" / "SessionWorkerAdmissionPolicyTest.java"
 WORKER_FACTORY_SOURCE = ROOT / "branding" / "RoleDeckMidletWorkerFactory.java"
+
 MAIN_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/MainActivity.java")
-LAYOUT_REL = pathlib.Path("app/src/main/res/layout/activity_main.xml")
 ADAPTER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/applist/AppsListAdapter.java")
-DEST_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/RoleDeckCleanRoomShell.java")
-ANCHOR = "\t\tpreferences = PreferenceManager.getDefaultSharedPreferences(this);"
-INJECTION = "\t\tRoleDeckCleanRoomShell.attach(this);\n" + ANCHOR
+CLEANROOM_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/RoleDeckCleanRoomShell.java")
+MANAGER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/AccountManagerFragment.java")
+LIBRARY_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/GameLibraryFragment.java")
+TABS_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
+MICRO_ACTIVITY_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/MicroActivity.java")
+ROLE_SLOT_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/RoleSlotActivity.java")
 
 
 def replace_once(text: str, old: str, new: str, label: str) -> str:
@@ -26,52 +30,99 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
-def apply(engine: pathlib.Path) -> None:
-    main = engine / MAIN_REL
-    layout = engine / LAYOUT_REL
-    adapter = engine / ADAPTER_REL
-    dest = engine / DEST_REL
-    for path in (main, layout, adapter):
-        if not path.is_file():
-            raise FileNotFoundError(path)
-
-    main_text = main.read_text(encoding="utf-8")
-    if "RoleDeckCleanRoomShell.attach(this);" not in main_text:
-        main_text = replace_once(main_text, ANCHOR, INJECTION, "MainActivity install hook")
-
-    layout_text = layout.read_text(encoding="utf-8")
-    old_height = 'android:layout_height="match_parent" />'
-    new_height = 'android:layout_height="0dp"\n        android:layout_weight="1" />'
-    if 'android:id="@+id/container"' in layout_text and 'android:layout_weight="1"' not in layout_text:
-        # Scope the one replacement to the container node only.
-        start = layout_text.index('android:id="@+id/container"')
-        end = layout_text.index("/>", start) + 2
-        block = layout_text[start:end]
-        if old_height not in block:
-            raise RuntimeError("activity_main.xml: expected container height anchor was not found")
-        layout_text = layout_text[:start] + block.replace(old_height, new_height, 1) + layout_text[end:]
-    elif 'android:id="@+id/container"' not in layout_text:
-        raise RuntimeError("activity_main.xml: container anchor was not found")
-
-    adapter_text = adapter.read_text(encoding="utf-8")
+def remove_legacy_adapter_hook(adapter_text: str) -> str:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
-    assignment_call = (
+    legacy_wrapper = (
         "if (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
         "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\n"
         "                    " + launch_call + "\n"
         "                }"
     )
-    if "RoleDeckCleanRoomShell.trySelectGame(" not in adapter_text:
+    if legacy_wrapper in adapter_text:
         adapter_text = replace_once(
-            adapter_text, launch_call, assignment_call, "Game Library session assignment hook"
+            adapter_text, legacy_wrapper, launch_call, "Remove duplicate Game Vault assignment interception"
         )
+    if "RoleDeckCleanRoomShell.trySelectGame(" in adapter_text:
+        raise RuntimeError("AppsListAdapter still routes through the obsolete clean-room shell")
+    return adapter_text
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+
+def apply(engine: pathlib.Path) -> None:
+    main = engine / MAIN_REL
+    adapter = engine / ADAPTER_REL
+    manager = engine / MANAGER_REL
+    library = engine / LIBRARY_REL
+    tabs = engine / TABS_REL
+    micro_activity = engine / MICRO_ACTIVITY_REL
+    role_slot = engine / ROLE_SLOT_REL
+    cleanroom = engine / CLEANROOM_REL
+
+    for path in (main, adapter, manager, library, tabs, micro_activity, role_slot):
+        if not path.is_file():
+            raise FileNotFoundError(path)
+
+    # The native AccountManagerFragment is the only Manager screen. It owns the
+    # Multi-Role Deck cards and per-Profile Game/Setup/Launch/Stop controls.
+    manager_source = manager.read_text(encoding="utf-8")
+    for token in (
+        'brand.addView(text("MULTI-ROLE CONTROL", 10, TEAL, true));',
+        "private void renderProfiles()",
+        "private View buildProfileCard(SessionAccountStore.Profile profile)",
+        "SessionLaunchManager.openProfile(requireContext(), profile.id)",
+        "SessionAccountStore.list(requireContext())",
+    ):
+        if token not in manager_source:
+            raise RuntimeError(f"Native Manager Multi-Role Deck contract is missing: {token}")
+    if "profileTabs" in manager_source:
+        raise RuntimeError("Manager must not render a second Profile tab strip")
+
+    # SessionTabsOverlay is the only horizontal Manager/Profile navigation strip.
+    # It sits over a live RoleSlot game: Manager returns to AccountManagerFragment,
+    # and each Profile chip raises that Profile's own RoleSlot/game.
+    tabs_source = tabs.read_text(encoding="utf-8")
+    for token in (
+        'managerTab = chip("Manager"',
+        "SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId())",
+        "SessionLaunchManager.openProfile(context, profileId)",
+        "for (SessionAccountStore.Profile profile : profiles)",
+    ):
+        if token not in tabs_source:
+            raise RuntimeError(f"In-game Manager/Profile sibling tabs are missing: {token}")
+
+    micro_source = micro_activity.read_text(encoding="utf-8")
+    if "new ru.playsoftware.j2meloader.sessions.SessionTabsOverlay(this)" not in micro_source:
+        raise RuntimeError("MicroActivity does not attach the in-game Manager/Profile tab strip")
+    if "sessionTabsOverlay.attach(binding.midletFrame)" not in micro_source:
+        raise RuntimeError("In-game Manager/Profile tabs are not attached to the game frame")
+
+    library_source = library.read_text(encoding="utf-8")
+    for token in (
+        "SessionAccountStore.assignGame(requireContext(), profileId",
+        "SessionLaunchManager.openProfile(requireContext(), profileId)",
+    ):
+        if token not in library_source:
+            raise RuntimeError(f"Native Game Vault profile assignment is missing: {token}")
+
+    # Remove the old preview overlay if this patch is ever applied to a previously
+    # patched checkout. The normal CI checkout is clean, so these are safe no-ops.
+    main_text = main.read_text(encoding="utf-8")
+    main_text = re.sub(
+        r"^[ \t]*RoleDeckCleanRoomShell\.attach\(this\);\s*\n",
+        "",
+        main_text,
+        flags=re.MULTILINE,
+    )
+    if "RoleDeckCleanRoomShell.attach(this)" in main_text:
+        raise RuntimeError("MainActivity still installs the duplicate Manager/Profile shell")
+
+    adapter_text = remove_legacy_adapter_hook(adapter.read_text(encoding="utf-8"))
+    if cleanroom.exists():
+        cleanroom.unlink()
+
     main.write_text(main_text, encoding="utf-8")
-    layout.write_text(layout_text, encoding="utf-8")
     adapter.write_text(adapter_text, encoding="utf-8")
 
+    # Preserve the ART worker/class-loader and memory/thermal admission fixtures.
     art_test = engine / "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerClassLoaderArtTest.java"
     admission = engine / "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicy.java"
     admission_test = engine / "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerAdmissionPolicyTest.java"
@@ -87,7 +138,10 @@ def apply(engine: pathlib.Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
-    print("PASS: installed session-to-library game assignment, ART classloader test, and worker memory/thermal gate")
+    print(
+        "PASS: native AccountManagerFragment is the sole Manager Multi-Role Deck; "
+        "SessionTabsOverlay is the only Manager/Profile strip beside live games"
+    )
 
 
 def main() -> int:
