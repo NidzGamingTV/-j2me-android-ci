@@ -12,16 +12,21 @@ import java.lang.reflect.Method;
 public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHostRouter.WorkerResultTarget {
     private final SessionRuntimeContext runtimeContext;
     private final SessionWorkerBridge.Worker worker;
+    private final SessionWorkerBridge.Host lifecycleHost;
+    private boolean initializationAttempted;
 
     SessionWorkerHandle(SessionRuntimeContext runtimeContext,
-                        SessionWorkerBridge.Worker worker) {
+                        SessionWorkerBridge.Worker worker,
+                        SessionWorkerBridge.Host lifecycleHost) {
         if (runtimeContext == null) throw new IllegalArgumentException("runtimeContext is null");
         if (worker == null) throw new IllegalArgumentException("worker is null");
         if (!runtimeContext.profileId().equals(worker.profileId())) {
             throw new IllegalArgumentException("worker profile does not match runtime context");
         }
+        if (lifecycleHost == null) throw new IllegalArgumentException("lifecycleHost is null");
         this.runtimeContext = runtimeContext;
         this.worker = worker;
+        this.lifecycleHost = lifecycleHost;
     }
 
     @Override public String profileId() {
@@ -46,12 +51,41 @@ public final class SessionWorkerHandle implements SessionWorker, SessionWorkerHo
         SessionRuntimeScope.run(runtimeContext, () -> worker.setRenderEnabled(enabled));
     }
 
-    /** Run once after registration; the caller owns any failure/rollback policy. */
-    public void initialize() throws Exception {
+    /**
+     * Bind the child-loaded lifecycle to its parent host exactly once, before
+     * any worker implementation can initialize J2ME runtime state. Centralizing
+     * this here prevents test workers and alternate factories from bypassing
+     * host completion routing or process-safe teardown.
+     */
+    public synchronized void initialize() throws Exception {
+        if (initializationAttempted) {
+            throw new IllegalStateException("worker initialization was already attempted");
+        }
+        initializationAttempted = true;
         SessionRuntimeScope.call(runtimeContext, () -> {
+            bindWorkerLifecycle();
             worker.initialize();
             return null;
         });
+    }
+
+    private void bindWorkerLifecycle() throws Exception {
+        ClassLoader workerLoader = worker.getClass().getClassLoader();
+        Class<?> lifecycle = Class.forName(
+            "javax.microedition.shell.SessionWorkerLifecycle", true, workerLoader);
+        if (lifecycle.getClassLoader() != workerLoader) {
+            throw new IllegalStateException("worker lifecycle helper is not child-loaded");
+        }
+        Method bind = lifecycle.getMethod(
+            "bind", String.class, SessionWorkerBridge.Host.class);
+        try {
+            bind.invoke(null, profileId(), lifecycleHost);
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException("worker lifecycle binding failed", cause);
+        }
     }
 
     /** Host visibility is distinct from MIDlet pause/resume lifecycle. */
