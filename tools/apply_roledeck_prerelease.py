@@ -2424,11 +2424,12 @@ def main() -> int:
     ):
         if token not in host_activity_source:
             raise RuntimeError(f"Manifest Activity worker host adapter is missing: {token}")
+    host_profile_template_source = (templates / "RoleDeckHostActivity.java").read_text(encoding="utf-8")
     for token in ("ProfileModel defaults = new ProfileModel(targetDirectory);",
                   "ProfilesManager.saveConfig(defaults)",
                   "Refusing to overwrite existing Profile files",
                   "Default Profile game settings could not be created."):
-        if token not in host_activity_source:
+        if token not in host_profile_template_source:
             raise RuntimeError(f"First-launch Profile configuration is missing: {token}")
     if "workerHostController == null" not in host_activity_source:
         raise RuntimeError("Manifest Activity must preserve the legacy RoleSlot fallback when no controller is installed")
