@@ -49,9 +49,8 @@ public final class SessionTabsOverlay {
         managerButton.setBackground(background(
             Color.rgb(15, 25, 42), Color.rgb(44, 214, 184)));
         managerButton.setElevation(dp(18));
-        managerButton.setOnClickListener(view ->
-            SessionLaunchManager.requestSessionHub(
-                context, RoleSessionContext.getProfileId()));
+        managerButton.setOnClickListener(view -> SessionLaunchManager.requestSessionHub(
+            context, RoleSessionContext.getProfileId()));
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, dp(34),
