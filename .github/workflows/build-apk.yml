@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, feature/roledeck-nro-cleanroom, fix/roledeck-phase1-continuation-20261223]
     tags: ["v1.9.2-preview.*"]
+    # Checkpoint-only commits must not start another build.
+    paths-ignore:
+      - "checkpoints/**"
   workflow_dispatch:
     inputs:
       publish_prerelease:
@@ -20,9 +23,10 @@ on:
 permissions:
   contents: read
 
-# Unique run groups prevent a later push from cancelling an active build before its backup is made.
+# Serialize builds per ref without cancelling an active build.
+# The newest pending source update will run after the current verification.
 concurrency:
-  group: android-apk-${{ github.run_id }}
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
