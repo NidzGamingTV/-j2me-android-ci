@@ -11,6 +11,11 @@ import javax.microedition.media.PlayerListener;
 import javax.microedition.m3g.Graphics3D;
 import javax.microedition.rms.RecordStore;
 import javax.microedition.rms.RecordStoreException;
+import javax.microedition.shell.MidletSystem;
+
+import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.sessions.SessionRuntimeContext;
+import ru.playsoftware.j2meloader.sessions.SessionRuntimeScope;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -33,6 +38,13 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile int paintCount;
     public static volatile int keyPressCount;
     public static volatile int pointerPressCount;
+    public static volatile String runtimeProfileId;
+    public static volatile String runtimeFsInternal;
+    public static volatile String runtimeFsExternal;
+    public static volatile String workerPropertyMarker;
+    public static volatile String workerPropertyReadback;
+    public static volatile String workerPropertyFailure;
+    private static final String WORKER_PROPERTY_KEY = "roledeck.worker.isolation.marker";
     private Player midiPlayer;
     private ProbeCanvas canvas;
 
@@ -41,6 +53,18 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     @Override
     public void startApp() throws MIDletStateChangeException {
         startCount++;
+        try {
+            SessionRuntimeContext context = SessionRuntimeScope.current();
+            if (context == null) throw new IllegalStateException("worker runtime scope is missing");
+            runtimeProfileId = context.profileId();
+            runtimeFsInternal = Config.getFsInternalDir();
+            runtimeFsExternal = Config.getFsExternalDir();
+            workerPropertyMarker = UUID.randomUUID().toString();
+            MidletSystem.setProperty(WORKER_PROPERTY_KEY, workerPropertyMarker);
+            workerPropertyReadback = MidletSystem.getProperty(WORKER_PROPERTY_KEY);
+        } catch (Throwable failure) {
+            workerPropertyFailure = failure.toString();
+        }
         canvas = new ProbeCanvas();
         canvas.setTitle("RoleDeck worker " + startCount);
         try {
