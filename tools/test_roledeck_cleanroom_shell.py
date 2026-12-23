@@ -59,7 +59,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
     def test_live_game_window_has_manager_return_control_only(self):
         self.assertIn('managerButton.setText("MANAGER");', TABS)
         self.assertIn("managerButton.setContentDescription(", TABS)
-        self.assertRegex(TABS, r"SessionLaunchManager\\.requestSessionHub\\s*\\(\\s*context\\s*,\\s*RoleSessionContext\\.getProfileId\\(\\)\\s*\\)")
+        self.assertRegex(TABS, r"SessionLaunchManager\.requestSessionHub\s*\(\s*context\s*,\s*RoleSessionContext\.getProfileId\(\)\s*\)")
         self.assertIn("RoleSessionContext.getProfileId()", TABS)
         self.assertIn("Gravity.TOP | Gravity.START", TABS)
         self.assertIn("All saved game Profiles and Multi-Role controls are managed there.", TABS)
