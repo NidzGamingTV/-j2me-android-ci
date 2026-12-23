@@ -2,7 +2,7 @@ name: Build RoleDeck Android Emulator
 
 on:
   push:
-    branches: [main, feature/roledeck-nro-cleanroom, fix/roledeck-phase1-continuation-20261223]
+    branches: [main, feature/roledeck-nro-cleanroom, fix/roledeck-phase1-continuation-20261223, fix/roledeck-nro-persistent-tabs-20261224]
     tags: ["v1.9.2-preview.*"]
     # Checkpoint-only commits must not start another build.
     paths-ignore:
