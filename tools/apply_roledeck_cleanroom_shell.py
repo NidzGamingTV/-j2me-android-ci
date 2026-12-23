@@ -268,15 +268,72 @@ def apply(engine: pathlib.Path) -> None:
     # The native AccountManagerFragment is the only Manager screen. It owns the
     # Multi-Role Deck cards and per-Profile Game/Setup/Launch/Stop controls.
     manager_source = manager.read_text(encoding="utf-8")
+
+    # Route newly launched saved Profiles into the shared default-process worker
+    # host. A profile that is still running in an older :roleN process is returned
+    # to that process instead; it is never duplicated into worker mode.
+    legacy_running = "SessionLaunchManager.isProfileRunning(requireContext(), profile)"
+    if manager_source.count(legacy_running) != 2:
+        raise RuntimeError(
+            "Expected the profile-card and Stop-dialog legacy-running checks before worker-host routing")
+    manager_source = manager_source.replace(
+        legacy_running,
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
+    )
+    manager_source = replace_once(
+        manager_source,
+        "SessionLaunchManager.openProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(requireContext(), profile.id)",
+        "Route Manager Launch/Return to the shared per-profile worker host",
+    )
+
+    stop_all_pattern = (
+        r"(?ms)    private void confirmStopAll\\(\\) \\{.*?^    \\}"
+    )
+    stop_all_replacement = """    private void confirmStopAll() {
+        int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
+            .runningCount(requireContext());
+        if (active == 0) {
+            Toast.makeText(requireContext(), "No game sessions are running.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(requireContext())
+            .setTitle("Stop all running games?")
+            .setMessage("This closes every active game process to release memory. Saved profile tabs and files remain. Unsaved live progress may be lost.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Stop all", (dialog, which) -> {
+                ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles(
+                    requireContext(), SessionAccountStore.list(requireContext()));
+                handler.postDelayed(() -> {
+                    renderProfiles();
+                    updateMetrics();
+                }, 900L);
+            }).show();
+    }"""
+    manager_source, stop_all_count = re.subn(
+        stop_all_pattern, stop_all_replacement, manager_source, count=1)
+    if stop_all_count != 1:
+        raise RuntimeError("Could not route Manager Stop all to shared workers and legacy RoleSlots")
+    manager_source = replace_once(
+        manager_source,
+        "SessionLaunchManager.stopProfile(requireContext(), profile.id);",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id);",
+        "Route per-Profile Stop to its actual worker host or legacy RoleSlot",
+    )
+    manager.write_text(manager_source, encoding="utf-8")
+
     for token in (
         'brand.addView(text("MULTI-ROLE CONTROL", 10, TEAL, true));',
         "private void renderProfiles()",
         "private View buildProfileCard(SessionAccountStore.Profile profile)",
-        "SessionLaunchManager.openProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id)",
+        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles(",
         "SessionAccountStore.list(requireContext())",
     ):
         if token not in manager_source:
-            raise RuntimeError(f"Native Manager Multi-Role Deck contract is missing: {token}")
+            raise RuntimeError(f"Native Manager Multi-Role Deck/worker-host contract is missing: {token}")
     if "profileTabs" in manager_source:
         raise RuntimeError("Manager must not render a second Profile tab strip")
 
