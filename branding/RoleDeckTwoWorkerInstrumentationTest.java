@@ -119,7 +119,11 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             Class<?> midletA = loadedMidletClass(workerLoaderA, MIDLET_CLASS_A);
             Class<?> midletB = loadedMidletClass(workerLoaderB, MIDLET_CLASS_B);
-            assertNotSame("same MIDlet class name must resolve to distinct ART Class identities",
+            assertEquals(MIDLET_CLASS_A, midletA.getName());
+            assertEquals(MIDLET_CLASS_B, midletB.getName());
+            assertNotSame("different workers must use distinct MIDlet AppClassLoader instances",
+                midletA.getClassLoader(), midletB.getClassLoader());
+            assertNotSame("different MIDlet entry classes must have distinct ART Class identities",
                 midletA, midletB);
             assertEquals("Session A runtime scope must be bound before startApp",
                 "session-a", readStringField(midletA, "runtimeProfileId"));
