@@ -53,7 +53,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("for (SessionAccountStore.Profile profile : profiles)", MANAGER)
         self.assertIn("profileCount.setText(profiles.size() + \" SAVED\")", MANAGER)
         self.assertIn("MULTI-ROLE DECK", PROFILE_PATCHER)
-        self.assertIn("complete saved Profile list", CLEANROOM_PATCHER)
+        self.assertIn("The Manager does not render every saved Profile as a peer card", CLEANROOM_PATCHER)
 
     def test_only_live_game_window_has_sibling_manager_and_profile_tabs(self):
         self.assertIn('managerTab = chip("Manager"', TABS)
