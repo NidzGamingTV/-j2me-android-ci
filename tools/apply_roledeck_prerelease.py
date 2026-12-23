@@ -675,8 +675,18 @@ def main() -> int:
         "Use the effective Session FPS limit",
     )
 
-    # Keep Config's normal global defaults for host/UI work, but resolve path
-    # getters from the current worker scope when a runtime callback is bound.
+    # The host class loader keeps its normal Config copy. SessionWorkerClassLoader
+    # defines a distinct Config copy per worker; its path getters resolve from the
+    # current runtime scope, and it must not register a global preference listener
+    # that would retain the worker ClassLoader after the MIDlet stops.
+    replace_once(
+        config,
+        '\t\tpreferences.registerOnSharedPreferenceChangeListener(sPrefListener);\n',
+        '\t\tif (ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current() == null) {\n'
+        '\t\t\tpreferences.registerOnSharedPreferenceChangeListener(sPrefListener);\n'
+        '\t\t}\n',
+        "Avoid global preference-listener roots for worker Config copies",
+    )
     replace_once(
         config,
         '\tprivate static String appDir;\n',
