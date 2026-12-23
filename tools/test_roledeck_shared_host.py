@@ -136,7 +136,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("private SessionWorkerClassLoader(", loader_source)
         self.assertNotIn("new File(app.nativeLibraryDir), parent", loader_source)
         self.assertNotIn("new File(app.nativeLibraryDir), parent", loader_source)
-        self.assertIn("SessionNativeLibraryStore.prepare(\\n                host, host.getCodeCacheDir()", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
+        self.assertIn("SessionNativeLibraryStore.prepare(\n                host, host.getCodeCacheDir()", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
         self.assertIn("launchSpec(host, pathsA, nativeA)", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
         self.assertIn("UUID.randomUUID().toString()", HOST)
         self.assertIn("workerInstanceId", HOST)
