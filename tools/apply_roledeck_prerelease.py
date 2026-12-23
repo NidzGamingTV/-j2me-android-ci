@@ -798,34 +798,6 @@ def main() -> int:
             raise RuntimeError(f"Per-Session overlay boundary is incomplete: {token}")
     print("PASS: every Canvas/SoftBar/CameraPlayer uses its own loader-local overlay View")
 
-    # A worker may be stopped while a runOnUiThread callback is already queued.
-    # Re-check its exact Activity binding inside the callback before constructing a
-    # Displayable/Canvas View; otherwise ContextHolder is legitimately cleared during
-    # stop and ART can crash while a late callback tries new LinearLayout(null).
-    replace_once(
-        display,
-        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n'
-        '\t\t\t\t\truntimeContext, () -> javax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
-        '\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView())));',
-        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n'
-        '\t\t\t\t\truntimeContext, () -> {\n'
-        '\t\t\t\t\t\tif (ContextHolder.getActivity() != activity\n'
-        '\t\t\t\t\t\t\t\t|| activity.isFinishing() || activity.isDestroyed()) {\n'
-        '\t\t\t\t\t\t\treturn;\n'
-        '\t\t\t\t\t\t}\n'
-        '\t\t\t\t\t\tDisplayable selected = current;\n'
-        '\t\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
-        '\t\t\t\t\t\t\tselected == null ? null : selected.getDisplayableView());\n'
-        '\t\t\t\t\t}));',
-        "Drop stale Session render callbacks after host Activity teardown",
-    )
-    display_source = display.read_text(encoding="utf-8")
-    if "ContextHolder.getActivity() != activity" not in display_source:
-        raise RuntimeError("worker Display UI callback must revalidate its Activity binding")
-    if "activity.isFinishing() || activity.isDestroyed()" not in display_source:
-        raise RuntimeError("worker Display UI callback must stop when its host Activity is destroyed")
-    print("PASS: queued render callbacks cannot construct Views after Session host teardown")
-
     # Enforce a user-selected per-session frame cap without replacing the
     # existing per-game FPS setting. The stricter positive limit wins.
     replace_once(
@@ -969,6 +941,34 @@ def main() -> int:
         '\t}',
         "Publish child Displayable Android View through the parent host SPI",
     )
+    # A worker may be stopped while a runOnUiThread callback is already queued.
+    # Re-check its exact Activity binding inside the callback before constructing a
+    # Displayable/Canvas View; otherwise ContextHolder is legitimately cleared during
+    # stop and ART can crash while a late callback tries new LinearLayout(null).
+    replace_once(
+        display,
+        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n'
+        '\t\t\t\t\truntimeContext, () -> javax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
+        '\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView())));',
+        '\t\t\t\tactivity.runOnUiThread(ru.playsoftware.j2meloader.sessions.SessionRuntimeScope.wrapIfBound(\n'
+        '\t\t\t\t\truntimeContext, () -> {\n'
+        '\t\t\t\t\t\tif (ContextHolder.getActivity() != activity\n'
+        '\t\t\t\t\t\t\t\t|| activity.isFinishing() || activity.isDestroyed()) {\n'
+        '\t\t\t\t\t\t\treturn;\n'
+        '\t\t\t\t\t\t}\n'
+        '\t\t\t\t\t\tDisplayable selected = current;\n'
+        '\t\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
+        '\t\t\t\t\t\t\tselected == null ? null : selected.getDisplayableView());\n'
+        '\t\t\t\t\t}));',
+        "Drop stale Session render callbacks after host Activity teardown",
+    )
+    display_source = display.read_text(encoding="utf-8")
+    if "ContextHolder.getActivity() != activity" not in display_source:
+        raise RuntimeError("worker Display UI callback must revalidate its Activity binding")
+    if "activity.isFinishing() || activity.isDestroyed()" not in display_source:
+        raise RuntimeError("worker Display UI callback must stop when its host Activity is destroyed")
+    print("PASS: queued render callbacks cannot construct Views after Session host teardown")
+
     replace_once(
         displayable,
         '\t\tif (isShown()) {\n\t\t\tViewHandler.postEvent(() -> ContextHolder.getActivity().setTitle(title));\n\t\t}',
