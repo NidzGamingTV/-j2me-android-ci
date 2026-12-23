@@ -126,11 +126,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "workerDirectory.setWritable(false, false)",
             "prepareFromApk(",
             "new ZipFile(installedApk)",
-            "app.primaryCpuAbi",
+            "String abi = currentProcessAbi();",
+            "Process.is64Bit()",
+            "Build.SUPPORTED_64_BIT_ABIS",
             "SessionNativeLibraryStore.prepare(",
             "String workerInstanceId",
         ):
             self.assertIn(token, NATIVE_STORE + HOST + FACTORY)
+        self.assertNotIn("app.primaryCpuAbi", NATIVE_STORE)
         loader_source = (ROOT / "branding" / "SessionWorkerClassLoader.java").read_text(encoding="utf-8")
         self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", loader_source)
         self.assertIn("private SessionWorkerClassLoader(", loader_source)
