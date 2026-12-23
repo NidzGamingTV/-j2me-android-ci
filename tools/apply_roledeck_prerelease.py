@@ -2408,12 +2408,6 @@ def main() -> int:
             raise RuntimeError(f"Child Displayable host isolation is missing: {token}")
     host_activity_source = micro_activity.read_text(encoding="utf-8")
     for token in (
-    for token in ("ProfileModel defaults = new ProfileModel(targetDirectory);",
-                  "ProfilesManager.saveConfig(defaults)",
-                  "Refusing to overwrite existing Profile files",
-                  "Default Profile game settings could not be created."):
-        if token not in host_activity_source:
-            raise RuntimeError(f"First-launch Profile configuration is missing: {token}")
         "implements SessionWorkerHostController.HostCallbacks",
         "installWorkerHostController(",
         "command -> runOnUiThread(command)",
@@ -2430,6 +2424,12 @@ def main() -> int:
     ):
         if token not in host_activity_source:
             raise RuntimeError(f"Manifest Activity worker host adapter is missing: {token}")
+    for token in ("ProfileModel defaults = new ProfileModel(targetDirectory);",
+                  "ProfilesManager.saveConfig(defaults)",
+                  "Refusing to overwrite existing Profile files",
+                  "Default Profile game settings could not be created."):
+        if token not in host_activity_source:
+            raise RuntimeError(f"First-launch Profile configuration is missing: {token}")
     if "workerHostController == null" not in host_activity_source:
         raise RuntimeError("Manifest Activity must preserve the legacy RoleSlot fallback when no controller is installed")
     destroy_start = host_activity_source.index("protected void onDestroy()")
