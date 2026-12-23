@@ -249,9 +249,10 @@ public final class SessionWorkerBridgeTest {
 
         assertEquals("profile-a", handle.profileId());
         assertEquals(context("profile-a").profileId(), handle.runtimeContext().profileId());
+        assertFalse(SessionWorkerLifecycle.isWorkerMode());
+        handle.initialize();
         assertTrue(SessionWorkerLifecycle.isWorkerMode());
         assertEquals("profile-a", SessionWorkerLifecycle.profileId());
-        handle.initialize();
         handle.stop();
 
         FakeWorker worker = FakeFactory.lastWorker;
@@ -267,6 +268,7 @@ public final class SessionWorkerBridgeTest {
         FakeHost host = new FakeHost();
         SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
             FakeFactory.class.getClassLoader(), spec("profile-b"), host);
+        handle.initialize();
 
         handle.setRenderEnabled(true);
         handle.onHostVisibilityChanged(false);
@@ -301,6 +303,7 @@ public final class SessionWorkerBridgeTest {
         SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
             FakeFactory.class.getClassLoader(), spec("profile-surface"), router);
         router.attachWorker(handle);
+        handle.initialize();
 
         SessionWorkerLifecycle.publishRenderSurface(null);
 
@@ -314,6 +317,7 @@ public final class SessionWorkerBridgeTest {
         SessionWorkerHandle handle = SessionWorkerBridge.createWorker(
             FakeFactory.class.getClassLoader(), spec("profile-a"), router);
         router.attachWorker(handle);
+        handle.initialize();
 
         router.launchActivityForResult("profile-a", 17, null);
         router.launchActivityForResult("profile-a", 18, null);
