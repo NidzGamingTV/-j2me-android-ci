@@ -145,6 +145,33 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             Class<?> midletA = loadedMidletClass(workerLoaderA, MIDLET_CLASS_A);
             Class<?> midletB = loadedMidletClass(workerLoaderB, MIDLET_CLASS_B);
+            ClassLoader gameLoaderA = midletA.getClassLoader();
+            ClassLoader gameLoaderB = midletB.getClassLoader();
+            assertSame("Session A AppClassLoader must be a child of its worker runtime",
+                workerLoaderA, gameLoaderA.getParent());
+            assertSame("Session B AppClassLoader must be a child of its worker runtime",
+                workerLoaderB, gameLoaderB.getParent());
+
+            // Verify the *actual nested game loaders*, not only direct worker
+            // lookups. This is the class boundary used by a real MIDlet's Canvas.
+            Class<?> nestedCanvasA = Class.forName(
+                "javax.microedition.lcdui.Canvas", false, gameLoaderA);
+            Class<?> nestedSoftBarA = Class.forName(
+                "javax.microedition.lcdui.Canvas$SoftBar", false, gameLoaderA);
+            Class<?> nestedOverlayA = Class.forName(
+                "javax.microedition.lcdui.overlay.OverlayView", false, gameLoaderA);
+            Class<?> nestedCanvasB = Class.forName(
+                "javax.microedition.lcdui.Canvas", false, gameLoaderB);
+            Class<?> nestedSoftBarB = Class.forName(
+                "javax.microedition.lcdui.Canvas$SoftBar", false, gameLoaderB);
+            Class<?> nestedOverlayB = Class.forName(
+                "javax.microedition.lcdui.overlay.OverlayView", false, gameLoaderB);
+            assertSame(workerLoaderA, nestedCanvasA.getClassLoader());
+            assertSame(workerLoaderA, nestedSoftBarA.getClassLoader());
+            assertSame(workerLoaderA, nestedOverlayA.getClassLoader());
+            assertSame(workerLoaderB, nestedCanvasB.getClassLoader());
+            assertSame(workerLoaderB, nestedSoftBarB.getClassLoader());
+            assertSame(workerLoaderB, nestedOverlayB.getClassLoader());
             assertEquals(MIDLET_CLASS_A, midletA.getName());
             assertEquals(MIDLET_CLASS_B, midletB.getName());
             assertNotSame("different workers must use distinct MIDlet AppClassLoader instances",
