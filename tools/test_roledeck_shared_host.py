@@ -129,6 +129,16 @@ class SharedProcessHostContractTest(unittest.TestCase):
 
 
 
+    def test_worker_dex_is_copied_to_an_immutable_per_worker_cache(self):
+        self.assertIn("SessionWorkerDexStore.java", RUNTIME_PATCHER)
+        self.assertIn("SessionWorkerDexStoreTest.java", RUNTIME_PATCHER)
+        dex_store = (ROOT / "branding" / "SessionWorkerDexStore.java").read_text(encoding="utf-8")
+        self.assertIn("MessageDigest.getInstance(\"SHA-256\")", dex_store)
+        self.assertIn("setWritable(false, false)", dex_store)
+        self.assertIn("source DEX must not be a symbolic link", dex_store)
+        class_loader = (ROOT / "branding" / "SessionWorkerClassLoader.java").read_text(encoding="utf-8")
+        self.assertIn("SessionWorkerDexStore.prepare(", class_loader)
+
     def test_each_worker_gets_a_private_copy_path_for_jni_libraries(self):
         for token in (
             "roledeck-native-libs",
