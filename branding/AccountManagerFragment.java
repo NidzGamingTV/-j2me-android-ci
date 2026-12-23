@@ -51,7 +51,6 @@ public final class AccountManagerFragment extends Fragment {
     private static final int WHITE = Color.rgb(239, 247, 250);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private LinearLayout profileTabs;
     private LinearLayout accountPanel;
     private TextView activeValue;
     private TextView memoryValue;
@@ -230,18 +229,11 @@ public final class AccountManagerFragment extends Fragment {
 
         // Quick profile tabs and selected profile details
         LinearLayout profilesHeader = row();
-        profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),
+        profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),
             new LinearLayout.LayoutParams(0, dp(28), 1f));
         profileCount = text("0 SAVED", 10, MUTED, true);
         profilesHeader.addView(profileCount);
         page.addView(profilesHeader);
-
-        HorizontalScrollView tabScroll = new HorizontalScrollView(requireContext());
-        tabScroll.setHorizontalScrollBarEnabled(false);
-        profileTabs = row();
-        profileTabs.setPadding(0, dp(3), 0, dp(8));
-        tabScroll.addView(profileTabs);
-        page.addView(tabScroll);
 
         accountPanel = column();
         page.addView(accountPanel);
@@ -287,7 +279,6 @@ public final class AccountManagerFragment extends Fragment {
             requireContext().getContentResolver().unregisterContentObserver(profileObserver);
         }
         profileObserver = null;
-        profileTabs = null;
         accountPanel = null;
         activeValue = null;
         memoryValue = null;
@@ -306,10 +297,9 @@ public final class AccountManagerFragment extends Fragment {
     };
 
     private void renderProfiles() {
-        if (profileTabs == null || accountPanel == null || getContext() == null) return;
+        if (accountPanel == null || getContext() == null) return;
         List<SessionAccountStore.Profile> profiles =
             SessionAccountStore.list(requireContext());
-        profileTabs.removeAllViews();
         accountPanel.removeAllViews();
 
         if (selectedProfileId == null ||
@@ -321,42 +311,36 @@ public final class AccountManagerFragment extends Fragment {
             profileCount.setText(profiles.size() + " SAVED");
         }
 
-        for (SessionAccountStore.Profile profile : profiles) {
-            boolean selected = profile.id.equals(selectedProfileId);
-            boolean running = SessionLaunchManager.isProfileRunning(requireContext(), profile);
-            TextView tab = text((running ? "●  " : "○  ") + profile.name,
-                12, selected ? BG : WHITE, true);
-            tab.setGravity(Gravity.CENTER);
-            tab.setSingleLine(true);
-            tab.setPadding(dp(13), 0, dp(13), 0);
-            tab.setBackground(shape(selected ? TEAL : SURFACE_ALT,
-                selected ? TEAL : Color.rgb(47, 83, 100), 18));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(37));
-            params.setMargins(0, 0, dp(7), 0);
-            tab.setLayoutParams(params);
-            tab.setOnClickListener(view -> {
-                selectedProfileId = profile.id;
-                renderProfiles();
-            });
-            profileTabs.addView(tab);
-        }
-
         if (profiles.isEmpty()) {
             LinearLayout empty = card();
             TextView title = text("Your first profile starts here.", 18, WHITE, true);
             empty.addView(title);
             space(empty, 6);
             empty.addView(text(
-                "Create a profile for each character or game setup. Your saved tabs remain here even when a game is stopped to free RAM.",
+                "Create a profile for each character or game setup. Your saved game slots stay in this Manager deck; the Profile tabs appear beside the game only after you launch.",
                 13, MUTED, false));
             space(empty, 12);
             empty.addView(action("Create first profile", TEAL, this::addAccount));
             accountPanel.addView(empty);
-        } else {
-            SessionAccountStore.Profile selected =
-                SessionAccountStore.get(requireContext(), selectedProfileId);
-            if (selected != null) accountPanel.addView(buildProfileCard(selected));
+            return;
+        }
+
+        // Show every saved Profile as a peer card in the Manager deck.
+        // The selected Profile (if Manager was opened from a running game) is
+        // placed first for convenience, but no nested Profile tab/detail page
+        // is created here.
+        if (selectedProfileId != null) {
+            for (SessionAccountStore.Profile profile : profiles) {
+                if (selectedProfileId.equals(profile.id)) {
+                    accountPanel.addView(buildProfileCard(profile));
+                    break;
+                }
+            }
+        }
+        for (SessionAccountStore.Profile profile : profiles) {
+            if (!profile.id.equals(selectedProfileId)) {
+                accountPanel.addView(buildProfileCard(profile));
+            }
         }
     }
 
