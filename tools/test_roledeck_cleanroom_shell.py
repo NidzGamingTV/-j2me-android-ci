@@ -16,6 +16,8 @@ TABS = (ROOT / "branding" / "SessionTabsOverlay.java").read_text(encoding="utf-8
 PROFILE_PATCHER = (ROOT / "tools" / "apply_roledeck_profile_ui.py").read_text(encoding="utf-8")
 CLEANROOM_PATCHER = (ROOT / "tools" / "apply_roledeck_cleanroom_shell.py").read_text(encoding="utf-8")
 RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
+HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf-8")
+TWO_WORKER = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
 
 
 class RoleDeckNavigationContractTest(unittest.TestCase):
@@ -86,6 +88,40 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("SessionAccountStore.assignGame", CLEANROOM_PATCHER)
         self.assertIn("SessionLaunchManager.openProfile", CLEANROOM_PATCHER)
         self.assertIn("Native Game Vault profile assignment is missing", CLEANROOM_PATCHER)
+
+
+    def test_manager_profile_actions_use_the_shared_worker_host(self):
+        for token in (
+            "RoleDeckHostActivity.syncSavedProfiles(requireContext())",
+            "RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
+            "RoleDeckHostActivity.openProfile(",
+            "RoleDeckHostActivity.stopProfile(",
+            "RoleDeckHostActivity.stopAllProfiles(",
+            "RoleDeckHostActivity.runningCount(requireContext())",
+        ):
+            self.assertIn(token, MANAGER)
+        self.assertIn("SessionLaunchManager.openProfile(context, profile.id)", HOST)
+        self.assertIn("SessionLaunchManager.stopProfile(context, profileId)", HOST)
+        self.assertIn("createSessionIntent(context, profile.id, profile.gameName, profile.gamePath)", HOST)
+        self.assertIn("syncSavedProfiles(context)", HOST)
+        self.assertIn("SessionAccountStore.list(context)", HOST)
+        self.assertIn("Profile settings are incomplete", HOST)
+        self.assertIn("RoleDeckHostActivity.openProfile(requireContext(), profile.id)", CLEANROOM_PATCHER)
+
+    def test_two_real_midlets_are_exercised_on_android_art(self):
+        for token in (
+            "twoRealMidletsShareOneHostProcessAndStopIndependently",
+            "controller.createAndRegisterWorker(loaderA, specA)",
+            "controller.createAndRegisterWorker(loaderB, specB)",
+            "different workers must use different ClassLoader instances",
+            "worker internal file-system roots must differ",
+            "worker property overlays must be classloader-local",
+            "inactive Session B must not render over Session A",
+            "for (int i = 0; i < 100; i++)",
+            'controller.stop("session-a")',
+            "the second MIDlet should remain active after stopping the first",
+        ):
+            self.assertIn(token, TWO_WORKER)
 
 
     def test_generated_base_manager_is_normalized_to_peer_profile_cards(self):
