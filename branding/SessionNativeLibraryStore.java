@@ -7,6 +7,14 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.os.Process;
 
 /**
  * Creates an immutable, per-worker copy of the APK's JNI libraries.
@@ -21,6 +29,125 @@ public final class SessionNativeLibraryStore {
     private static final int BUFFER_SIZE = 64 * 1024;
 
     private SessionNativeLibraryStore() { }
+
+    /**
+     * Resolve native libraries from the installed package. Modern Android
+     * packages may keep JNI libraries unextracted inside sourceDir, leaving
+     * nativeLibraryDir empty. In that case copy only the current process ABI
+     * entries from the installed APK into a temporary staging directory, then
+     * pass them through the same SHA-256-verified, read-only worker store.
+     */
+    public static File prepare(
+            Context context, File codeCacheDirectory,
+            String profileId, String workerInstanceId) throws IOException {
+        if (context == null) throw new IllegalArgumentException("context is null");
+        ApplicationInfo app = context.getApplicationInfo();
+        File nativeDirectory = app.nativeLibraryDir == null
+            ? null : new File(app.nativeLibraryDir);
+        if (containsNativeLibraries(nativeDirectory)) {
+            return prepare(nativeDirectory, codeCacheDirectory, profileId, workerInstanceId);
+        }
+        String abi = app.primaryCpuAbi;
+        if (abi == null || abi.trim().isEmpty()) abi = currentProcessAbi();
+        if (app.sourceDir == null || app.sourceDir.trim().isEmpty()) {
+            throw new IOException("Installed APK path is unavailable for native library extraction");
+        }
+        return prepareFromApk(new File(app.sourceDir), abi,
+            codeCacheDirectory, profileId, workerInstanceId);
+    }
+
+    /**
+     * Extract only lib/<abi>/lib*.so entries from the installed APK. The APK
+     * and extracted source are never modified; staging files are removed after
+     * the immutable per-worker copy has been created and verified.
+     */
+    public static File prepareFromApk(
+            File installedApk, String abi, File codeCacheDirectory,
+            String profileId, String workerInstanceId) throws IOException {
+        requireIdentifier("profileId", profileId);
+        requireIdentifier("workerInstanceId", workerInstanceId);
+        if (abi == null || !abi.matches("[A-Za-z0-9_-]{1,32}")) {
+            throw new IllegalArgumentException("abi is invalid");
+        }
+        if (installedApk == null || !installedApk.isAbsolute() || !installedApk.isFile()) {
+            throw new IOException("installed APK must be an existing absolute file");
+        }
+        File cache = requireDirectory("code cache directory", codeCacheDirectory);
+        File staging = File.createTempFile("rd-native-", ".tmp", cache);
+        if (!staging.delete() || !staging.mkdir()) {
+            throw new IOException("Unable to create temporary native APK extraction directory");
+        }
+        File canonicalStaging = staging.getCanonicalFile();
+        if (!staging.equals(canonicalStaging)
+                || !cache.equals(canonicalStaging.getParentFile())) {
+            deleteRecursively(staging);
+            throw new IOException("native APK staging directory escaped the code cache");
+        }
+
+        int extracted = 0;
+        String prefix = "lib/" + abi + "/";
+        try (ZipFile apk = new ZipFile(installedApk)) {
+            Enumeration<? extends ZipEntry> entries = apk.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory() || !entry.getName().startsWith(prefix)) continue;
+                String filename = entry.getName().substring(prefix.length());
+                if (!filename.matches("lib[A-Za-z0-9_+.-]+\\.so")) continue;
+                File destination = new File(staging, filename);
+                if (!staging.equals(destination.getCanonicalFile().getParentFile())
+                        || destination.exists()) {
+                    throw new IOException("Unsafe or duplicate native library entry: " + entry.getName());
+                }
+                try (java.io.InputStream input = apk.getInputStream(entry);
+                     FileOutputStream output = new FileOutputStream(destination)) {
+                    byte[] buffer = new byte[BUFFER_SIZE];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    output.getFD().sync();
+                }
+                if (!destination.isFile() || destination.length() == 0L) {
+                    throw new IOException("Empty or missing native library in APK: " + entry.getName());
+                }
+                extracted++;
+            }
+        } catch (IOException failure) {
+            deleteRecursively(staging);
+            throw failure;
+        }
+
+        try {
+            if (extracted == 0) {
+                throw new IOException("No native libraries for ABI " + abi + " were found in " + installedApk);
+            }
+            return prepare(staging, cache, profileId, workerInstanceId);
+        } finally {
+            deleteRecursively(staging);
+        }
+    }
+
+    private static boolean containsNativeLibraries(File directory) {
+        if (directory == null || !directory.isDirectory()) return false;
+        File[] files = directory.listFiles(file ->
+            file.isFile() && file.getName().startsWith("lib") && file.getName().endsWith(".so"));
+        return files != null && files.length > 0;
+    }
+
+    private static String currentProcessAbi() throws IOException {
+        String[] candidates = Process.is64Bit()
+            ? Build.SUPPORTED_64_BIT_ABIS : Build.SUPPORTED_32_BIT_ABIS;
+        if (candidates != null && candidates.length > 0) return candidates[0];
+        if (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) {
+            return Build.SUPPORTED_ABIS[0];
+        }
+        throw new IOException("Android did not report a supported ABI for this process");
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteRecursively(child);
+        file.delete();
+    }
 
     public static File prepare(
             File sourceNativeDirectory, File codeCacheDirectory,
