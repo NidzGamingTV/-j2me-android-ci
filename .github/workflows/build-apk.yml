@@ -23,17 +23,16 @@ on:
 permissions:
   contents: read
 
-# Serialize builds per ref without cancelling an active build.
-# The newest pending source update will run after the current verification.
+# Keep only the newest verification for each branch; stale runs are cancelled on a new commit.
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build RoleDeck clean-room Phase 1 preview
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout build repository
@@ -144,6 +143,7 @@ jobs:
           "$SDKMANAGER" --version
 
       - name: Install Android SDK packages
+        timeout-minutes: 10
         shell: bash
         run: |
           sdkmanager --sdk_root="$ANDROID_HOME" --licenses < <(yes)
@@ -157,7 +157,22 @@ jobs:
             "system-images;android-35;google_apis;x86_64"
           sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
 
+      - name: Configure Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Gradle wrapper
+        working-directory: roledeck-engine
+        run: bash ./gradlew --version
+
+      - name: Build Open Debug APK and run unit tests
+        timeout-minutes: 20
+        working-directory: roledeck-engine
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
+        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:assembleOpenDebug
+
       - name: Create and boot Android ART test emulator
+        timeout-minutes: 7
         shell: bash
         run: |
           set -euo pipefail
@@ -207,15 +222,17 @@ jobs:
           BOOTED=0
           EMULATOR_SERIAL=""
 
-          for attempt in $(seq 1 240); do
+          for attempt in $(seq 1 60); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "::error::Android emulator process exited before boot completed"
               cat "$RUNNER_TEMP/roledeck-emulator.log"
               exit 1
             fi
 
-            if (( attempt % 20 == 0 )); then
-              echo "Waiting for Android ART emulator boot: attempt $attempt/240"
+            if (( attempt % 12 == 0 )); then
+              echo "Android ART emulator boot check: minute $((attempt / 12))/5"
+              "$ADB" devices || true
+              tail -n 30 "$RUNNER_TEMP/roledeck-emulator.log" || true
             fi
             EMULATOR_SERIAL="$("$ADB" devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" {print $1; exit}')"
             if [ -n "$EMULATOR_SERIAL" ]; then
@@ -229,7 +246,7 @@ jobs:
           done
 
           if [ "$BOOTED" -ne 1 ]; then
-            echo "::error::Android ART emulator did not become ready within 20 minutes"
+            echo "::error::Android ART emulator did not become ready within 5 minutes"
             "$ADB" devices || true
             cat "$RUNNER_TEMP/roledeck-emulator.log" || true
             exit 1
@@ -240,18 +257,12 @@ jobs:
           "$ADB" -s "$EMULATOR_SERIAL" shell settings put global animator_duration_scale 0
           echo "Android ART emulator ready: $EMULATOR_SERIAL"
 
-      - name: Configure Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Verify Gradle wrapper
-        working-directory: roledeck-engine
-        run: bash ./gradlew --version
-
-      - name: Assemble Open Debug APK
+      - name: Run Android ART worker instrumentation tests
+        timeout-minutes: 15
         working-directory: roledeck-engine
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:connectedOpenDebugAndroidTest :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :app:connectedOpenDebugAndroidTest
 
       - name: Capture Android instrumentation logs on failure
         if: failure()
