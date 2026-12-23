@@ -288,7 +288,7 @@ def apply(engine: pathlib.Path) -> None:
     )
 
     stop_all_pattern = (
-        r"(?ms)    private void confirmStopAll\\(\\) \\{.*?^    \\}"
+        r"(?ms)    private void confirmStopAll\(\) \{.*?^    \}"
     )
     stop_all_replacement = """    private void confirmStopAll() {
         int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
