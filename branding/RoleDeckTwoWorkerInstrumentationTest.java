@@ -84,11 +84,9 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             SessionWorkerProfilePaths pathsA = resolve("session-a", root, gameA, false);
             SessionWorkerProfilePaths pathsB = resolve("session-b", root, gameB, true);
             File nativeA = SessionNativeLibraryStore.prepare(
-                new File(host.getApplicationInfo().nativeLibraryDir),
-                host.getCodeCacheDir(), "session-a", "test-worker-a");
+                host, host.getCodeCacheDir(), "session-a", "test-worker-a");
             File nativeB = SessionNativeLibraryStore.prepare(
-                new File(host.getApplicationInfo().nativeLibraryDir),
-                host.getCodeCacheDir(), "session-b", "test-worker-b");
+                host, host.getCodeCacheDir(), "session-b", "test-worker-b");
             assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
             SessionWorkerClassLoader loaderA = createLoader(host, pathsA, nativeA);
             SessionWorkerClassLoader loaderB = createLoader(host, pathsB, nativeB);
