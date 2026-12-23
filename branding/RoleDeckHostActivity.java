@@ -554,23 +554,6 @@ public final class RoleDeckHostActivity extends MicroActivity {
         setIntent(safe);
     }
 
-    private void retryCurrentSessionExplicitly() {
-        if (currentProfileId == null || currentGameDirectory == null) {
-            statusView.setText("Open a saved Session and assign a game before starting.");
-            return;
-        }
-        processSessionRequest(createSessionIntent(this, currentProfileId, currentGameTitle,
-            currentGameDirectory, currentNetworkMode, currentProxyHost, currentProxyPort,
-            currentMaxFps, currentBackgroundAllowed));
-    }
-
-    private boolean isLiveWorkerLaunchEnabled() {
-        // Release and fresh debug installs launch Session workers by default.
-        // The debug preview toggle remains an explicit diagnostic opt-out only.
-        return !BuildConfig.DEBUG || getSharedPreferences(WORKER_PREFS, MODE_PRIVATE)
-            .getBoolean(PREF_ENABLE_LIVE_WORKERS, true);
-    }
-
     private void showMidletChooser(
             String profileId, String gameDirectory, String gameTitle, String[] midlets) {
         int count = midlets.length / 2;
