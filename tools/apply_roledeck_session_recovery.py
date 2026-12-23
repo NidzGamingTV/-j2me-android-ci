@@ -318,16 +318,20 @@ def main() -> int:
     )
     replace_regex_once(
         hub,
-        r'        boolean running = SessionLaunchManager\.isProfileRunning\(requireContext\(\), profile\);\n'
-        r'        String status;\n'
-        r'        int statusColor;\n'
-        r'        if \(running\) \{.*?'
-        r'        identity\.addView\(text\(status, 10, statusColor, true\)\);',
-        '''        boolean running = SessionLaunchManager.isProfileRunning(requireContext(), profile);
+        r'        boolean running = ru\\.playsoftware\\.j2meloader\\.sessions\\.RoleDeckHostActivity\\.isProfileRunning\\(requireContext\\(\\), profile\\);\\n'
+        r'        String status;\\n'
+        r'        int statusColor;\\n'
+        r'        if \\(ru\\.playsoftware\\.j2meloader\\.sessions\\.RoleDeckHostActivity\\.isProfileLive\\(profile\\.id\\)\\) \\{.*?'
+        r'        identity\\.addView\\(text\\(status, 10, statusColor, true\\)\\);',
+        '''        boolean running = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
+            .isProfileRunning(requireContext(), profile);
         String status;
         int statusColor;
-        if (running) {
-            status = "RUNNING  •  LANE " + profile.lane;
+        if (ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileLive(profile.id)) {
+            status = "RUNNING  •  WORKER";
+            statusColor = TEAL;
+        } else if (running) {
+            status = "RUNNING  •  LEGACY LANE " + profile.lane;
             statusColor = TEAL;
         } else if (SessionAccountStore.STATE_INTERRUPTED.equals(profile.sessionState)) {
             status = "INTERRUPTED  •  LAST SAVE PRESERVED";
@@ -345,7 +349,7 @@ def main() -> int:
             status = "READY TO LAUNCH";
             statusColor = MUTED;
         }
-        identity.addView(text(status, 10, statusColor, true));''',
+        identity.addView(text(status, 10, statusColor, true));
         "Display Interrupted and Starting profile states",
     )
     replace_regex_once(
