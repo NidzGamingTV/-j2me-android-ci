@@ -277,9 +277,12 @@ def apply(engine: pathlib.Path) -> None:
     legacy_running_count = manager_source.count(legacy_running)
     if legacy_running_count == 3:
         manager_source = manager_source.replace(legacy_running, host_running + "(requireContext(), profile)")
-    elif legacy_running_count == 0 and (
+    elif legacy_running_count <= 1 and (
         "RoleDeckHostActivity" in manager_source and ".isProfileRunning" in manager_source
     ):
+        # One legacy process lookup is retained by the resource-details screen
+        # to show PSS for existing :roleN fallback lanes only. Launch/Remove/Stop
+        # controls must all use the shared worker-host helpers above.
         pass
     else:
         raise RuntimeError(
