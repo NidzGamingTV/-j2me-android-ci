@@ -23,8 +23,9 @@ public final class SessionWorkerLifecycle {
     private static volatile boolean hostVisible = true;
     private static volatile boolean renderEnabled;
     // Tab-only surface handoffs must not become MIDlet lifecycle notifications.
-    private static boolean pendingSurfaceHandoff;
-    private static boolean pendingSurfaceRestore;
+    // Surface callbacks may arrive after later tab clicks; count each queued handoff.
+    private static int pendingSurfaceHandoffs;
+    private static int pendingSurfaceRestores;
     private static boolean destructionReported;
 
     private SessionWorkerLifecycle() { }
@@ -47,8 +48,8 @@ public final class SessionWorkerLifecycle {
             destructionReported = false;
             hostVisible = true;
             renderEnabled = false;
-            pendingSurfaceHandoff = false;
-            pendingSurfaceRestore = false;
+            pendingSurfaceHandoffs = 0;
+            pendingSurfaceRestores = 0;
             workerMode = true;
         }
         try {
@@ -130,7 +131,9 @@ public final class SessionWorkerLifecycle {
     public static void setRenderEnabled(boolean enabled) {
         if (!workerMode) return;
         synchronized (LOCK) {
-            if (hostVisible && renderEnabled && !enabled) pendingSurfaceHandoff = true;
+            if (hostVisible && renderEnabled && !enabled) {
+                pendingSurfaceHandoffs = Math.min(32, pendingSurfaceHandoffs + 1);
+            }
             renderEnabled = enabled;
         }
     }
@@ -143,9 +146,9 @@ public final class SessionWorkerLifecycle {
     /** Consume a SurfaceView destruction caused by moving this worker behind another tab. */
     public static boolean consumeTabSurfaceDestroyed() {
         synchronized (LOCK) {
-            if (!workerMode || !hostVisible || !pendingSurfaceHandoff) return false;
-            pendingSurfaceHandoff = false;
-            pendingSurfaceRestore = true;
+            if (!workerMode || !hostVisible || pendingSurfaceHandoffs == 0) return false;
+            pendingSurfaceHandoffs--;
+            pendingSurfaceRestores = Math.min(32, pendingSurfaceRestores + 1);
             return true;
         }
     }
@@ -153,10 +156,10 @@ public final class SessionWorkerLifecycle {
     /** Suppress the matching showNotify when this same tab is selected again. */
     public static boolean consumeTabSurfaceRestored() {
         synchronized (LOCK) {
-            if (!workerMode || !hostVisible || !renderEnabled || !pendingSurfaceRestore) {
+            if (!workerMode || !hostVisible || !renderEnabled || pendingSurfaceRestores == 0) {
                 return false;
             }
-            pendingSurfaceRestore = false;
+            pendingSurfaceRestores--;
             return true;
         }
     }
