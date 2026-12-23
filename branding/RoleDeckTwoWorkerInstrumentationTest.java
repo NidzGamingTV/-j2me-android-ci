@@ -143,6 +143,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             // runtime, EventQueue and the parent-safe input router together.
             assertTrue("initial active worker did not paint",
                 awaitIntField(midletB, "paintCount", 1));
+            Thread.sleep(300L);
+            int sessionBPaintsBeforeSwitch = readIntField(midletB, "paintCount");
             instrumentation.runOnMainSync(() -> {
                 controller.select("session-a");
                 assertTrue("focused worker did not accept key input",
@@ -160,9 +162,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 awaitIntField(midletA, "paintCount", 1));
             Thread.sleep(300L);
             assertEquals("inactive Session B must not render over Session A",
-                1, readIntField(midletB, "paintCount"));
+                sessionBPaintsBeforeSwitch, readIntField(midletB, "paintCount"));
 
             int sessionAPaints = readIntField(midletA, "paintCount");
+            int sessionBPaints = readIntField(midletB, "paintCount");
             instrumentation.runOnMainSync(() -> {
                 controller.select("session-b");
                 assertTrue("Session B key routing was not accepted",
@@ -177,7 +180,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertTrue("Session B did not receive routed pointer input",
                 awaitIntField(midletB, "pointerPressCount", 1));
             assertTrue("selected Session B did not repaint",
-                readIntField(midletB, "paintCount") > 1);
+                awaitIntField(midletB, "paintCount", sessionBPaints + 1));
             Thread.sleep(300L);
             assertEquals("inactive Session A must not render over Session B",
                 sessionAPaints, readIntField(midletA, "paintCount"));
