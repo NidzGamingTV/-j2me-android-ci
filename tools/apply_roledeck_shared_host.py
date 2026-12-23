@@ -9,6 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HOST_SOURCE = ROOT / "branding" / "RoleDeckHostActivity.java"
 PROCESS_TEST_SOURCE = ROOT / "branding" / "RoleDeckHostProcessManifestTest.java"
 WORKER_TEST_SOURCE = ROOT / "branding" / "RoleDeckWorkerTestMidlet.java"
+WORKER_TEST_B_SOURCE = ROOT / "branding" / "RoleDeckWorkerTestMidletB.java"
 TWO_WORKER_TEST_SOURCE = ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java"
 MANIFEST_REL = pathlib.Path("app/src/main/AndroidManifest.xml")
 MICRO_ACTIVITY_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/MicroActivity.java")
@@ -20,6 +21,9 @@ PROCESS_TEST_REL = pathlib.Path(
 )
 WORKER_TEST_REL = pathlib.Path(
     "app/src/androidTest/java/test/worker/RoleDeckWorkerTestMidlet.java"
+)
+WORKER_TEST_B_REL = pathlib.Path(
+    "app/src/androidTest/java/test/worker/RoleDeckWorkerTestMidletB.java"
 )
 TWO_WORKER_TEST_REL = pathlib.Path(
     "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/RoleDeckTwoWorkerInstrumentationTest.java"
@@ -50,7 +54,7 @@ def apply(engine: pathlib.Path) -> None:
     for path in (manifest, micro):
         if not path.is_file():
             raise FileNotFoundError(path)
-    for source in (HOST_SOURCE, PROCESS_TEST_SOURCE, WORKER_TEST_SOURCE, TWO_WORKER_TEST_SOURCE):
+    for source in (HOST_SOURCE, PROCESS_TEST_SOURCE, WORKER_TEST_SOURCE, WORKER_TEST_B_SOURCE, TWO_WORKER_TEST_SOURCE):
         if not source.is_file():
             raise FileNotFoundError(f"RoleDeck shared host source/test is missing: {source}")
 
@@ -97,12 +101,15 @@ def apply(engine: pathlib.Path) -> None:
     host.parent.mkdir(parents=True, exist_ok=True)
     process_test.parent.mkdir(parents=True, exist_ok=True)
     worker_test = engine / WORKER_TEST_REL
+    worker_test_b = engine / WORKER_TEST_B_REL
     two_worker_test = engine / TWO_WORKER_TEST_REL
     worker_test.parent.mkdir(parents=True, exist_ok=True)
+    worker_test_b.parent.mkdir(parents=True, exist_ok=True)
     two_worker_test.parent.mkdir(parents=True, exist_ok=True)
     host.write_text(HOST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     process_test.write_text(PROCESS_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     worker_test.write_text(WORKER_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+    worker_test_b.write_text(WORKER_TEST_B_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     two_worker_test.write_text(TWO_WORKER_TEST_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
     manifest.write_text(manifest_text, encoding="utf-8")
     micro.write_text(micro_text, encoding="utf-8")
