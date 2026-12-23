@@ -93,6 +93,7 @@ def main() -> int:
     eas_player_cpp = root / "app/src/main/cpp/mmapi_eas/eas_player.cpp"
     eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
     player_listener_cpp = root / "app/src/main/cpp/mmapi_common/src/PlayerListener.cpp"
+    base_player_cpp = root / "app/src/main/cpp/mmapi_common/src/BasePlayer.cpp"
     mmapi_common_mk = root / "app/src/main/cpp/mmapi_common/Android.mk"
     player_listener_h = root / "app/src/main/cpp/mmapi_common/include/mmapi/PlayerListener.h"
     http_connection = java / "org/microemu/cldc/http/Connection.java"
@@ -1037,6 +1038,31 @@ def main() -> int:
         '\t}',
         "Route shared-worker cache to per-session storage and preserve legacy role cache",
     )
+    # Interactive EAS MIDI calls BasePlayer::start() during prefetch(), then
+    # Java Player.start() reaches the same native method again. Treat an already
+    # Starting/Started Oboe stream as success instead of issuing a second
+    # AAudioStream_requestStart(), which Android rejects with ErrorInvalidState.
+    replace_once(
+        base_player_cpp,
+        '    oboe::Result BasePlayer::start() {\n'
+        '        oboe::Result result = oboeStream->start();',
+        '    oboe::Result BasePlayer::start() {\n'
+        '        if (state == STARTED) {\n'
+        '            return oboe::Result::OK;\n'
+        '        }\n'
+        '        if (oboeStream == nullptr) {\n'
+        '            return oboe::Result::ErrorInvalidState;\n'
+        '        }\n'
+        '        const oboe::StreamState streamState = oboeStream->getState();\n'
+        '        if (streamState == oboe::StreamState::Starting\n'
+        '                || streamState == oboe::StreamState::Started) {\n'
+        '            state = STARTED;\n'
+        '            return oboe::Result::OK;\n'
+        '        }\n'
+        '        oboe::Result result = oboeStream->start();',
+        "Make native MMAPI Player.start idempotent across EAS prefetch and Java start",
+    )
+
     # The MMAPI native libraries are process-global even when loaded by
     # child ClassLoaders. Remove the single static TSF/EAS sound-bank slot and
     # bind each new native Player to the sound-bank path owned by its LibTSF/
@@ -2516,6 +2542,13 @@ def main() -> int:
                   "Build.SUPPORTED_64_BIT_ABIS", 'String prefix = "lib/" + abi + "/";'):
         if token not in native_store_source:
             raise RuntimeError(f"worker-private native library store is missing: {token}")
+    base_player_source = base_player_cpp.read_text(encoding="utf-8")
+    for token in ("if (state == STARTED)", "oboeStream->getState()",
+                  "oboe::StreamState::Starting", "oboe::StreamState::Started",
+                  "oboe::Result::ErrorInvalidState"):
+        if token not in base_player_source:
+            raise RuntimeError(f"MMAPI duplicate-start protection is missing: {token}")
+    print("PASS: native MMAPI start is idempotent for already-starting Oboe streams")
     tsf_native_source = (
         tsf_player_h.read_text(encoding="utf-8")
         + tsf_player_cpp.read_text(encoding="utf-8")
