@@ -217,16 +217,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn('appPath = "";', PATCHER)
         self.assertIn("return;", PATCHER)
 
-    def test_worker_lifecycle_is_bound_once_inside_scoped_initialization(self):
-        self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+    def test_worker_lifecycle_is_bound_once_by_parent_handle_inside_scoped_initialization(self):
+        handle = (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8")
+        self.assertIn("bindWorkerLifecycle();", handle)
+        self.assertIn('bind.invoke(null, profileId(), lifecycleHost)', handle)
+        self.assertIn("SessionRuntimeScope.call(runtimeContext", handle)
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
         self.assertNotIn("bind.invoke(null, spec.profileId(), host)", BRIDGE)
         self.assertIn("lifecycleType.getClassLoader() != workerClassLoader", BRIDGE)
-        self.assertIn("SessionRuntimeScope.call(runtimeContext", (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8"))
-        initialize = FACTORY[FACTORY.index("public void initialize()"):]
-        self.assertLess(
-            initialize.index("SessionWorkerLifecycle.bind(profileId(), host);"),
-            initialize.index("new MicroLoader("),
-        )
 
     def test_worker_binds_child_context_before_loader_initialization(self):
         self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
