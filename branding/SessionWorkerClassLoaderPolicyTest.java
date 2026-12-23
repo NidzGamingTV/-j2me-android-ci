@@ -135,4 +135,23 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
             "ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService"));
     }
+    @Test public void nestedGameLoaderDelegatesEngineRuntimeClassesToWorkerParent() {
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "javax.microedition.lcdui.Canvas"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "javax.microedition.lcdui.Canvas$SoftBar"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "javax.microedition.lcdui.overlay.OverlayView"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "org.microemu.microedition.ImplFactory"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "ru.woesss.j2me.mmapi.synth.SynthPlayer"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "ru.playsoftware.j2meloader.config.Config"));
+
+        assertFalse(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass(
+            "com.example.game.Main"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isWorkerRuntimeClass("GameMain"));
+    }
 }
+

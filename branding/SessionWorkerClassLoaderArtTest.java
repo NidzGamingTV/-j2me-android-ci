@@ -60,6 +60,10 @@ public final class SessionWorkerClassLoaderArtTest {
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletThread");
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MicroLoader");
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.AppClassLoader");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.lcdui.Canvas");
+        assertDistinctWorkerClass(workerA, workerB, "javax.microedition.lcdui.Canvas$SoftBar");
+        assertDistinctWorkerClass(workerA, workerB,
+            "javax.microedition.lcdui.overlay.OverlayView");
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.shell.MidletSystem");
         assertDistinctWorkerClass(workerA, workerB, "javax.microedition.rms.RecordStore");
         assertDistinctWorkerClass(workerA, workerB,

@@ -38,6 +38,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -116,6 +117,31 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertNotNull(workerLoaderB);
             assertNotSame("workers must use different ClassLoader instances",
                 workerLoaderA, workerLoaderB);
+
+            // Canvas and its private SoftBar helper must resolve through one
+            // worker loader. The old nested AppClassLoader could define a
+            // second same-named OverlayView and trigger ART VerifyError.
+            Class<?> canvasA = Class.forName(
+                "javax.microedition.lcdui.Canvas", false, workerLoaderA);
+            Class<?> softBarA = Class.forName(
+                "javax.microedition.lcdui.Canvas$SoftBar", false, workerLoaderA);
+            Class<?> overlayA = Class.forName(
+                "javax.microedition.lcdui.overlay.OverlayView", false, workerLoaderA);
+            Class<?> canvasB = Class.forName(
+                "javax.microedition.lcdui.Canvas", false, workerLoaderB);
+            Class<?> softBarB = Class.forName(
+                "javax.microedition.lcdui.Canvas$SoftBar", false, workerLoaderB);
+            Class<?> overlayB = Class.forName(
+                "javax.microedition.lcdui.overlay.OverlayView", false, workerLoaderB);
+            assertSame(workerLoaderA, canvasA.getClassLoader());
+            assertSame(workerLoaderA, softBarA.getClassLoader());
+            assertSame(workerLoaderA, overlayA.getClassLoader());
+            assertSame(workerLoaderB, canvasB.getClassLoader());
+            assertSame(workerLoaderB, softBarB.getClassLoader());
+            assertSame(workerLoaderB, overlayB.getClassLoader());
+            assertNotSame(canvasA, canvasB);
+            assertNotSame(softBarA, softBarB);
+            assertNotSame(overlayA, overlayB);
 
             Class<?> midletA = loadedMidletClass(workerLoaderA, MIDLET_CLASS_A);
             Class<?> midletB = loadedMidletClass(workerLoaderB, MIDLET_CLASS_B);

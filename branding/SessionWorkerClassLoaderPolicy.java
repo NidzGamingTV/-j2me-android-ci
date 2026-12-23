@@ -44,13 +44,30 @@ public final class SessionWorkerClassLoaderPolicy {
         "org.microemu.",
         "com.nokia.",
         "com.siemens.",
-        "com.vodafone."
+        "com.vodafone.",
+        "ru.woesss."
     };
 
     private SessionWorkerClassLoaderPolicy() { }
 
     public static boolean isParentFirst(String className) {
         return !isChildFirst(className);
+    }
+
+    /**
+     * Returns true for engine/runtime classes that the nested game loader must
+     * obtain from its exact SessionWorkerClassLoader parent. Game entry classes
+     * remain child-first inside AppClassLoader.
+     */
+    public static boolean isWorkerRuntimeClass(String className) {
+        if (className == null || className.isEmpty()) return false;
+        if (isExactOrNested(className, "ru.playsoftware.j2meloader.config.Config")) {
+            return true;
+        }
+        for (String prefix : CHILD_FIRST_RUNTIME) {
+            if (className.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     public static boolean isChildFirst(String className) {

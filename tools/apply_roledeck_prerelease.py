@@ -455,6 +455,22 @@ def main() -> int:
         "Resolve AppClassLoader RMS root from the worker profile context",
     )
     replace_once(
+        app_class_loader,
+        '\tprotected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {\n'
+        '\t\t// First, check if the class is already loaded\n',
+        '\tprotected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {\n'
+        '\t\t// Keep MIDP/engine types in the defining worker loader. AppClassLoader remains\n'
+        '\t\t// child-first for arbitrary game classes, but must not define a second Canvas,\n'
+        '\t\t// SoftBar, or OverlayView with the same binary name.\n'
+        '\t\tif (SessionWorkerLifecycle.isWorkerMode()\n'
+        '\t\t\t\t&& ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoaderPolicy\n'
+        '\t\t\t\t\t.isWorkerRuntimeClass(name)) {\n'
+        '\t\t\treturn super.loadClass(name, resolve);\n'
+        '\t\t}\n'
+        '\t\t// First, check if the class is already loaded\n',
+        "Delegate worker engine classes to the single profile runtime loader",
+    )
+    replace_once(
         micro_loader,
         '        File config = Config.getAppConfigDir(workDir, appDirName, RoleSessionContext.getProfileId());',
         '        ru.playsoftware.j2meloader.sessions.SessionRuntimeContext runtimeContext =\n'
@@ -1988,6 +2004,14 @@ def main() -> int:
     for token in ("SessionRuntimeScope.current()", "scoped.profileId()", "roles/", "scoped.dataDir()"):
         if token not in app_class_loader_source:
             raise RuntimeError(f"AppClassLoader worker RMS path is missing: {token}")
+    for token in ("SessionWorkerLifecycle.isWorkerMode()",
+                  "isWorkerRuntimeClass(name)", "return super.loadClass(name, resolve);"):
+        if token not in app_class_loader_source:
+            raise RuntimeError(f"AppClassLoader is missing worker runtime parent delegation: {token}")
+    for token in ("public static boolean isWorkerRuntimeClass(String className)",
+                  '"ru.woesss."'):
+        if token not in worker_policy_source:
+            raise RuntimeError(f"Worker runtime delegation policy is missing: {token}")
     for token in ("javax.microedition.shell.MidletSystem.getProperty(k)",
                   "javax.microedition.shell.MidletSystem.getProperty(s)"):
         if token not in midlet_api_source:
