@@ -226,13 +226,13 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertNotIn("bind.invoke(null, spec.profileId(), host)", BRIDGE)
         self.assertIn("lifecycleType.getClassLoader() != workerClassLoader", BRIDGE)
 
-    def test_worker_binds_child_context_before_loader_initialization(self):
-        self.assertIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
-        initialize = FACTORY[FACTORY.index("public void initialize()"):]
-        self.assertLess(
-            initialize.index("SessionWorkerLifecycle.bind(profileId(), host);"),
-            initialize.index("new MicroLoader("),
-        )
+    def test_parent_handle_binds_child_lifecycle_before_worker_initialization(self):
+        handle = (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8")
+        self.assertIn("initializationAttempted = true", handle)
+        self.assertIn("bindWorkerLifecycle();", handle)
+        self.assertIn("worker.initialize();", handle)
+        self.assertLess(handle.index("bindWorkerLifecycle();"), handle.index("worker.initialize();"))
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
 
 
 if __name__ == "__main__":
