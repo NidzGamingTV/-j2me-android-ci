@@ -357,6 +357,10 @@ def main() -> int:
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStore.java")
     copy_template(root, templates, "SessionNativeLibraryStoreTest.java",
         "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionNativeLibraryStoreTest.java")
+    copy_template(root, templates, "SessionWorkerDexStore.java",
+        "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionWorkerDexStore.java")
+    copy_template(root, templates, "SessionWorkerDexStoreTest.java",
+        "app/src/test/java/ru/playsoftware/j2meloader/sessions/SessionWorkerDexStoreTest.java")
 
     copy_template(root, templates, "SessionWorkerRecoveryStoreInstrumentationTest.java",
         "app/src/androidTest/java/ru/playsoftware/j2meloader/sessions/SessionWorkerRecoveryStoreInstrumentationTest.java")
