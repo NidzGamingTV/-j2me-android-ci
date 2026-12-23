@@ -2311,7 +2311,8 @@ def main() -> int:
                   "destination.setWritable(false, false)",
                   "workerDirectory.setWritable(false, false)",
                   "prepareFromApk(", "new ZipFile(installedApk)",
-                  "app.primaryCpuAbi", 'String prefix = "lib/" + abi + "/";'):
+                  "String abi = currentProcessAbi();", "Process.is64Bit()",
+                  "Build.SUPPORTED_64_BIT_ABIS", 'String prefix = "lib/" + abi + "/";'):
         if token not in native_store_source:
             raise RuntimeError(f"worker-private native library store is missing: {token}")
     tsf_native_source = (
