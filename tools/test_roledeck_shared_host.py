@@ -125,6 +125,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
         self.assertIn("RoleDeckWorkerTestMidletB.java", PATCHER)
         self.assertIn("MIDLET_CLASS_B", two_worker)
+        self.assertIn("different workers must use distinct MIDlet AppClassLoader instances", two_worker)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
         self.assertIn("RoleDeckKeepAliveService.class), 0)", PROCESS_TEST)
         self.assertIn("keepAlive.processName", PROCESS_TEST)
