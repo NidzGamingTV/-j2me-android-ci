@@ -338,7 +338,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         File optimizedDirectory = paths.optimizedDirectory(getCodeCacheDir());
         return SessionWorkerClassLoader.forProfile(
             this, paths.gameDexFile(), optimizedDirectory,
-            workerNativeDirectory, getClassLoader());
+            workerNativeDirectory, getClassLoader(), paths.profileId());
     }
 
     private String[] inspectMidlets(
