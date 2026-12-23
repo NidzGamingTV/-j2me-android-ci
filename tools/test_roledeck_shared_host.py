@@ -240,6 +240,13 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn('assertEquals(2, controller.workerCount())', source)
         self.assertIn("host.hostProcessIdForIntegrationTests()", source)
 
+
+    def test_mmapi_listener_cleanup_builds_with_cpp_exceptions_enabled(self):
+        self.assertIn('mmapi_common_mk = root / "app/src/main/cpp/mmapi_common/Android.mk"', RUNTIME_PATCHER)
+        self.assertIn("LOCAL_CPP_FEATURES += exceptions", RUNTIME_PATCHER)
+        self.assertIn("Enable C++ exception support for the MMAPI callback cleanup module", RUNTIME_PATCHER)
+        self.assertIn("MMAPI listener callback cleanup requires C++ exceptions in mmapi_common", RUNTIME_PATCHER)
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
