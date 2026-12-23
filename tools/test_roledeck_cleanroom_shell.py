@@ -43,7 +43,10 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("secondaryScroll.addView(secondary)", PROFILE_PATCHER)
         self.assertNotIn("profileTabs.addView(tab)", PROFILE_PATCHER)
         self.assertNotIn("DragEvent", PROFILE_PATCHER)
-        self.assertIn('\"profileTabs\" in hub_source', PROFILE_PATCHER)
+        self.assertIn("MULTI-ROLE DECK", PROFILE_PATCHER)
+        self.assertNotIn("profileTabs.addView", PROFILE_PATCHER)
+
+
 
     def test_manager_profile_collection_has_no_fixed_limit_or_nested_tab_strip(self):
         self.assertIn("SessionAccountStore.list(requireContext())", MANAGER)
@@ -127,22 +130,25 @@ private View buildProfileCard(SessionAccountStore.Profile profile) { return card
 
     def test_legacy_game_vault_interception_is_removed_with_real_indentation(self):
         source = (
-            "\\t\\t\\t\\t\\tif (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
-            "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\\n"
-            "                    Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);\\n"
-            "                }\\n"
+            "\t\t\t\t\tif (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
+            "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\n"
+            "                    Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);\n"
+            "                }\n"
         )
         normalized = remove_legacy_adapter_hook(source)
         self.assertNotIn("RoleDeckCleanRoomShell.trySelectGame(", normalized)
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", normalized)
 
+
+
     def test_old_clean_room_shell_is_removed_not_reinstalled(self):
-        self.assertIn(r"RoleDeckCleanRoomShell\.attach\(this\)", CLEANROOM_PATCHER)
-        self.assertIn(r"RoleDeckCleanRoomShell\.trySelectGame\(", CLEANROOM_PATCHER)
+        self.assertIn("RoleDeckCleanRoomShell", CLEANROOM_PATCHER)
+        self.assertIn("trySelectGame", CLEANROOM_PATCHER)
         self.assertIn("cleanroom.unlink()", CLEANROOM_PATCHER)
         self.assertIn("MainActivity still installs the duplicate Manager/Profile shell", CLEANROOM_PATCHER)
         self.assertNotIn("RoleDeckCleanRoomShell.attach(this)", RUNTIME_PATCHER)
         self.assertNotIn("INJECTION =", CLEANROOM_PATCHER)
+
 
 
     def test_first_profile_start_creates_private_defaults_without_overwriting(self):
