@@ -197,7 +197,7 @@ public final class RoleDeckCleanRoomShell {
             String name = profileName(item.optString("name", ""), i + 1);
             addTabChip(name, id, id.equals(selectedId), true);
         }
-        TextView add = text("+ ADD", 11, INK, true);
+        TextView add = text("+ ADD PROFILE", 11, INK, true);
         add.setGravity(Gravity.CENTER);
         add.setPadding(dp(15), 0, dp(15), 0);
         add.setBackground(round(ACCENT, 18));
@@ -300,7 +300,7 @@ public final class RoleDeckCleanRoomShell {
         libraryButton.setOnClickListener(v -> showLibrary());
 
         TextView note = text(
-                "The Profile tabs above the Manager are the same tabs shown over a running game. Switching to a live Profile changes focus; it does not create a duplicate game.",
+                "The Profile tabs above this Manager are the same tabs shown over a running game. Switching to a live Profile changes focus; it does not create a duplicate game.",
                 12, MUTED, false);
         note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
@@ -392,8 +392,8 @@ public final class RoleDeckCleanRoomShell {
     private static String profileName(String storedName, int index) {
         if (storedName == null || storedName.trim().isEmpty()) return "Profile " + index;
         String name = storedName.trim();
-        if (name.matches("(?i)^session\\\\s+\\\\d+$")) {
-            return "Profile " + name.replaceFirst("(?i)^session\\\\s+", "");
+        if (name.startsWith("Session ")) {
+            return "Profile " + name.substring("Session ".length());
         }
         if ("Session".equalsIgnoreCase(name)) return "Profile " + index;
         return name;
@@ -481,15 +481,13 @@ public final class RoleDeckCleanRoomShell {
         });
 
         if (gameId > 0 && !gamePath.isEmpty()) {
-            TextView openSession = actionButton(
+                TextView openSession = actionButton(
                 RoleDeckHostActivity.isProfileLive(id) ? "FOCUS PROFILE"
                     : SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)
                         ? "RESUME PROFILE GAME" : "START PROFILE GAME");
             LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
             openParams.setMargins(0, dp(16), 0, 0);
-            openSession.setText(SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)
-                ? "RESUME GAME SESSION" : "START GAME SESSION");
             dashboard.addView(openSession, openParams);
             openSession.setOnClickListener(v -> startProfile(session));
         }
