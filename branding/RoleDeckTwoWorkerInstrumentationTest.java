@@ -388,7 +388,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             File nativeDirectory) throws Exception {
         File optimized = paths.optimizedDirectory(host.getCodeCacheDir());
         return SessionWorkerClassLoader.forProfile(
-            host, paths.gameDexFile(), optimized, nativeDirectory, host.getClassLoader());
+            host, paths.gameDexFile(), optimized, nativeDirectory,
+            host.getClassLoader(), paths.profileId());
     }
 
     private static SessionWorkerBridge.LaunchSpec launchSpec(
