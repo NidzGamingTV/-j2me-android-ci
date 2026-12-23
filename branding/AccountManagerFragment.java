@@ -519,7 +519,7 @@ public final class AccountManagerFragment extends Fragment {
     }
 
     private void confirmStop(SessionAccountStore.Profile profile) {
-        if (!SessionLaunchManager.isProfileRunning(requireContext(), profile)) {
+        if (!ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)) {
             Toast.makeText(requireContext(), "This profile is already stopped.", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -538,7 +538,7 @@ public final class AccountManagerFragment extends Fragment {
     }
 
     private void confirmStopAll() {
-        int active = SessionLaunchManager.runningCount(requireContext());
+        int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.runningCount(requireContext());
         if (active == 0) {
             Toast.makeText(requireContext(), "No game sessions are running.", Toast.LENGTH_SHORT).show();
             return;
@@ -607,7 +607,7 @@ public final class AccountManagerFragment extends Fragment {
                 info.availMem / 1048576f, info.totalMem / 1048576f, appRamMb(),
                 (runtime.totalMemory() - runtime.freeMemory()) / 1048576f,
                 runtime.maxMemory() / 1048576f,
-                SessionLaunchManager.runningCount(requireContext()),
+                ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.runningCount(requireContext()),
                 SessionLaunchManager.maxConcurrentSessions(requireContext()),
                 SessionLaunchManager.isLowRamModeEnabled(requireContext()) ? "Low RAM priority" : "Balanced"))
             .setPositiveButton(android.R.string.ok, null)
