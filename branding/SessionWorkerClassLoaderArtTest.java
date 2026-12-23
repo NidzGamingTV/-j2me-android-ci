@@ -17,9 +17,9 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
 /**
- * Runs on Android ART, not on the host JVM. This proves the class-identity
- * prerequisite only; it deliberately also asserts that Config remains shared
- * so the worker runtime cannot be enabled as a production default yet.
+ * Runs on Android ART, not on the host JVM. It verifies child-loaded engine
+ * classes, independent worker Config identities, and the unchanged parent
+ * Config used by host/UI activities.
  */
 @RunWith(AndroidJUnit4.class)
 public final class SessionWorkerClassLoaderArtTest {
@@ -84,7 +84,7 @@ public final class SessionWorkerClassLoaderArtTest {
     }
 
     @Test
-    public void engineConfigIsStillSharedAndMustBeIsolatedBeforeEnablement() throws Exception {
+    public void engineConfigHasWorkerLocalIdentityAndSeparateHostCopy() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         ApplicationInfo app = context.getApplicationInfo();
         File installedApk = new File(app.sourceDir);
@@ -107,7 +107,14 @@ public final class SessionWorkerClassLoaderArtTest {
         Class<?> configB = Class.forName(
             "ru.playsoftware.j2meloader.config.Config", false, workerB);
 
-        assertSame(configA, configB);
-        assertSame(parent, configA.getClassLoader());
+        assertNotSame("each worker must define its own mutable Config class", configA, configB);
+        assertSame(workerA, configA.getClassLoader());
+        assertSame(workerB, configB.getClassLoader());
+
+        Class<?> hostConfig = Class.forName(
+            "ru.playsoftware.j2meloader.config.Config", false, parent);
+        assertSame(parent, hostConfig.getClassLoader());
+        assertNotSame("worker Config must not replace the host Config", hostConfig, configA);
+        assertNotSame("workers must not share the same Config class", configA, configB);
     }
 }
