@@ -120,7 +120,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
             "inactive Session B must not render over Session A",
             "for (int i = 0; i < 100; i++)",
             'controller.stop("session-a")',
-            "the second MIDlet should remain active after stopping the first",
+            "second MIDlet should remain active after stopping the first",
         ):
             self.assertIn(token, TWO_WORKER)
 
