@@ -199,6 +199,16 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("Math.min(effectiveFps, fpsContext.maxFps())", RUNTIME_PATCHER)
         self.assertIn("1000 / effectiveFps", RUNTIME_PATCHER)
 
+
+    def test_two_worker_instrumentation_covers_both_background_policies(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn('resolve("session-a", root, gameA, false)', source)
+        self.assertIn('resolve("session-b", root, gameB, true)', source)
+        self.assertIn("default foreground-only Session pauses when host is hidden", source)
+        self.assertIn("opt-in background Session continues when host is hidden", source)
+        self.assertIn("tab switching must not add a pause to Session A", source)
+        self.assertIn("for (int i = 0; i < 100; i++)", source)
+
     def test_native_audio_sound_banks_are_scoped_to_each_player(self):
         for token in (
             "private final String soundBankPath;",
