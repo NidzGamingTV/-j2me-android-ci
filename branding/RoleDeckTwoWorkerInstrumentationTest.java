@@ -216,8 +216,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 null, System.getProperty("roledeck.worker.isolation.marker"));
             assertEquals(1, readStartCount(midletA));
             assertEquals(1, readStartCount(midletB));
-            assertEquals(1, readIntField(midletA, "midiReadyCount"));
-            assertEquals(1, readIntField(midletB, "midiReadyCount"));
+            assertEquals("Session A MIDI setup failed: " + readStringField(midletA, "midiFailure"),
+                1, readIntField(midletA, "midiReadyCount"));
+            assertEquals("Session B MIDI setup failed: " + readStringField(midletB, "midiFailure"),
+                1, readIntField(midletB, "midiReadyCount"));
             assertEquals(1, readIntField(midletA, "m3gReadyCount"));
             assertEquals(1, readIntField(midletB, "m3gReadyCount"));
             assertEquals(null, readStringField(midletA, "m3gFailure"));
@@ -498,12 +500,13 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
     private static boolean awaitWorkerInitialization(Class<?> midletClass)
             throws Exception {
-        long deadline = SystemClock.uptimeMillis() + 8_000L;
+        long deadline = SystemClock.uptimeMillis() + 15_000L;
         while (SystemClock.uptimeMillis() < deadline) {
             String profile = readStringField(midletClass, "runtimeProfileId");
             String marker = readStringField(midletClass, "workerPropertyMarker");
             String readback = readStringField(midletClass, "workerPropertyReadback");
-            if (profile != null && marker != null && readback != null) {
+            if (profile != null && marker != null && readback != null
+                    && readBooleanField(midletClass, "startAppCompleted")) {
                 return true;
             }
             Thread.sleep(25L);
@@ -587,6 +590,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
     private static String readStringField(Class<?> type, String name) throws Exception {
         return (String) type.getField(name).get(null);
+    }
+
+    private static boolean readBooleanField(Class<?> type, String name) throws Exception {
+        return type.getField(name).getBoolean(null);
     }
 
     private static int readDestroyCount(Class<?> midletClass) throws Exception {
