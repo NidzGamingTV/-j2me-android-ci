@@ -465,7 +465,7 @@ def main() -> int:
         '\t\tif (getParent() instanceof ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader\n'
         '\t\t\t\t&& ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoaderPolicy\n'
         '\t\t\t\t\t.isWorkerRuntimeClass(name)) {\n'
-        '\t\t\tClass<?> runtimeClass = super.loadClass(name, resolve);\n'
+        '\t\t\tClass<?> runtimeClass = getParent().loadClass(name);\n'
         '\t\t\tif (name.equals("javax.microedition.lcdui.Canvas")\n'
         '\t\t\t\t\t|| name.equals("javax.microedition.lcdui.Canvas$SoftBar")\n'
         '\t\t\t\t\t|| name.equals("javax.microedition.lcdui.overlay.OverlayView")) {\n'
@@ -2016,6 +2016,7 @@ def main() -> int:
     for token in (
             "getParent() instanceof ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader",
             "isWorkerRuntimeClass(name)",
+            "runtimeClass = getParent().loadClass(name);",
             'name.equals("javax.microedition.lcdui.Canvas$SoftBar")',
             "runtimeClass.getClassLoader() == getParent()",
             "return runtimeClass;"):

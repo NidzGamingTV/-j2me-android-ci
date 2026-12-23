@@ -148,6 +148,7 @@ class SharedProcessHostContractTest(unittest.TestCase):
             RUNTIME_PATCHER,
         )
         self.assertIn("isWorkerRuntimeClass(name)", RUNTIME_PATCHER)
+        self.assertIn("runtimeClass = getParent().loadClass(name);", RUNTIME_PATCHER)
         self.assertIn('name.equals("javax.microedition.lcdui.Canvas$SoftBar")', RUNTIME_PATCHER)
         self.assertIn("runtimeClass.getClassLoader() == getParent()", RUNTIME_PATCHER)
         self.assertIn("return runtimeClass;", RUNTIME_PATCHER)
