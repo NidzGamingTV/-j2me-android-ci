@@ -269,28 +269,42 @@ def apply(engine: pathlib.Path) -> None:
     # Multi-Role Deck cards and per-Profile Game/Setup/Launch/Stop controls.
     manager_source = manager.read_text(encoding="utf-8")
 
-    # Route newly launched saved Profiles into the shared default-process worker
-    # host. A profile that is still running in an older :roleN process is returned
-    # to that process instead; it is never duplicated into worker mode.
+    # The branded Manager template may already be wired to the shared host.
+    # Accept that production template as-is, but retain a safe rewrite path for
+    # any clean upstream Manager source that still uses the legacy RoleSlot APIs.
     legacy_running = "SessionLaunchManager.isProfileRunning(requireContext(), profile)"
-    if manager_source.count(legacy_running) != 3:
+    host_running = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning"
+    legacy_running_count = manager_source.count(legacy_running)
+    if legacy_running_count == 3:
+        manager_source = manager_source.replace(legacy_running, host_running + "(requireContext(), profile)")
+    elif legacy_running_count == 0 and host_running in manager_source:
+        pass
+    else:
         raise RuntimeError(
-            "Expected the profile-card, Stop-dialog and Remove-dialog legacy-running checks before worker-host routing")
-    manager_source = manager_source.replace(
-        legacy_running,
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
-    )
-    manager_source = replace_once(
-        manager_source,
-        "SessionLaunchManager.openProfile(requireContext(), profile.id)",
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(requireContext(), profile.id)",
-        "Route Manager Launch/Return to the shared per-profile worker host",
-    )
+            "Manager must contain either three legacy running checks or the complete worker-host route")
 
-    stop_all_pattern = (
-        r"(?ms)    private void confirmStopAll\(\) \{.*?^    \}"
-    )
-    stop_all_replacement = """    private void confirmStopAll() {
+    legacy_open = "SessionLaunchManager.openProfile(requireContext(), profile.id)"
+    host_open = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.openProfile(requireContext(), profile.id)"
+    if legacy_open in manager_source:
+        manager_source = replace_once(
+            manager_source, legacy_open, host_open,
+            "Route Manager Launch/Return to the shared per-profile worker host")
+    elif host_open not in manager_source:
+        raise RuntimeError("Manager Launch/Return is not connected to the shared worker host")
+
+    legacy_stop = "SessionLaunchManager.stopProfile(requireContext(), profile.id);"
+    host_stop = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id);"
+    if legacy_stop in manager_source:
+        manager_source = replace_once(
+            manager_source, legacy_stop, host_stop,
+            "Route per-Profile Stop to its actual worker host or legacy RoleSlot")
+    elif host_stop not in manager_source:
+        raise RuntimeError("Manager Stop is not connected to the shared worker host")
+
+    stop_all_token = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopAllProfiles("
+    if stop_all_token not in manager_source:
+        stop_all_pattern = r"(?ms)    private void confirmStopAll\\(\\) \\{.*?^    \\}"
+        stop_all_replacement = """    private void confirmStopAll() {
         int active = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
             .runningCount(requireContext());
         if (active == 0) {
@@ -310,33 +324,31 @@ def apply(engine: pathlib.Path) -> None:
                 }, 900L);
             }).show();
     }"""
-    manager_source, stop_all_count = re.subn(
-        stop_all_pattern, stop_all_replacement, manager_source, count=1)
-    if stop_all_count != 1:
-        raise RuntimeError("Could not route Manager Stop all to shared workers and legacy RoleSlots")
-    manager_source = replace_once(
-        manager_source,
-        "SessionLaunchManager.stopProfile(requireContext(), profile.id);",
-        "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.stopProfile(requireContext(), profile.id);",
-        "Route per-Profile Stop to its actual worker host or legacy RoleSlot",
-    )
+        manager_source, stop_all_count = re.subn(
+            stop_all_pattern, stop_all_replacement, manager_source, count=1)
+        if stop_all_count != 1:
+            raise RuntimeError("Could not route Manager Stop all to shared workers and legacy RoleSlots")
+
     # Keep the host tab rail synchronized with the authoritative Manager DB.
     render_start = manager_source.index("private void renderProfiles()")
-    render_end = manager_source.find("\n    private ", render_start + 1)
+    render_end = manager_source.find("\\n    private ", render_start + 1)
     if render_end < 0:
         render_end = len(manager_source)
     render_method = manager_source[render_start:render_end]
     profile_query = (
-        "List<SessionAccountStore.Profile> profiles =\n"
+        "List<SessionAccountStore.Profile> profiles =\\n"
         "            SessionAccountStore.list(requireContext());"
     )
-    if render_method.count(profile_query) != 1:
-        raise RuntimeError("Manager renderProfiles() no longer has one authoritative Profile query")
-    render_method = render_method.replace(
-        profile_query,
-        profile_query + "\n        ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.syncSavedProfiles(requireContext());",
-        1)
-    manager_source = manager_source[:render_start] + render_method + manager_source[render_end:]
+    sync_token = "ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity.syncSavedProfiles(requireContext());"
+    if sync_token not in render_method:
+        if render_method.count(profile_query) != 1:
+            raise RuntimeError("Manager renderProfiles() no longer has one authoritative Profile query")
+        render_method = render_method.replace(
+            profile_query, profile_query + "\\n        " + sync_token, 1)
+        manager_source = manager_source[:render_start] + render_method + manager_source[render_end:]
+    elif render_method.count(sync_token) != 1:
+        raise RuntimeError("Manager must synchronize the authoritative Profile DB exactly once per render")
+
     manager.write_text(manager_source, encoding="utf-8")
 
     for token in (
