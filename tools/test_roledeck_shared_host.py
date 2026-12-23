@@ -132,8 +132,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
         self.assertIn("RoleDeckKeepAliveService.class), 0)", PROCESS_TEST)
         self.assertIn("keepAlive.processName", PROCESS_TEST)
-        self.assertIn("keepAlive.processName", PROCESS_TEST)
-        self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
+        self.assertIn('context.getPackageName() + ":role1"', PROCESS_TEST)
+        self.assertIn("RoleSlot1Activity.class", PROCESS_TEST)
+        self.assertNotIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
+        self.assertIn("AppClassLoader.setDataDir(gameDirectory);", FACTORY)
+        self.assertLess(
+            FACTORY.index("AppClassLoader.setDataDir(gameDirectory);"),
+            FACTORY.index("if (!microLoader.init())"),
+        )
 
 
 
