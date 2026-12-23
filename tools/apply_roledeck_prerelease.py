@@ -2682,22 +2682,42 @@ def main() -> int:
         "SessionLaunchManager.requestSessionHub(",
         "RoleSessionContext.getProfileId()",
         "Gravity.TOP | Gravity.START",
-        "All saved game Profiles and Multi-Role controls are managed there.",
-    ):
-        if token not in overlay_source:
-            raise RuntimeError(f"In-game Manager return control is incomplete: {token}")
-    for token in (
-        "SessionLaunchManager.openProfile(",
-        "SessionLaunchManager.requestNewProfile(",
+        "private HorizontalScrollView strip;",
+        "private LinearLayout tabs;",
         "SessionAccountStore.list(context)",
         "SessionAccountProvider.contentUri(context)",
+        "SessionLaunchManager.openProfile(context, profile.id)",
+        "private void rebuildTabs(",
+        "private void updateTabStates(",
+        "strip.bringToFront();",
+        "strip.setElevation(dp(18));",
+        "view.setClickable(true);",
+        "view.setMinHeight(dp(28));",
+        "view.setMinWidth(dp(60));",
+        "view.setTextSize(11);",
+        "tab.setText(profile.name);",
+        "Color.rgb(12, 145, 89)",
+        "Color.rgb(23, 37, 59)",
+        "keepSelectedTabVisible(tab);",
+        "All saved Profiles remain in the external Manager.",
+    ):
+        if token not in overlay_source:
+            raise RuntimeError(f"NRO-style in-game profile rail is incomplete: {token}")
+    refresh_start = overlay_source.index("    public void refresh() {")
+    refresh_end = overlay_source.index("    private void rebuildTabs(", refresh_start)
+    refresh_method = overlay_source[refresh_start:refresh_end]
+    if "tabs.removeAllViews()" in refresh_method:
+        raise RuntimeError("Profile status refresh must not detach live tab buttons")
+    if "updateTabStates(profiles)" not in refresh_method or "ids.equals(displayedProfileIds)" not in refresh_method:
+        raise RuntimeError("Stable profile-tab refresh is missing its in-place update path")
+    for token in (
+        "SessionLaunchManager.requestNewProfile(",
+        'chip("+ Add"',
         "profileTabs",
         "addTab",
-        "HorizontalScrollView",
     ):
         if token in overlay_source:
-            raise RuntimeError(
-                "Individual game screens must not duplicate Profile/Add controls: " + token)
+            raise RuntimeError("The game tab rail must not duplicate Profile/Add management: " + token)
     switcher_source = (java / "ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java").read_text(encoding="utf-8")
     if "FLAG_ACTIVITY_REORDER_TO_FRONT" not in switcher_source or "FLAG_ACTIVITY_NEW_TASK" not in switcher_source:
         raise RuntimeError("RoleDeck profile tab switching lost dedicated-task routing")
@@ -2739,8 +2759,8 @@ def main() -> int:
     print("PASS: user-started live sessions use a visible specialUse foreground notification")
     print("PASS: notification remains after task removal and reopens the RoleDeck Session Hub")
     print("PASS: RoleDeck adaptive and legacy launcher icons replace upstream JL/J2ME icons")
-    print("PASS: each game screen exposes only the Manager return control; Multi-Role Deck stays in Manager")
-    print("PASS: Manager Profile cards raise the exact dedicated RoleSlot task without relaunching the MIDlet")
+    print("PASS: each game screen keeps the NRO-style horizontal Profile tab rail beside the Manager button")
+    print("PASS: in-game Profile tabs and Manager cards raise the exact dedicated RoleSlot task without relaunching the MIDlet")
     print("PASS: Add Profile and Game Vault navigation preserve live MIDlets without pauseApp")
     print("PASS: MIDlet title, FPS, RAM and thermal telemetry share one redesigned toolbar row")
     print("PASS: the floating performance overlay is removed from the game canvas")
