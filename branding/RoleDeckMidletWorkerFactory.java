@@ -15,11 +15,12 @@ import javax.microedition.util.ContextHolder;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge;
 
 /**
- * Clean-room J2ME worker factory foundation.
+ * J2ME worker factory for one isolated RoleDeck Profile/Session tab.
  *
- * This class is child-loaded together with MIDP/J2ME runtime classes. It is not
- * wired to user-facing Launch until the ART and real-device acceptance gates
- * pass. The legacy process-lane path remains the supported fallback.
+ * This class is child-loaded together with MIDP/J2ME runtime classes. Each
+ * Session owns its MIDlet lifecycle, runtime state, Canvas and overlay View.
+ * Android host interaction crosses the boundary only through the parent-safe
+ * SessionWorkerBridge contract.
  */
 public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Factory {
     public RoleDeckMidletWorkerFactory() { }
