@@ -2075,12 +2075,15 @@ def main() -> int:
             raise RuntimeError(f"Worker bridge is missing the worker lifecycle callback: {token}")
     if 'bind.invoke(null, spec.profileId(), host)' in worker_bridge_source:
         raise RuntimeError("Worker bridge must not bind child lifecycle before the session runtime context is active")
-    lifecycle_bind = 'SessionWorkerLifecycle.bind(profileId(), host);'
-    if worker_factory_source.count(lifecycle_bind) != 1:
-        raise RuntimeError("Child worker factory must bind its lifecycle exactly once during worker initialization")
-    factory_initialize = worker_factory_source[worker_factory_source.index("public void initialize()"):]
-    if lifecycle_bind not in factory_initialize or factory_initialize.index(lifecycle_bind) > factory_initialize.index("new MicroLoader("):
-        raise RuntimeError("Child worker lifecycle must be bound inside initialize before MicroLoader construction")
+    if 'bindWorkerLifecycle();' not in worker_handle_source:
+        raise RuntimeError("SessionWorkerHandle must own one-time child lifecycle binding")
+    for token in ('"javax.microedition.shell.SessionWorkerLifecycle"',
+                  'lifecycle.getClassLoader() != workerLoader',
+                  'bind.invoke(null, profileId(), lifecycleHost)'):
+        if token not in worker_handle_source:
+            raise RuntimeError(f"SessionWorkerHandle lifecycle initialization is missing: {token}")
+    if 'SessionWorkerLifecycle.bind(profileId(), host);' in worker_factory_source:
+        raise RuntimeError("Child worker factories must not bind lifecycle independently of the parent handle")
     for token in (
         'public static void bind(',
         'public static boolean isWorkerMode()',
