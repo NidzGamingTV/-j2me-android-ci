@@ -2399,12 +2399,6 @@ def main() -> int:
                   "runtimeContext, () ->"):
         if token not in display_source:
             raise RuntimeError(f"Child Display surface bridge is missing: {token}")
-    for token in ("ProfileModel defaults = new ProfileModel(targetDirectory);",
-                  "ProfilesManager.saveConfig(defaults)",
-                  "Refusing to overwrite existing Profile files",
-                  "Default Profile game settings could not be created."):
-        if token not in host_activity_source:
-            raise RuntimeError(f"First-launch Profile configuration is missing: {token}")
     if "MicroActivity activity = ContextHolder.getActivity();" in display_source:
         raise RuntimeError("Child Display must not depend on the manifest MicroActivity type")
     for token in ("SessionWorkerLifecycle.updateTitle(title)",
@@ -2414,6 +2408,12 @@ def main() -> int:
             raise RuntimeError(f"Child Displayable host isolation is missing: {token}")
     host_activity_source = micro_activity.read_text(encoding="utf-8")
     for token in (
+    for token in ("ProfileModel defaults = new ProfileModel(targetDirectory);",
+                  "ProfilesManager.saveConfig(defaults)",
+                  "Refusing to overwrite existing Profile files",
+                  "Default Profile game settings could not be created."):
+        if token not in host_activity_source:
+            raise RuntimeError(f"First-launch Profile configuration is missing: {token}")
         "implements SessionWorkerHostController.HostCallbacks",
         "installWorkerHostController(",
         "command -> runOnUiThread(command)",
