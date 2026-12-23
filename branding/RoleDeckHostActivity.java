@@ -2,6 +2,7 @@ package ru.playsoftware.j2meloader.sessions;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.os.Build;
@@ -25,6 +26,10 @@ import androidx.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.json.JSONArray;
@@ -60,6 +65,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private static final String EXTRA_MIDLET_CLASS = "roledeck.host.midlet_class";
     private static final String EXTRA_PREPARE_ONLY = "roledeck.host.prepare_only";
     private static final String EXTRA_STOP_PROFILE_ID = "roledeck.host.stop_profile_id";
+    private static final String EXTRA_STOP_ALL_PROFILES = "roledeck.host.stop_all_profiles";
 
     private static final String SESSION_PREFS = "roledeck_cleanroom_tabs_v1";
     private static final String SESSION_TABS_KEY = "tabs";
@@ -126,12 +132,171 @@ public final class RoleDeckHostActivity extends MicroActivity {
         return profileId != null && LIVE_PROFILE_IDS.contains(profileId);
     }
 
+    /**
+     * Merge the authoritative Manager profile list into the host's lightweight
+     * tab metadata. Existing worker state, network options and selection are
+     * retained for matching IDs; deleted IDs are not resurrected.
+     */
+    public static void syncSavedProfiles(Context context) {
+        if (context == null) return;
+        SharedPreferences preferences = context.getSharedPreferences(
+            SESSION_PREFS, Context.MODE_PRIVATE);
+        JSONArray oldTabs;
+        try {
+            oldTabs = new JSONArray(preferences.getString(SESSION_TABS_KEY, "[]"));
+        } catch (JSONException failure) {
+            oldTabs = new JSONArray();
+        }
+
+        Map<String, JSONObject> existing = new HashMap<>();
+        for (int i = 0; i < oldTabs.length(); i++) {
+            JSONObject item = oldTabs.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("id", "");
+            if (!id.isEmpty()) existing.put(id, item);
+        }
+
+        JSONArray updated = new JSONArray();
+        String firstId = "";
+        try {
+            for (SessionAccountStore.Profile profile : SessionAccountStore.list(context)) {
+                if (profile == null || profile.id == null || profile.id.trim().isEmpty()) continue;
+                String id = profile.id;
+                if (firstId.isEmpty()) firstId = id;
+
+                JSONObject item = existing.remove(id);
+                if (item == null) item = new JSONObject();
+                item.put("id", id);
+                item.put("name", profile.name == null ? "Profile" : profile.name);
+                if (profile.hasGame() && profile.gamePath != null
+                        && !profile.gamePath.trim().isEmpty()) {
+                    item.put("gamePath", profile.gamePath);
+                    item.put("gameTitle", profile.gameName == null ? "Java Game" : profile.gameName);
+                } else {
+                    item.remove("gamePath");
+                    item.remove("gameTitle");
+                }
+                if (!item.has("networkMode")) item.put("networkMode", "DIRECT");
+                if (!item.has("proxyHost")) item.put("proxyHost", "");
+                if (!item.has("proxyPort")) item.put("proxyPort", 0);
+                if (!item.has("maxFps")) item.put("maxFps", 0);
+                if (!item.has("backgroundAllowed")) item.put("backgroundAllowed", false);
+                if (!item.has("state")) item.put("state", "ASSIGNED");
+                updated.put(item);
+            }
+        } catch (JSONException failure) {
+            throw new IllegalStateException("Unable to synchronize saved Profile tabs", failure);
+        }
+
+        String selected = preferences.getString(SESSION_SELECTED_KEY, "");
+        boolean selectionExists = false;
+        for (int i = 0; i < updated.length(); i++) {
+            JSONObject item = updated.optJSONObject(i);
+            if (item != null && selected.equals(item.optString("id", ""))) {
+                selectionExists = true;
+                break;
+            }
+        }
+        if (!selectionExists) selected = firstId;
+        preferences.edit()
+            .putString(SESSION_TABS_KEY, updated.toString())
+            .putString(SESSION_SELECTED_KEY, selected)
+            .commit();
+    }
+
+    /** Open a Profile in the shared worker host, preserving an older live RoleSlot. */
+    public static boolean openProfile(Context context, String profileId) {
+        if (context == null || profileId == null || profileId.trim().isEmpty()) return false;
+        SessionAccountStore.Profile profile = SessionAccountStore.get(context, profileId);
+        if (profile == null) {
+            Toast.makeText(context, "This saved Profile is no longer available.",
+                Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (!profile.hasGame() || profile.gamePath == null
+                || !new File(profile.gamePath).isDirectory()) {
+            Toast.makeText(context, "Assign a game to this Profile before launching it.",
+                Toast.LENGTH_LONG).show();
+            return false;
+        }
+
+        // A live legacy RoleSlot must not be duplicated into the shared worker
+        // host. Keep returning to that process until the user explicitly stops it.
+        if (!isProfileLive(profile.id)
+                && SessionLaunchManager.isProfileRunning(context, profile)) {
+            SessionLaunchManager.openProfile(context, profile.id);
+            return true;
+        }
+
+        syncSavedProfiles(context);
+        Intent intent = createSessionIntent(
+            context, profile.id, profile.gameName, profile.gamePath);
+        if (!(context instanceof android.app.Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        context.startActivity(intent);
+        return true;
+    }
+
+    public static boolean isProfileRunning(
+            Context context, SessionAccountStore.Profile profile) {
+        if (profile == null) return false;
+        return isProfileLive(profile.id)
+            || SessionLaunchManager.isProfileRunning(context, profile);
+    }
+
+    public static int runningCount(Context context) {
+        return liveWorkerCount() + SessionLaunchManager.runningCount(context);
+    }
+
+    /** Stop a worker in the host process or stop an older RoleSlot lane. */
+    public static void stopProfile(Context context, String profileId) {
+        if (context == null || profileId == null || profileId.trim().isEmpty()) return;
+        if (isProfileLive(profileId)) {
+            Intent intent = createStopSessionIntent(context, profileId);
+            if (!(context instanceof android.app.Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+            return;
+        }
+        SessionLaunchManager.stopProfile(context, profileId);
+    }
+
+    /** Stop every shared-host worker plus any still-running legacy RoleSlot lanes. */
+    public static void stopAllProfiles(
+            Context context, List<SessionAccountStore.Profile> profiles) {
+        if (context == null) return;
+        if (liveWorkerCount() > 0) {
+            Intent intent = createStopAllSessionIntent(context);
+            if (!(context instanceof android.app.Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+        }
+        if (profiles != null) {
+            for (SessionAccountStore.Profile profile : profiles) {
+                if (profile != null
+                        && SessionLaunchManager.isProfileRunning(context, profile)) {
+                    SessionLaunchManager.stopProfile(context, profile.id);
+                }
+            }
+        }
+    }
+
     public static Intent createStopSessionIntent(Context context, String profileId) {
         if (profileId == null || profileId.trim().isEmpty()) {
             throw new IllegalArgumentException("profileId is empty");
         }
         Intent intent = createHostIntent(context);
         intent.putExtra(EXTRA_STOP_PROFILE_ID, profileId);
+        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return intent;
+    }
+
+    public static Intent createStopAllSessionIntent(Context context) {
+        Intent intent = createHostIntent(context);
+        intent.putExtra(EXTRA_STOP_ALL_PROFILES, true);
         intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return intent;
     }
@@ -711,6 +876,27 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     private void processStopRequest(Intent intent) {
         if (intent == null) return;
+        if (intent.getBooleanExtra(EXTRA_STOP_ALL_PROFILES, false)) {
+            List<SessionWorkerManager.Snapshot> workers =
+                controller == null ? new ArrayList<>() : controller.snapshot();
+            int stopped = 0;
+            for (SessionWorkerManager.Snapshot worker : workers) {
+                if (worker == null || worker.profileId == null) continue;
+                try {
+                    stopProfileWorker(worker.profileId);
+                    stopped++;
+                } catch (RuntimeException failure) {
+                    SessionWorkerRecoveryStore.markFailed(
+                        this, worker.profileId, failure.getMessage());
+                }
+            }
+            statusView.setText("Stopped " + stopped + " shared worker session(s).");
+            showStopButton(false);
+            refreshSessionTabRail();
+            returnToManager();
+            return;
+        }
+
         String profileId = intent.getStringExtra(EXTRA_STOP_PROFILE_ID);
         if (profileId == null || profileId.trim().isEmpty()) return;
         currentProfileId = profileId;
