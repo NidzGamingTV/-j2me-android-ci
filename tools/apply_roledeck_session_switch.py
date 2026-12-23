@@ -151,6 +151,17 @@ def main() -> int:
         "Preserve live profile when opening Session Hub",
     )
 
+    # The built-in MIDlet options-menu route must not CLEAR_TOP the shared
+    # MainActivity task. CLEAR_TOP destroys every RoleSlot above MainActivity;
+    # each MicroActivity.onDestroy() calls MidletThread.destroyApp(), which
+    # kills that profile process. Reorder the existing Hub forward instead.
+    replace_once(
+        activity,
+        'hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);',
+        'hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);',
+        "Preserve every live RoleSlot when opening the Hub from the in-game menu",
+    )
+
     # Store a one-shot, short-lived lifecycle marker in each role process.
     replace_once(
         context,
@@ -224,6 +235,12 @@ def main() -> int:
         if f" {method}(" not in context_source:
             raise RuntimeError(f"RoleSessionContext is missing required method {method}")
 
+    activity_source = activity.read_text(encoding="utf-8")
+    if "hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP" in activity_source:
+        raise RuntimeError("Built-in Session Hub navigation still clears live RoleSlot activities")
+    if "hub.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT" not in activity_source:
+        raise RuntimeError("Built-in Session Hub navigation does not preserve the existing task stack")
+
     copy_template(
         root, templates, "SessionTaskSwitcher.java",
         "app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTaskSwitcher.java",
@@ -237,6 +254,8 @@ def main() -> int:
     print("PASS: existing profile tabs return to their live task without a new MIDlet launch")
     print("PASS: RoleSessionContext one-shot pause methods were injected and verified")
     print("PASS: intentional tab switches skip pauseApp/startApp; ordinary backgrounding still pauses")
+    print("PASS: built-in in-game Session Hub uses REORDER_TO_FRONT, never CLEAR_TOP, preserving every live RoleSlot")
+    print("PASS: minimizing/backgrounding a role does not finish its Activity; explicit Stop remains the only normal close")
     print("PASS: one visible MainActivity Recents card is retained; legacy lane tasks are hidden on Hub resume")
     print("PASS: four lifecycle tests added; existing profile storage and app ID remain unchanged")
     return 0

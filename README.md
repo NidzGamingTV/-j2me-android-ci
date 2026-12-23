@@ -87,6 +87,30 @@ A saved profile is a lightweight record and remains in the Session Hub even when
 - Every workflow run uploads a recovery bundle with source snapshot, build report, generated APK when successful, and SHA-256 manifest.
 - Push/manual runs also write an immutable source tag and persistent checkpoint. Pull-request runs upload artifacts without writing permanent checkpoint commits before merge.
 
+## Pending milestone test candidate
+
+The `feature/roledeck-pending-test-build` branch adds per-profile graphics/key configuration, process-local DIRECT/HTTP/SOCKS proxy selection for Java networking, and bounded input macros that require an explicit in-game action. The live-session ceiling remains twelve isolated Android processes; unbounded same-process J2ME runtime isolation is not claimed.
+
+See [the pending milestone status and device test checklist](docs/ROLEDECK_PENDING_MILESTONES.md) for scope, limitations, and validation steps. CI build success does not substitute for testing on a physical Android device.
+
+## Original RoleDeck Studio interface
+
+The per-game settings screen uses a RoleDeck-owned **Studio** interface rather than the upstream emulator's default presentation. It includes an original graphite/orchid/citrus visual system, a game identity header with live display/renderer/control summaries, horizontal category navigation, one-tap resolution/font/key-map shortcuts, a fixed Save & Play dock, and a collapsed advanced compatibility-properties panel. The existing rendering, audio, font, shader, touch, key mapping and virtual-keyboard controls remain backed by the same configuration model.
+
+The Studio screen is an original presentation layer; the Java ME compatibility runtime and its third-party notices remain separately attributed. CI build success does not replace physical-device testing.
+
+## RoleDeck Studio smart controls
+
+The Studio enhancement adds six user-facing renderer choices that map to the pinned runtime's real backends: Software, OpenGL ES, Hardware Window, Hardware Surface (API 23+, falls back to Window), Auto (API-aware), and Compatibility (Software). One-tap Balanced, Performance, Visual Quality and Compatibility presets update existing engine settings rather than inventing new rendering backends.
+
+Five additional virtual-control layouts are included: Compact D-pad, Arcade 4-button, Minimal controls, Numeric + action, and Split landscape. The original seven layouts and Custom editor remain available.
+
+External controller settings add a per-profile enable toggle and a 10–90% analog-stick deadzone; physical gamepad/dpad keys and joystick axes respect the toggle. An optional per-role monitor shows estimated render-request FPS, that role process's PSS RAM estimate, and Android thermal status; it pauses polling while the Activity is hidden.
+
+### Session lifecycle preservation
+
+Switching profile tabs and opening Session Hub from the in-game menu must reorder the existing RoleSlot/Hub activities, never clear them with `FLAG_ACTIVITY_CLEAR_TOP`. Clearing the shared task destroys each `MicroActivity`, which calls `MidletThread.destroyApp()` and ends that role process. The Session Hub menu route now uses `FLAG_ACTIVITY_REORDER_TO_FRONT`, and CI guards this invariant. Switching tabs preserves the same MIDlet instance without a new `startApp()` call. Normal Android Home/background still follows the J2ME `pauseApp()/resumeApp()` lifecycle; Android may reclaim a background process under severe memory pressure, so uninterrupted execution after OS reclamation is not guaranteed.
+
 ## Privacy and safety
 
 RoleDeck does not bundle game ROMs/JARs, account credentials, or personal save data. Imported local game archives are copied into the app's library; the source archive is not modified. Profile-specific RMS, private files, cache, and virtual filesystem data remain separated.
