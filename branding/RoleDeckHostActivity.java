@@ -180,7 +180,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         panel.setBackgroundColor(0xE60F172A);
 
         hostTitleView = new TextView(this);
-        hostTitleView.setText("ROLEDECK MULTI-ROLE");
+        hostTitleView.setText("PROFILE GAME");
         hostTitleView.setTextColor(Color.WHITE);
         hostTitleView.setTextSize(13);
         hostTitleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -221,7 +221,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         createSessionTabRail();
 
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle("RoleDeck Multi-Role");
+            getSupportActionBar().setTitle("RoleDeck Profile");
         }
     }
 
@@ -451,6 +451,23 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private void refreshSessionTabRail() {
         if (sessionTabRow == null) return;
         sessionTabRow.removeAllViews();
+
+        TextView managerTab = new TextView(this);
+        managerTab.setText("MANAGER");
+        managerTab.setTextColor(Color.WHITE);
+        managerTab.setTextSize(11);
+        managerTab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        managerTab.setGravity(Gravity.CENTER);
+        managerTab.setSingleLine(true);
+        managerTab.setPadding(dp(14), dp(9), dp(14), dp(9));
+        managerTab.setBackground(roundBackground(0xFF263748, 10));
+        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        managerParams.setMarginEnd(dp(7));
+        sessionTabRow.addView(managerTab, managerParams);
+        managerTab.setContentDescription("Open RoleDeck Manager and Multi-Role Deck");
+        managerTab.setOnClickListener(v -> returnToManager());
+
         JSONArray sessions = readSavedSessions();
         String savedSelection = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
             .getString(SESSION_SELECTED_KEY, "");
@@ -666,10 +683,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     private void showRunningSession(String profileId) {
-        hostTitleView.setText("LIVE SESSION HOST");
-        statusView.setText("PROFILE RUNNING  /  " + (currentGameTitle == null ? "Java Game" : currentGameTitle)
-            + "\\nProfile: " + profileId
-            + "\\nInactive sessions stay loaded while render and input focus follow the selected tab.");
+        hostTitleView.setText("PROFILE GAME");
+        statusView.setText((currentGameTitle == null ? "Java Game" : currentGameTitle)
+            + "\\nProfile: " + profileId);
         showStopButton(true);
         persistSelectedSession(profileId);
         refreshSessionTabRail();
@@ -683,8 +699,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
         if (controller == null || currentProfileId == null) return;
         try {
             stopProfileWorker(currentProfileId);
-            statusView.setText("Stop requested for Profile " + currentProfileId + ".");
-            hostTitleView.setText("ROLEDECK MULTI-ROLE");
+            statusView.setText("Profile " + currentProfileId + " stopped.");
+            hostTitleView.setText("PROFILE STOPPED");
             showStopButton(false);
             refreshSessionTabRail();
         } catch (RuntimeException failure) {
