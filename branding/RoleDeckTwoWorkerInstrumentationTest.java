@@ -49,7 +49,8 @@ import static org.junit.Assert.assertTrue;
 public final class RoleDeckTwoWorkerInstrumentationTest {
     private static final String FACTORY_CLASS =
         "javax.microedition.shell.RoleDeckMidletWorkerFactory";
-    private static final String MIDLET_CLASS = "test.worker.RoleDeckWorkerTestMidlet";
+    private static final String MIDLET_CLASS_A = "test.worker.RoleDeckWorkerTestMidlet";
+    private static final String MIDLET_CLASS_B = "test.worker.RoleDeckWorkerTestMidletB";
     private static final String CONFIG_FILE = "config.json";
     private static final String DESCRIPTOR_FILE = "converted.dex.conf";
 
@@ -78,8 +79,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             root = new File(target.getCacheDir(), "roledeck-two-worker-" + UUID.randomUUID());
             createRoot(root);
-            File gameA = createGameFixture(root, "game-a", testContext);
-            File gameB = createGameFixture(root, "game-b", testContext);
+            File gameA = createGameFixture(root, "game-a", testContext, MIDLET_CLASS_A);
+            File gameB = createGameFixture(root, "game-b", testContext, MIDLET_CLASS_B);
 
             // Session A uses the safe foreground-only default. Session B opts
             // into background play so the test verifies both lifecycle modes.
@@ -92,8 +93,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
             SessionWorkerClassLoader loaderA = createLoader(host, pathsA, nativeA);
             SessionWorkerClassLoader loaderB = createLoader(host, pathsB, nativeB);
-            SessionWorkerBridge.LaunchSpec specA = launchSpec(host, pathsA, nativeA);
-            SessionWorkerBridge.LaunchSpec specB = launchSpec(host, pathsB, nativeB);
+            SessionWorkerBridge.LaunchSpec specA = launchSpec(host, pathsA, nativeA, MIDLET_CLASS_A);
+            SessionWorkerBridge.LaunchSpec specB = launchSpec(host, pathsB, nativeB, MIDLET_CLASS_B);
 
             instrumentation.runOnMainSync(() -> {
                 try {
@@ -116,8 +117,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertNotSame("workers must use different ClassLoader instances",
                 workerLoaderA, workerLoaderB);
 
-            Class<?> midletA = loadedMidletClass(workerLoaderA);
-            Class<?> midletB = loadedMidletClass(workerLoaderB);
+            Class<?> midletA = loadedMidletClass(workerLoaderA, MIDLET_CLASS_A);
+            Class<?> midletB = loadedMidletClass(workerLoaderB, MIDLET_CLASS_B);
             assertNotSame("same MIDlet class name must resolve to distinct ART Class identities",
                 midletA, midletB);
             assertEquals("Session A runtime scope must be bound before startApp",
@@ -347,7 +348,8 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         }
     }
 
-    private static File createGameFixture(File root, String name, Context testContext)
+    private static File createGameFixture(
+            File root, String name, Context testContext, String mainClassName)
             throws Exception {
         File game = new File(new File(root, "converted"), name);
         assertTrue(game.mkdirs());
@@ -361,7 +363,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             + "MIDlet-Name: RoleDeck Worker Test\n"
             + "MIDlet-Vendor: RoleDeck CI\n"
             + "MIDlet-Version: 1.0\n"
-            + "MIDlet-1: Worker Test,,test.worker.RoleDeckWorkerTestMidlet\n";
+            + "MIDlet-1: " + name + ",," + mainClassName + "\n";
         File descriptorFile = new File(game, DESCRIPTOR_FILE);
         try (FileOutputStream output = new FileOutputStream(descriptorFile)) {
             output.write(descriptor.getBytes(StandardCharsets.UTF_8));
@@ -394,11 +396,11 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
     private static SessionWorkerBridge.LaunchSpec launchSpec(
             RoleDeckHostActivity host, SessionWorkerProfilePaths paths,
-            File workerNativeDirectory) throws Exception {
+            File workerNativeDirectory, String mainClassName) throws Exception {
         File optimized = paths.optimizedDirectory(host.getCodeCacheDir());
         return paths.launchSpec(
             FACTORY_CLASS,
-            MIDLET_CLASS,
+            mainClassName,
             optimized,
             workerNativeDirectory.getAbsolutePath());
     }
@@ -410,7 +412,9 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             ClassLoader loader = controller.workerClassLoader(profileId);
             if (loader != null) {
                 try {
-                    if (readStartCount(loadedMidletClass(loader)) > 0) return true;
+                    String mainClassName = "session-a".equals(profileId)
+                        ? MIDLET_CLASS_A : MIDLET_CLASS_B;
+                    if (readStartCount(loadedMidletClass(loader, mainClassName)) > 0) return true;
                 } catch (ClassNotFoundException | IllegalStateException ignored) {
                     // AppClassLoader is created by the MIDlet bootstrap thread.
                 }
@@ -420,7 +424,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         return false;
     }
 
-    private static Class<?> loadedMidletClass(ClassLoader workerLoader) throws Exception {
+    private static Class<?> loadedMidletClass(ClassLoader workerLoader, String mainClassName) throws Exception {
         Class<?> appLoaderType = Class.forName(
             "javax.microedition.shell.AppClassLoader", true, workerLoader);
         Method getInstance = appLoaderType.getMethod("getInstance");
@@ -433,7 +437,7 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         if (!(nested instanceof ClassLoader)) {
             throw new IllegalStateException("nested AppClassLoader is not ready");
         }
-        return Class.forName(MIDLET_CLASS, false, (ClassLoader) nested);
+        return Class.forName(mainClassName, false, (ClassLoader) nested);
     }
 
 
