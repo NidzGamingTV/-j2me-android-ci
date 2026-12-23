@@ -324,10 +324,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private File createWorkerNativeLibraryDirectory(
             SessionWorkerProfilePaths paths, String workerInstanceId) throws IOException {
         return SessionNativeLibraryStore.prepare(
-            new File(getApplicationInfo().nativeLibraryDir),
-            getCodeCacheDir(),
-            paths.profileId(),
-            workerInstanceId);
+            this, getCodeCacheDir(), paths.profileId(), workerInstanceId);
     }
 
     private SessionWorkerClassLoader createWorkerLoader(
