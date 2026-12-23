@@ -37,6 +37,8 @@ import javax.microedition.shell.MicroActivity;
 
 import ru.playsoftware.j2meloader.MainActivity;
 import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.config.ProfileModel;
+import ru.playsoftware.j2meloader.config.ProfilesManager;
 import ru.playsoftware.j2meloader.sessions.SessionWorkerBridge.LaunchSpec;
 
 /**
@@ -270,26 +272,33 @@ public final class RoleDeckHostActivity extends MicroActivity {
         File targetConfig = new File(targetDirectory, Config.MIDLET_CONFIG_FILE);
         if (targetConfig.isFile()) return;
 
-        File sharedDirectory = new File(
-            new File(Config.getConfigsDir()), paths.gameDirectory().getName());
-        File sharedConfig = new File(sharedDirectory, Config.MIDLET_CONFIG_FILE);
-        if (!sharedConfig.isFile()) {
-            throw new IOException(
-                "This game has no saved graphics/key configuration yet. "
-                + "Open its existing Profile setup once, then assign it to this Session.");
-        }
+        // Never overwrite or partially replace a Profile's existing settings.
         File[] existingSessionFiles = targetDirectory.listFiles();
         if (existingSessionFiles != null && existingSessionFiles.length > 0) {
             throw new IOException(
-                "Session settings are incomplete. Refusing to overwrite existing session files.");
+                "Profile settings are incomplete. Refusing to overwrite existing Profile files.");
         }
         if (!targetDirectory.isDirectory() && !targetDirectory.mkdirs()) {
-            throw new IOException("Unable to create this Session's private game settings folder.");
+            throw new IOException("Unable to create this Profile's private game settings folder.");
         }
-        ru.playsoftware.j2meloader.util.FileUtils.copyFiles(
-            sharedDirectory, targetDirectory, null);
+
+        // Reuse a saved game configuration when one exists. A newly imported
+        // game may not have a previous Profile config, so create a default
+        // config inside this Profile's own directory rather than blocking launch.
+        File sharedDirectory = new File(
+            new File(Config.getConfigsDir()), paths.gameDirectory().getName());
+        File sharedConfig = new File(sharedDirectory, Config.MIDLET_CONFIG_FILE);
+        if (sharedConfig.isFile()) {
+            ru.playsoftware.j2meloader.util.FileUtils.copyFiles(
+                sharedDirectory, targetDirectory, null);
+        } else {
+            ProfileModel defaults = new ProfileModel(targetDirectory);
+            if (!ProfilesManager.saveConfig(defaults)) {
+                throw new IOException("Default Profile game settings could not be created.");
+            }
+        }
         if (!targetConfig.isFile()) {
-            throw new IOException("Session game settings could not be initialized.");
+            throw new IOException("Profile game settings could not be initialized.");
         }
     }
 
