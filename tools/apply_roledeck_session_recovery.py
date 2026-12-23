@@ -318,11 +318,11 @@ def main() -> int:
     )
     replace_regex_once(
         hub,
-        r'        boolean running = ru\\.playsoftware\\.j2meloader\\.sessions\\.RoleDeckHostActivity\\.isProfileRunning\\(requireContext\\(\\), profile\\);\\n'
-        r'        String status;\\n'
-        r'        int statusColor;\\n'
-        r'        if \\(ru\\.playsoftware\\.j2meloader\\.sessions\\.RoleDeckHostActivity\\.isProfileLive\\(profile\\.id\\)\\) \\{.*?'
-        r'        identity\\.addView\\(text\\(status, 10, statusColor, true\\)\\);',
+        r'        boolean running = ru\.playsoftware\.j2meloader\.sessions\.RoleDeckHostActivity\.isProfileRunning\(requireContext\(\), profile\);\n'
+        r'        String status;\n'
+        r'        int statusColor;\n'
+        r'        if \(ru\.playsoftware\.j2meloader\.sessions\.RoleDeckHostActivity\.isProfileLive\(profile\.id\)\) \{.*?'
+        r'        identity\.addView\(text\(status, 10, statusColor, true\)\);',
         '''        boolean running = ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity
             .isProfileRunning(requireContext(), profile);
         String status;
