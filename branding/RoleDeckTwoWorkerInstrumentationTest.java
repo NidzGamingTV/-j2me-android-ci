@@ -3,6 +3,10 @@ package ru.playsoftware.j2meloader.sessions;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.os.SystemClock;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -10,6 +14,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -53,6 +59,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
         RoleDeckHostActivity host = null;
         File root = null;
+        SharedPreferences sessionPreferences = target.getSharedPreferences(
+            "roledeck_cleanroom_tabs_v1", Context.MODE_PRIVATE);
+        String previousSessions = sessionPreferences.getString("tabs", "[]");
+        String previousSelection = sessionPreferences.getString("selected", "");
         try {
             Intent hostIntent = RoleDeckHostActivity.createHostIntent(target);
             hostIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -128,6 +138,32 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertTrue("active MIDlet should publish an Android render surface",
                 awaitRenderSurface(controller));
 
+            // Exercise the actual in-host horizontal rail, not only its controller.
+            JSONArray savedSessions = new JSONArray();
+            savedSessions.put(sessionRecord("session-a", "Session A", gameA, false));
+            savedSessions.put(sessionRecord("session-b", "Session B", gameB, true));
+            sessionPreferences.edit()
+                .putString("tabs", savedSessions.toString())
+                .putString("selected", "session-a")
+                .commit();
+            instrumentation.runOnMainSync(() -> refreshHostSessionTabs(host));
+            instrumentation.runOnMainSync(() -> {
+                View tabB = findHostSessionTab(host, "Switch to Session B");
+                assertNotNull("Session B must be visible in the host tab rail", tabB);
+                assertTrue("Session B tab click was not handled", tabB.performClick());
+            });
+            assertEquals("session-b", controller.activeProfileId());
+            assertEquals(2, controller.workerCount());
+            assertEquals(hostPid, host.hostProcessIdForIntegrationTests());
+            instrumentation.runOnMainSync(() -> {
+                View tabA = findHostSessionTab(host, "Switch to Session A");
+                assertNotNull("Session A must remain in the host tab rail", tabA);
+                assertTrue("Session A tab click was not handled", tabA.performClick());
+            });
+            assertEquals("session-a", controller.activeProfileId());
+            assertEquals(2, controller.workerCount());
+            assertEquals(hostPid, host.hostProcessIdForIntegrationTests());
+
             instrumentation.runOnMainSync(controller::onHostPaused);
             Thread.sleep(250L);
             assertEquals("default foreground-only Session pauses when host is hidden",
@@ -168,6 +204,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertRmsIsolated(controller.workerClassLoader("session-b"),
                 loadedMidletClass(controller.workerClassLoader("session-b")));
         } finally {
+            sessionPreferences.edit()
+                .putString("tabs", previousSessions)
+                .putString("selected", previousSelection)
+                .commit();
             if (host != null) {
                 RoleDeckHostActivity finalHost = host;
                 instrumentation.runOnMainSync(() -> {
@@ -185,6 +225,49 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 Thread.sleep(250L);
                 deleteRecursively(root);
             }
+        }
+    }
+
+
+    private static JSONObject sessionRecord(
+            String id, String name, File game, boolean backgroundAllowed) throws Exception {
+        JSONObject item = new JSONObject();
+        item.put("id", id);
+        item.put("name", name);
+        item.put("gamePath", game.getAbsolutePath());
+        item.put("gameTitle", name);
+        item.put("networkMode", "DIRECT");
+        item.put("proxyHost", "");
+        item.put("proxyPort", 0);
+        item.put("maxFps", 0);
+        item.put("backgroundAllowed", backgroundAllowed);
+        return item;
+    }
+
+    private static void refreshHostSessionTabs(RoleDeckHostActivity host) {
+        try {
+            Method refresh = RoleDeckHostActivity.class.getDeclaredMethod(
+                "refreshSessionTabRail");
+            refresh.setAccessible(true);
+            refresh.invoke(host);
+        } catch (Exception failure) {
+            throw new AssertionError("Unable to refresh host Session tabs", failure);
+        }
+    }
+
+    private static View findHostSessionTab(RoleDeckHostActivity host, String description) {
+        try {
+            Field rowField = RoleDeckHostActivity.class.getDeclaredField("sessionTabRow");
+            rowField.setAccessible(true);
+            LinearLayout row = (LinearLayout) rowField.get(host);
+            if (row == null) return null;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (description.contentEquals(child.getContentDescription())) return child;
+            }
+            return null;
+        } catch (Exception failure) {
+            throw new AssertionError("Unable to inspect host Session rail", failure);
         }
     }
 
