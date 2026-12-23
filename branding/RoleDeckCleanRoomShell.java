@@ -139,7 +139,7 @@ public final class RoleDeckCleanRoomShell {
 
         TextView title = text("ROLEDECK", 20, WHITE, true);
         title.setLetterSpacing(0.12f);
-        TextView subtitle = text("SESSION HUB  /  CLEAN-ROOM PREVIEW", 10, MUTED, true);
+        TextView subtitle = text("MULTI-ROLE CONTROL  /  PROFILE MANAGER", 10, MUTED, true);
         subtitle.setPadding(0, dp(4), 0, 0);
         header.addView(title);
         header.addView(subtitle);
@@ -188,7 +188,6 @@ public final class RoleDeckCleanRoomShell {
 
     private void renderTabs() {
         tabItems.removeAllViews();
-        addTabChip("Manager", "", selectedId.isEmpty(), false);
         JSONArray tabs = readTabs();
         for (int i = 0; i < tabs.length(); i++) {
             JSONObject item = tabs.optJSONObject(i);
@@ -228,17 +227,10 @@ public final class RoleDeckCleanRoomShell {
         }
 
         chip.setOnClickListener(v -> {
-            if (id.isEmpty()) {
-                selectedId = "";
-                saveSelected();
-                renderTabs();
-                showManager();
-            } else {
-                selectedId = id;
-                saveSelected();
-                renderTabs();
-                showSession(id, label);
-            }
+            selectedId = id;
+            saveSelected();
+            renderTabs();
+            showSession(id, label);
         });
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -259,10 +251,10 @@ public final class RoleDeckCleanRoomShell {
 
         JSONArray profiles = readTabs();
         TextView eyebrow = text("ROLEDECK MULTI-ROLE CONTROL", 11, ACCENT, true);
-        TextView heading = text("Manage every Profile", 28, WHITE, true);
+        TextView heading = text("Manager", 28, WHITE, true);
         heading.setPadding(0, dp(10), 0, dp(8));
         TextView description = text(
-                "Each Profile tab owns its game assignment and runtime. Start, focus, or stop profiles here.",
+                "One tab equals one Profile. Select a Profile tab above to manage its assigned game and runtime.",
                 15, MUTED, false);
         description.setMaxWidth(dp(430));
         dashboard.addView(eyebrow);
@@ -273,24 +265,21 @@ public final class RoleDeckCleanRoomShell {
         stats.setOrientation(LinearLayout.HORIZONTAL);
         stats.setPadding(0, dp(22), 0, dp(18));
         stats.addView(statCard("PROFILES", String.valueOf(profiles.length())));
-        stats.addView(statCard("LIVE PROFILES",
-                String.valueOf(RoleDeckHostActivity.liveWorkerCount())));
+        stats.addView(statCard("LIVE", String.valueOf(RoleDeckHostActivity.liveWorkerCount())));
         dashboard.addView(stats);
 
-        dashboard.addView(text("PROFILE CONTROL", 10, MUTED, true));
-        if (profiles.length() == 0) {
-            TextView empty = text(
-                    "No Profiles yet. Use + ADD PROFILE above to create your first game workspace.",
-                    14, WHITE, false);
-            empty.setPadding(dp(15), dp(16), dp(15), dp(16));
-            empty.setBackground(round(0xFF1E293B, 14));
-            dashboard.addView(empty);
-        } else {
-            for (int i = 0; i < profiles.length(); i++) {
-                JSONObject profile = profiles.optJSONObject(i);
-                if (profile != null) addManagerProfileCard(profile, i + 1);
-            }
-        }
+        TextView controlTitle = text("MULTI-ROLE CONTROL", 10, MUTED, true);
+        controlTitle.setPadding(0, dp(8), 0, dp(8));
+        dashboard.addView(controlTitle);
+
+        TextView instruction = text(
+                profiles.length() == 0
+                    ? "No Profiles yet. Tap + ADD PROFILE above to create your first Profile."
+                    : "Tap a Profile tab above. That Profile's game assignment, Start/Focus, Stop and runtime settings will appear here. There is no second Profile list.",
+                14, WHITE, false);
+        instruction.setPadding(dp(15), dp(16), dp(15), dp(16));
+        instruction.setBackground(round(0xFF1E293B, 14));
+        dashboard.addView(instruction);
 
         TextView libraryButton = actionButton("OPEN GAME LIBRARY");
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
@@ -298,72 +287,6 @@ public final class RoleDeckCleanRoomShell {
         buttonParams.setMargins(0, dp(20), 0, 0);
         dashboard.addView(libraryButton, buttonParams);
         libraryButton.setOnClickListener(v -> showLibrary());
-
-        TextView note = text(
-                "The Profile tabs above this Manager are the same tabs shown over a running game. Switching to a live Profile changes focus; it does not create a duplicate game.",
-                12, MUTED, false);
-        note.setPadding(0, dp(18), 0, 0);
-        dashboard.addView(note);
-    }
-
-    private void addManagerProfileCard(JSONObject profile, int index) {
-        String id = profile.optString("id", "");
-        if (id.isEmpty()) return;
-        String name = profileName(profile.optString("name", ""), index);
-        String gameTitle = profile.optString("gameTitle", "");
-        String gamePath = profile.optString("gamePath", "");
-        boolean assigned = profile.optInt("gameId", -1) > 0 && !gamePath.trim().isEmpty();
-        boolean live = RoleDeckHostActivity.isProfileLive(id);
-        String state = live ? SessionWorkerRecoveryStore.RUNNING
-            : SessionWorkerRecoveryStore.reconcile(activity, id);
-
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(13), dp(12), dp(10), dp(12));
-        card.setBackground(round(0xFF1E293B, 13));
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardParams.setMargins(0, dp(9), 0, 0);
-        card.setLayoutParams(cardParams);
-
-        LinearLayout details = new LinearLayout(activity);
-        details.setOrientation(LinearLayout.VERTICAL);
-        details.setLayoutParams(new LinearLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        details.addView(text(name, 16, WHITE, true));
-        String gameLine = assigned ? gameTitle : "No game assigned";
-        details.addView(text(gameLine, 12, MUTED, false));
-        String stateLine = live ? "RUNNING  /  ACTIVE PROFILE"
-            : SessionWorkerRecoveryStore.INTERRUPTED.equals(state) ? "INTERRUPTED  /  READY TO RESUME"
-            : SessionWorkerRecoveryStore.FAILED.equals(state) ? "FAILED  /  RETRY AVAILABLE"
-            : assigned ? "ASSIGNED  /  NOT RUNNING" : "NEEDS GAME ASSIGNMENT";
-        details.addView(text(stateLine, 10, ACCENT, true));
-        card.addView(details);
-
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        actions.setGravity(Gravity.CENTER);
-        TextView open = actionButton(!assigned ? "ASSIGN" : live ? "FOCUS" : "START");
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-        actions.addView(open, actionParams);
-        open.setOnClickListener(v -> {
-            if (!assigned) {
-                showLibraryForSession(id);
-            } else {
-                startProfile(profile);
-            }
-        });
-        if (live) {
-            TextView stop = text("STOP", 10, Color.rgb(252, 165, 165), true);
-            stop.setGravity(Gravity.CENTER);
-            stop.setPadding(dp(10), dp(8), dp(10), dp(6));
-            stop.setOnClickListener(v -> stopProfile(id));
-            actions.addView(stop);
-        }
-        card.addView(actions);
-        dashboard.addView(card);
     }
 
     private void startProfile(JSONObject profile) {
@@ -490,6 +413,17 @@ public final class RoleDeckCleanRoomShell {
             openParams.setMargins(0, dp(16), 0, 0);
             dashboard.addView(openSession, openParams);
             openSession.setOnClickListener(v -> startProfile(session));
+        }
+
+        if (RoleDeckHostActivity.isProfileLive(id)) {
+            TextView stopButton = actionButton("STOP THIS PROFILE");
+            LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+            stopParams.setMargins(0, dp(9), 0, 0);
+            dashboard.addView(stopButton, stopParams);
+            stopButton.setBackground(round(0xFF7F1D1D, 12));
+            stopButton.setTextColor(Color.WHITE);
+            stopButton.setOnClickListener(v -> stopProfile(id));
         }
 
         TextView note = text(
