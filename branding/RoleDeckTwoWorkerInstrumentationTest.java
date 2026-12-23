@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.os.SystemClock;
@@ -135,6 +137,50 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertRmsIsolated(workerLoaderB, midletB);
             assertTrue("active MIDlet should publish an Android render surface",
                 awaitRenderSurface(controller));
+
+            // The selected worker alone must paint and receive input. The test
+            // MIDlet exposes a real Canvas so the assertion covers the worker
+            // runtime, EventQueue and the parent-safe input router together.
+            assertTrue("initial active worker did not paint",
+                awaitIntField(midletB, "paintCount", 1));
+            instrumentation.runOnMainSync(() -> {
+                controller.select("session-a");
+                assertTrue("focused worker did not accept key input",
+                    controller.dispatchKeyEvent(KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_DPAD_UP, 0, 0));
+                assertTrue("focused worker did not accept pointer input",
+                    controller.dispatchPointerEvent(MotionEvent.ACTION_DOWN,
+                        18f, 24f, 0, SystemClock.uptimeMillis()));
+            });
+            assertTrue("Session A did not receive routed key input",
+                awaitIntField(midletA, "keyPressCount", 1));
+            assertTrue("Session A did not receive routed pointer input",
+                awaitIntField(midletA, "pointerPressCount", 1));
+            assertTrue("selected Session A did not repaint",
+                awaitIntField(midletA, "paintCount", 1));
+            Thread.sleep(300L);
+            assertEquals("inactive Session B must not render over Session A",
+                1, readIntField(midletB, "paintCount"));
+
+            int sessionAPaints = readIntField(midletA, "paintCount");
+            instrumentation.runOnMainSync(() -> {
+                controller.select("session-b");
+                assertTrue("Session B key routing was not accepted",
+                    controller.dispatchKeyEvent(KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_DPAD_DOWN, 0, 0));
+                assertTrue("Session B pointer routing was not accepted",
+                    controller.dispatchPointerEvent(MotionEvent.ACTION_DOWN,
+                        32f, 41f, 0, SystemClock.uptimeMillis()));
+            });
+            assertTrue("Session B did not receive routed key input",
+                awaitIntField(midletB, "keyPressCount", 1));
+            assertTrue("Session B did not receive routed pointer input",
+                awaitIntField(midletB, "pointerPressCount", 1));
+            assertTrue("selected Session B did not repaint",
+                readIntField(midletB, "paintCount") > 1);
+            Thread.sleep(300L);
+            assertEquals("inactive Session A must not render over Session B",
+                sessionAPaints, readIntField(midletA, "paintCount"));
 
             // Exercise the actual in-host horizontal rail, not only its controller.
             JSONArray savedSessions = new JSONArray();
