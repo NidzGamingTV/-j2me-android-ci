@@ -1126,10 +1126,10 @@ def main() -> int:
 
     replace_once(
         mmapi_common_mk,
-        "LOCAL_MODULE := mmapi_common\\n",
-        "LOCAL_MODULE := mmapi_common\\n\\n"
-        "# PlayerListener.cpp uses try/catch to release JNI callback references safely.\\n"
-        "LOCAL_CPP_FEATURES += exceptions\\n",
+        "LOCAL_MODULE := mmapi_common\n",
+        "LOCAL_MODULE := mmapi_common\n\n"
+        "# PlayerListener.cpp uses try/catch to release JNI callback references safely.\n"
+        "LOCAL_CPP_FEATURES += exceptions\n",
         "Enable C++ exception support for the MMAPI callback cleanup module",
     )
 
