@@ -13,6 +13,7 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -25,6 +26,10 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.Set;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -56,6 +61,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
     private static final String WORKER_PREFS = "roledeck_worker_runtime";
     private static final String PREF_ENABLE_LIVE_WORKERS = "enable_experimental_workers";
+    private static final String SESSION_PREFS = "roledeck_cleanroom_tabs_v1";
+    private static final String SESSION_TABS_KEY = "tabs";
+    private static final String SESSION_SELECTED_KEY = "selected";
     private static final int MAX_LIVE_WORKERS = 8;
     private static final long DEFAULT_WORKER_PSS_KB = 128L * 1024L;
     private static final Set<String> LIVE_PROFILE_IDS = ConcurrentHashMap.newKeySet();
@@ -72,6 +80,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
     private TextView livePreviewButton;
     private TextView hostTitleView;
     private TextView managerButton;
+    private HorizontalScrollView sessionTabScroll;
+    private LinearLayout sessionTabRow;
     private String currentProfileId;
     private String currentGameDirectory;
     private String currentGameTitle;
@@ -226,6 +236,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM);
         binding.midletFrame.addView(panel, panelParams);
+        createSessionTabRail();
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("RoleDeck Session Host");
@@ -371,15 +382,19 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         if (controller.containsWorker(profileId)) {
             controller.select(profileId);
+            persistSelectedSession(profileId);
             showRunningSession(profileId);
+            refreshSessionTabRail();
             return;
         }
 
         if (!isLiveWorkerLaunchEnabled()) {
+            persistSelectedSession(profileId);
             statusView.setText(
                 currentGameTitle + " is assigned to this session.\n"
                 + "Live multi-session launch is locked until the worker and device "
                 + "acceptance tests are complete.");
+            refreshSessionTabRail();
             return;
         }
 
@@ -397,6 +412,164 @@ public final class RoleDeckHostActivity extends MicroActivity {
             statusView.setText("Unable to inspect " + currentGameTitle + ": "
                 + failure.getMessage());
         }
+        refreshSessionTabRail();
+    }
+
+
+    /**
+     * Horizontal NRO-style Session rail. Selecting a live tab changes only
+     * render/input focus inside the existing host Activity; it never starts
+     * another Android Activity or creates a replacement worker.
+     */
+    private void createSessionTabRail() {
+        sessionTabScroll = new HorizontalScrollView(this);
+        sessionTabScroll.setHorizontalScrollBarEnabled(false);
+        sessionTabScroll.setFillViewport(false);
+        sessionTabScroll.setClipToPadding(false);
+        sessionTabScroll.setPadding(dp(8), dp(7), dp(8), dp(7));
+        sessionTabScroll.setBackgroundColor(0xB80F172A);
+        sessionTabScroll.setElevation(dp(4));
+
+        sessionTabRow = new LinearLayout(this);
+        sessionTabRow.setOrientation(LinearLayout.HORIZONTAL);
+        sessionTabRow.setGravity(Gravity.CENTER_VERTICAL);
+        sessionTabRow.setClipChildren(false);
+        sessionTabRow.setClipToPadding(false);
+        sessionTabScroll.addView(sessionTabRow, new HorizontalScrollView.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP);
+        railParams.topMargin = dp(8);
+        binding.midletFrame.addView(sessionTabScroll, railParams);
+        refreshSessionTabRail();
+    }
+
+    private JSONArray readSavedSessions() {
+        String raw = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
+            .getString(SESSION_TABS_KEY, "[]");
+        try {
+            return new JSONArray(raw);
+        } catch (JSONException failure) {
+            return new JSONArray();
+        }
+    }
+
+    private JSONObject findSavedSession(String profileId) {
+        if (profileId == null) return null;
+        JSONArray sessions = readSavedSessions();
+        for (int i = 0; i < sessions.length(); i++) {
+            JSONObject item = sessions.optJSONObject(i);
+            if (item != null && profileId.equals(item.optString("id", ""))) return item;
+        }
+        return null;
+    }
+
+    private void persistSelectedSession(String profileId) {
+        getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
+            .putString(SESSION_SELECTED_KEY, profileId == null ? "" : profileId)
+            .apply();
+    }
+
+    private void refreshSessionTabRail() {
+        if (sessionTabRow == null) return;
+        sessionTabRow.removeAllViews();
+        JSONArray sessions = readSavedSessions();
+        String savedSelection = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
+            .getString(SESSION_SELECTED_KEY, "");
+        String focusedId = controller == null ? null : controller.activeProfileId();
+        String selectedId = focusedId == null ? savedSelection : focusedId;
+        TextView selectedTab = null;
+
+        for (int i = 0; i < sessions.length(); i++) {
+            JSONObject session = sessions.optJSONObject(i);
+            if (session == null) continue;
+            String id = session.optString("id", "");
+            if (id.isEmpty()) continue;
+
+            String name = session.optString("name", "Session " + (i + 1));
+            boolean loaded = controller != null && controller.containsWorker(id);
+            boolean active = id.equals(selectedId);
+            TextView tab = new TextView(this);
+            tab.setText((loaded ? "● " : "") + name);
+            tab.setTextColor(active ? INK : Color.WHITE);
+            tab.setTextSize(11);
+            tab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setPadding(dp(14), dp(9), dp(14), dp(9));
+            tab.setBackground(roundBackground(
+                active ? ACCENT : (loaded ? 0xFF1D4D50 : 0xFF263748), 10));
+            tab.setContentDescription("Switch to " + name);
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+            tabParams.setMarginEnd(dp(7));
+            sessionTabRow.addView(tab, tabParams);
+            tab.setOnClickListener(v -> openSavedSession(id));
+            if (active) selectedTab = tab;
+        }
+
+        TextView managerTab = new TextView(this);
+        managerTab.setText("MANAGER  +");
+        managerTab.setTextColor(Color.WHITE);
+        managerTab.setTextSize(10);
+        managerTab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        managerTab.setGravity(Gravity.CENTER);
+        managerTab.setPadding(dp(12), dp(9), dp(12), dp(9));
+        managerTab.setBackground(roundBackground(0xFF334155, 10));
+        LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        sessionTabRow.addView(managerTab, managerParams);
+        managerTab.setOnClickListener(v -> returnToManager());
+
+        if (selectedTab != null) {
+            TextView target = selectedTab;
+            sessionTabScroll.post(() -> sessionTabScroll.smoothScrollTo(
+                Math.max(0, target.getLeft() - dp(18)), 0));
+        }
+    }
+
+    private void openSavedSession(String profileId) {
+        JSONObject session = findSavedSession(profileId);
+        if (session == null) {
+            statusView.setText("This saved Session is no longer available.");
+            refreshSessionTabRail();
+            return;
+        }
+
+        currentProfileId = profileId;
+        currentGameDirectory = session.optString("gamePath", "");
+        currentGameTitle = session.optString("gameTitle", "Java Game");
+        currentNetworkMode = session.optString("networkMode", "DIRECT");
+        currentProxyHost = session.optString("proxyHost", "");
+        currentProxyPort = session.optInt("proxyPort", 0);
+        currentMaxFps = session.optInt("maxFps", 0);
+        currentBackgroundAllowed = session.optBoolean("backgroundAllowed", false);
+        persistSelectedSession(profileId);
+
+        if (controller != null && controller.containsWorker(profileId)) {
+            // The worker remains registered in the same host process. Only its
+            // selected render surface and input focus change here.
+            controller.select(profileId);
+            showRunningSession(profileId);
+            refreshSessionTabRail();
+            return;
+        }
+
+        if (currentGameDirectory == null || currentGameDirectory.trim().isEmpty()) {
+            statusView.setText(session.optString("name", "Session")
+                + " has no game assigned. Open Manager to assign one.");
+            showStopButton(false);
+            refreshSessionTabRail();
+            return;
+        }
+
+        processSessionRequest(createSessionIntent(
+            this, profileId, currentGameTitle, currentGameDirectory,
+            currentNetworkMode, currentProxyHost, currentProxyPort,
+            currentMaxFps, currentBackgroundAllowed));
+        refreshSessionTabRail();
     }
 
     private void updateLivePreviewButton() {
@@ -499,8 +672,10 @@ public final class RoleDeckHostActivity extends MicroActivity {
                 controller.createAndRegisterWorker(workerLoader, spec);
                 controller.select(profileId);
                 SessionWorkerRecoveryStore.markRunning(this, profileId);
+                persistSelectedSession(profileId);
                 RoleDeckKeepAliveService.ensureStarted(this);
                 showRunningSession(profileId);
+                refreshSessionTabRail();
             } catch (Exception failure) {
                 SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
                 if (controller.containsWorker(profileId)) {
@@ -519,6 +694,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             SessionWorkerRecoveryStore.markFailed(this, profileId, failure.getMessage());
             statusView.setText("Unable to start " + gameTitle + ": " + failure.getMessage());
         }
+        refreshSessionTabRail();
     }
 
     private SessionWorkerAdmissionPolicy.Decision evaluateAdmission() {
@@ -560,6 +736,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
             + "\\nSession: " + profileId
             + "\\nInactive sessions stay loaded while render and input focus follow the selected tab.");
         showStopButton(true);
+        persistSelectedSession(profileId);
+        refreshSessionTabRail();
     }
 
     private void showStopButton(boolean visible) {
@@ -577,6 +755,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             statusView.setText("Stop requested for session " + currentProfileId + ".");
             hostTitleView.setText("ROLEDECK SESSION HOST");
             showStopButton(false);
+            refreshSessionTabRail();
         } catch (RuntimeException failure) {
             SessionWorkerRecoveryStore.markFailed(this, currentProfileId, failure.getMessage());
             statusView.setText("Unable to stop session: " + failure.getMessage());
@@ -591,6 +770,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
             statusView.setText("Session stopped: " + profileId);
             showStopButton(false);
         }
+        refreshSessionTabRail();
     }
 
     private void processExplicitPrepareRequest(Intent intent) {
@@ -630,6 +810,13 @@ public final class RoleDeckHostActivity extends MicroActivity {
         processSessionRequest(intent);
         processExplicitPrepareRequest(intent);
         clearOneShotRequestExtras();
+        refreshSessionTabRail();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refreshSessionTabRail();
     }
 
     @Override
