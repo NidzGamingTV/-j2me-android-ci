@@ -15,6 +15,21 @@ RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(en
 
 
 class SharedProcessHostContractTest(unittest.TestCase):
+
+    def test_in_host_session_rail_switches_live_workers_without_relaunching(self):
+        self.assertIn("HorizontalScrollView", HOST)
+        self.assertIn("createSessionTabRail()", HOST)
+        self.assertIn("refreshSessionTabRail()", HOST)
+        self.assertIn("openSavedSession(id)", HOST)
+        self.assertIn("controller.containsWorker(profileId)", HOST)
+        self.assertIn("controller.select(profileId)", HOST)
+        self.assertIn("The worker remains registered in the same host process", HOST)
+        self.assertIn("SESSION_PREFS = \\"roledeck_cleanroom_tabs_v1\\"", HOST)
+        self.assertIn("SESSION_TABS_KEY = \\"tabs\\"", HOST)
+        self.assertIn("SESSION_SELECTED_KEY = \\"selected\\"", HOST)
+        self.assertIn("public void onResume()", HOST)
+        self.assertIn("returnToManager()", HOST)
+
     def test_host_installs_controller_without_auto_launching(self):
         self.assertIn("extends MicroActivity", HOST)
         self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
