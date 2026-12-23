@@ -239,9 +239,9 @@ def main() -> int:
     )
     replace_once(
         hub,
-        'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
-        'profilesHeader.addView(text("YOUR PROFILES · NO TAB LIMIT", 11, WHITE, true),',
-        "Make the unlimited profile deck explicit",
+        'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),',
+        'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
+        "Make the Manager Multi-Role Deck explicit",
     )
     replace_once(
         hub,
