@@ -16,6 +16,7 @@ TABS = (ROOT / "branding" / "SessionTabsOverlay.java").read_text(encoding="utf-8
 PROFILE_PATCHER = (ROOT / "tools" / "apply_roledeck_profile_ui.py").read_text(encoding="utf-8")
 CLEANROOM_PATCHER = (ROOT / "tools" / "apply_roledeck_cleanroom_shell.py").read_text(encoding="utf-8")
 RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
+RECOVERY_PATCHER = (ROOT / "tools" / "apply_roledeck_session_recovery.py").read_text(encoding="utf-8")
 HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf-8")
 TWO_WORKER = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
 
@@ -108,6 +109,23 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("SessionAccountStore.list(context)", HOST)
         self.assertIn("Profile settings are incomplete", HOST)
         self.assertIn("RoleDeckHostActivity.openProfile(requireContext(), profile.id)", CLEANROOM_PATCHER)
+
+
+    def test_session_recovery_preserves_worker_and_legacy_profile_states(self):
+        for token in (
+            "RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
+            "RoleDeckHostActivity.isProfileLive(profile.id)",
+            'status = "RUNNING  •  WORKER";',
+            'status = "RUNNING  •  LEGACY LANE " + profile.lane;',
+            "SessionAccountStore.STATE_INTERRUPTED.equals(profile.sessionState)",
+            "SessionAccountStore.STATE_STARTING.equals(profile.sessionState)",
+            "INTERRUPTED  •  LAST SAVE PRESERVED",
+            "STARTING SESSION…",
+            'launchCaption = SessionAccountStore.STATE_INTERRUPTED.equals(profile.sessionState) ? "Resume" : "Launch"',
+        ):
+            self.assertIn(token, RECOVERY_PATCHER)
+        self.assertIn("Display Interrupted and Starting profile states", RECOVERY_PATCHER)
+
 
     def test_two_real_midlets_are_exercised_on_android_art(self):
         for token in (
