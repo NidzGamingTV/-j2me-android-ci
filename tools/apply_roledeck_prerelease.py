@@ -956,9 +956,8 @@ def main() -> int:
         '\t\t\t\t\t\t\t\t|| activity.isFinishing() || activity.isDestroyed()) {\n'
         '\t\t\t\t\t\t\treturn;\n'
         '\t\t\t\t\t\t}\n'
-        '\t\t\t\t\t\tDisplayable selected = current;\n'
         '\t\t\t\t\t\tjavax.microedition.shell.SessionWorkerLifecycle.publishRenderSurface(\n'
-        '\t\t\t\t\t\t\tselected == null ? null : selected.getDisplayableView());\n'
+        '\t\t\t\t\t\t\tcurrent == null ? null : current.getDisplayableView());\n'
         '\t\t\t\t\t}));',
         "Drop stale Session render callbacks after host Activity teardown",
     )
