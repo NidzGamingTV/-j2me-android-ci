@@ -49,8 +49,8 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("SessionAccountStore.list(requireContext())", MANAGER)
         self.assertIn("for (SessionAccountStore.Profile profile : profiles)", MANAGER)
         self.assertIn("profileCount.setText(profiles.size() + \" SAVED\")", MANAGER)
-        self.assertIn("Manager must not contain a nested Profile tab strip", PROFILE_PATCHER)
-        self.assertIn("complete saved Profile list", PROFILE_PATCHER)
+        self.assertIn("MULTI-ROLE DECK", PROFILE_PATCHER)
+        self.assertIn("complete saved Profile list", CLEANROOM_PATCHER)
 
     def test_only_live_game_window_has_sibling_manager_and_profile_tabs(self):
         self.assertIn('managerTab = chip("Manager"', TABS)
@@ -137,8 +137,8 @@ private View buildProfileCard(SessionAccountStore.Profile profile) { return card
         self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", normalized)
 
     def test_old_clean_room_shell_is_removed_not_reinstalled(self):
-        self.assertIn(r"RoleDeckCleanRoomShell\\.attach\\(this\\)", CLEANROOM_PATCHER)
-        self.assertIn(r"RoleDeckCleanRoomShell\\.trySelectGame\\(", CLEANROOM_PATCHER)
+        self.assertIn(r"RoleDeckCleanRoomShell\.attach\(this\)", CLEANROOM_PATCHER)
+        self.assertIn(r"RoleDeckCleanRoomShell\.trySelectGame\(", CLEANROOM_PATCHER)
         self.assertIn("cleanroom.unlink()", CLEANROOM_PATCHER)
         self.assertIn("MainActivity still installs the duplicate Manager/Profile shell", CLEANROOM_PATCHER)
         self.assertNotIn("RoleDeckCleanRoomShell.attach(this)", RUNTIME_PATCHER)
