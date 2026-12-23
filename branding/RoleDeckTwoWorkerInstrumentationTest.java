@@ -120,6 +120,27 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             Class<?> midletB = loadedMidletClass(workerLoaderB);
             assertNotSame("same MIDlet class name must resolve to distinct ART Class identities",
                 midletA, midletB);
+            assertEquals("Session A runtime scope must be bound before startApp",
+                "session-a", readStringField(midletA, "runtimeProfileId"));
+            assertEquals("Session B runtime scope must be bound before startApp",
+                "session-b", readStringField(midletB, "runtimeProfileId"));
+            assertNotEquals("worker internal file-system roots must differ",
+                readStringField(midletA, "runtimeFsInternal"),
+                readStringField(midletB, "runtimeFsInternal"));
+            assertNotEquals("worker external file-system roots must differ",
+                readStringField(midletA, "runtimeFsExternal"),
+                readStringField(midletB, "runtimeFsExternal"));
+            assertEquals(null, readStringField(midletA, "workerPropertyFailure"));
+            assertEquals(null, readStringField(midletB, "workerPropertyFailure"));
+            String propertyA = readStringField(midletA, "workerPropertyMarker");
+            String propertyB = readStringField(midletB, "workerPropertyMarker");
+            assertNotNull(propertyA);
+            assertNotNull(propertyB);
+            assertNotEquals("worker property overlays must be classloader-local", propertyA, propertyB);
+            assertEquals(propertyA, readStringField(midletA, "workerPropertyReadback"));
+            assertEquals(propertyB, readStringField(midletB, "workerPropertyReadback"));
+            assertEquals("worker property must not leak into process-global Java properties",
+                null, System.getProperty("roledeck.worker.isolation.marker"));
             assertEquals(1, readStartCount(midletA));
             assertEquals(1, readStartCount(midletB));
             assertEquals(1, readIntField(midletA, "midiReadyCount"));
