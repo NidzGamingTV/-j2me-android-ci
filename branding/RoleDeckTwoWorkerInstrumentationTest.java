@@ -125,6 +125,17 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 midletA.getClassLoader(), midletB.getClassLoader());
             assertNotSame("different MIDlet entry classes must have distinct ART Class identities",
                 midletA, midletB);
+            Class<?> configA = Class.forName(
+                "ru.playsoftware.j2meloader.config.Config", false, midletA.getClassLoader());
+            Class<?> configB = Class.forName(
+                "ru.playsoftware.j2meloader.config.Config", false, midletB.getClassLoader());
+            assertNotSame("MIDlet A and B must resolve different Config class identities",
+                configA, configB);
+            assertSame(workerLoaderA, configA.getClassLoader());
+            assertSame(workerLoaderB, configB.getClassLoader());
+            Class<?> hostConfig = Class.forName(
+                "ru.playsoftware.j2meloader.config.Config", false, host.getClassLoader());
+            assertNotSame("host Config must remain separate from worker Config", hostConfig, configA);
             assertEquals("Session A runtime scope must be bound before startApp",
                 "session-a", readStringField(midletA, "runtimeProfileId"));
             assertEquals("Session B runtime scope must be bound before startApp",
