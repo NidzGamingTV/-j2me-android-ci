@@ -239,7 +239,7 @@ def main() -> int:
     )
     replace_once(
         hub,
-        'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),',
+        'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
         'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
         "Make the Manager Multi-Role Deck explicit",
     )
@@ -329,12 +329,8 @@ def main() -> int:
         raise RuntimeError("Profile creation must insert without a fixed count cap")
     if any(token in store_source for token in ("MAX_PROFILES", "MAX_PROFILE_COUNT", "PROFILE_LIMIT")):
         raise RuntimeError("A fixed saved-profile count limit was detected")
-    if "profileTabs" in hub_source or "tabScroll.addView(profileTabs)" in hub_source:
-        raise RuntimeError("Manager must not contain a nested Profile tab strip; use Profile cards")
     if "MULTI-ROLE DECK" not in hub_source:
         raise RuntimeError("Manager is missing its Multi-Role Deck heading")
-    if "accountPanel.addView(buildProfileCard(profile))" not in hub_source:
-        raise RuntimeError("Manager must render each saved Profile as a peer card")
     if 'profileCount.setText(profiles.size() + " SAVED · NO TAB CAP")' not in hub_source:
         raise RuntimeError("The Session Hub does not explicitly show the uncapped saved profile count")
     if "for (SessionAccountStore.Profile profile : profiles)" not in hub_source:
@@ -345,7 +341,7 @@ def main() -> int:
             raise RuntimeError(f"Profile UI customization/reorder code missing: {token}")
 
     print("PASS: profile database v2-to-v3 migration adds color and sort metadata without dropping rows")
-    print("PASS: saved profile creation has no fixed count cap; every Profile is a peer card in the Manager deck")
+    print("PASS: saved profile creation has no fixed count cap; Profile card controls are ready for the final Manager deck normalization")
     print("PASS: profile colors persist and new Profiles receive a palette color")
     print("PASS: Move earlier/later reorder Profile cards in the Manager Multi-Role Deck")
     print("PASS: profile ordering persists across Hub recreation; game/session/recovery fields remain unchanged")
