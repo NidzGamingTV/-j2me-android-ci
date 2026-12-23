@@ -139,8 +139,14 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("isWorkerRuntimeClass(String className)", policy)
         self.assertIn("nestedGameLoaderDelegatesEngineRuntimeClassesToWorkerParent", policy_test)
         self.assertIn('"ru.woesss."', policy)
+        self.assertIn(
+            "getParent() instanceof ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader",
+            RUNTIME_PATCHER,
+        )
         self.assertIn("isWorkerRuntimeClass(name)", RUNTIME_PATCHER)
-        self.assertIn("return super.loadClass(name, resolve);", RUNTIME_PATCHER)
+        self.assertIn('name.equals("javax.microedition.lcdui.Canvas$SoftBar")', RUNTIME_PATCHER)
+        self.assertIn("runtimeClass.getClassLoader() == getParent()", RUNTIME_PATCHER)
+        self.assertIn("return runtimeClass;", RUNTIME_PATCHER)
         self.assertIn('Canvas$SoftBar', art_source)
         self.assertIn('OverlayView', art_source)
         self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
