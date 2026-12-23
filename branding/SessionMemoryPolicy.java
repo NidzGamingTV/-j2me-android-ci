@@ -81,8 +81,18 @@ public final class SessionMemoryPolicy {
                                                 boolean lowRamPriority) {
         if (averageSessionPssKb <= 0L) return 256L;
 
-        long measuredMb = Math.max(1L, (averageSessionPssKb + 1023L) / 1024L);
+        // Divide before rounding so Long.MAX_VALUE cannot overflow on +1023.
+        long measuredMb = averageSessionPssKb / 1024L;
+        if (averageSessionPssKb % 1024L != 0L) measuredMb++;
+        measuredMb = Math.max(1L, measuredMb);
+
         long multiplier = lowRamPriority ? 3L : 2L;
+        // Saturate before multiplying. PSS is supplied by Android and must never
+        // wrap a very large/invalid value into a negative projected cost.
+        long saturationThreshold =
+            (MAX_PROJECTED_SESSION_MB + multiplier - 1L) / multiplier;
+        if (measuredMb >= saturationThreshold) return MAX_PROJECTED_SESSION_MB;
+
         long projected = measuredMb * multiplier;
         return Math.max(MIN_PROJECTED_SESSION_MB,
             Math.min(MAX_PROJECTED_SESSION_MB, projected));

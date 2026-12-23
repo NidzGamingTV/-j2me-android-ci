@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Static checks for the default-process RoleDeck host integration."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST = (ROOT / "branding" / "RoleDeckHostActivity.java").read_text(encoding="utf-8")
+PROCESS_TEST = (ROOT / "branding" / "RoleDeckHostProcessManifestTest.java").read_text(encoding="utf-8")
+PATCHER = (ROOT / "tools" / "apply_roledeck_shared_host.py").read_text(encoding="utf-8")
+FACTORY = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+BRIDGE = (ROOT / "branding" / "SessionWorkerBridge.java").read_text(encoding="utf-8")
+NATIVE_STORE = (ROOT / "branding" / "SessionNativeLibraryStore.java").read_text(encoding="utf-8")
+NETWORK_PROXY = (ROOT / "branding" / "SessionNetworkProxy.java").read_text(encoding="utf-8")
+RUNTIME_PATCHER = (ROOT / "tools" / "apply_roledeck_prerelease.py").read_text(encoding="utf-8")
+
+
+class SharedProcessHostContractTest(unittest.TestCase):
+
+    def test_in_host_session_rail_switches_live_workers_without_relaunching(self):
+        self.assertIn("HorizontalScrollView", HOST)
+        self.assertIn("createSessionTabRail()", HOST)
+        self.assertIn("refreshSessionTabRail()", HOST)
+        self.assertIn("openSavedSession(id)", HOST)
+        self.assertIn("controller.containsWorker(profileId)", HOST)
+        self.assertIn("controller.select(profileId)", HOST)
+        self.assertIn("The worker remains registered in the same host process", HOST)
+        self.assertIn('SESSION_PREFS = "roledeck_cleanroom_tabs_v1"', HOST)
+        self.assertIn('SESSION_TABS_KEY = "tabs"', HOST)
+        self.assertIn('SESSION_SELECTED_KEY = "selected"', HOST)
+        open_saved = HOST[HOST.index("private void openSavedSession("):HOST.index("private void updateLivePreviewButton()")]
+        self.assertIn("controller.select(profileId)", open_saved)
+        self.assertNotIn("startActivity(", open_saved)
+        self.assertNotIn("finish()", open_saved)
+        self.assertIn("processSessionRequest(createSessionIntent(", open_saved)
+        self.assertIn("public void onResume()", HOST)
+        self.assertIn("returnToManager()", HOST)
+
+    def test_host_installs_controller_without_auto_launching(self):
+        self.assertIn("extends MicroActivity", HOST)
+        self.assertIn("installWorkerHostController(new SessionWorkerManager())", HOST)
+        self.assertIn("Shared-process host initialized", HOST)
+        self.assertIn("Live multi-session launch is locked", HOST)
+        self.assertIn("Live worker launch remains disabled until Android ART and ", HOST)
+        self.assertIn(".getBoolean(PREF_ENABLE_LIVE_WORKERS, false)", HOST)
+        self.assertIn("createAndRegisterWorker(workerLoader, spec)", HOST)
+        self.assertIn("SessionWorkerAdmissionPolicy.evaluate(", HOST)
+        self.assertIn("toggleLiveWorkerPreview()", HOST)
+        self.assertIn("BuildConfig.DEBUG ? View.VISIBLE : View.GONE", HOST)
+        self.assertIn("putBoolean(PREF_ENABLE_LIVE_WORKERS, enabled)", HOST)
+        self.assertNotIn("processSessionRequest(getIntent())", HOST)
+        self.assertIn("clearOneShotRequestExtras()", HOST)
+        self.assertIn("retryCurrentSessionExplicitly()", HOST)
+        self.assertIn("if (savedInstanceState == null)", HOST)
+        self.assertIn("controller.select(profileId)", HOST)
+        self.assertIn("seedSessionConfig(paths)", HOST)
+        self.assertIn("FileUtils.copyFiles(", HOST)
+        self.assertIn("binding.midletFrame.addView(panel, panelParams)", HOST)
+        self.assertIn("controllerForIntegrationTests()", HOST)
+        self.assertIn("hostProcessIdForIntegrationTests()", HOST)
+        self.assertIn("if (targetConfig.isFile()) return;", HOST)
+        self.assertIn("existingSessionFiles.length > 0", HOST)
+        self.assertIn("Refusing to overwrite existing session files", HOST)
+        self.assertIn("if (count == 1)", HOST)
+        self.assertIn("startWorker(profileId, gameDirectory, gameTitle, midlets[0]);", HOST)
+        self.assertIn("prepareWorkerLaunch(paths, mainClassName, workerNativeDirectory)", HOST)
+        self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", HOST)
+        self.assertIn("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST)
+        self.assertLess(
+            HOST.index("seedSessionConfig(paths);", HOST.index("private void startWorker(")),
+            HOST.index("createWorkerNativeLibraryDirectory(paths, workerInstanceId)", HOST.index("private void startWorker(")),
+        )
+        self.assertIn("native library root is not a direct non-symlink child of the application code cache", NATIVE_STORE)
+        self.assertIn("File instanceDirectory = requireCanonicalChild(", NATIVE_STORE)
+        self.assertIn("File workerDirectory = requireCanonicalChild(", NATIVE_STORE)
+        self.assertIn("createSessionIntent(", HOST)
+        self.assertIn("controllerForIntegrationTests()", HOST)
+        self.assertIn("hostProcessIdForIntegrationTests()", HOST)
+        self.assertIn("listMidlets", FACTORY)
+        self.assertIn("Read MIDlet descriptor entries without initializing Display", FACTORY)
+        self.assertIn('listMidlets",', HOST)
+        self.assertIn("SessionRuntimeContext.class", HOST)
+        self.assertIn("paths.runtimeContext()", HOST)
+        self.assertIn("SessionRuntimeScope.call(", FACTORY)
+        self.assertIn("runtimeContext, () ->", FACTORY)
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId, host)", FACTORY)
+        self.assertIn("select a MIDlet class before preparing the worker", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.add(profileId)", HOST)
+        self.assertIn("controller.containsWorker(profileId)", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.remove(currentProfileId)", HOST)
+        self.assertIn("RoleDeckKeepAliveService.refresh(this)", HOST)
+        self.assertIn("LIVE_PROFILE_IDS.remove(profileId)", HOST)
+
+    def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
+        self.assertIn('android:name=".sessions.RoleDeckHostActivity"', PATCHER)
+        self.assertIn('android:launchMode="singleTask"', PATCHER)
+        self.assertNotIn('android:process=', 'HOST_MANIFEST = """' + PATCHER.split('HOST_MANIFEST = """', 1)[1].split('"""', 1)[0])
+        self.assertIn('android:process=":midlet"', PATCHER)
+        self.assertIn("RoleDeckTwoWorkerInstrumentationTest.java", PATCHER)
+        two_worker = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn("assertRmsIsolated(", two_worker)
+        self.assertIn("awaitRenderSurface(controller)", two_worker)
+        self.assertIn("controller::onHostPaused", two_worker)
+        self.assertIn("for (int i = 0; i < 100; i++)", two_worker)
+        self.assertIn("midiReadyCount", two_worker)
+        self.assertIn("midiStartCallbacks", two_worker)
+        self.assertIn("m3gReadyCount", two_worker)
+        self.assertIn("Graphics3D.getProperties()", (ROOT / "branding" / "RoleDeckWorkerTestMidlet.java").read_text(encoding="utf-8"))
+        self.assertIn("controller.stop(\"session-a\")", two_worker)
+        self.assertIn("RoleDeckWorkerTestMidlet.java", PATCHER)
+        self.assertIn("assertEquals(defaultProcess, host.processName)", PROCESS_TEST)
+        self.assertIn("RoleDeckKeepAliveService.class), 0)", PROCESS_TEST)
+        self.assertIn("keepAlive.processName", PROCESS_TEST)
+        self.assertIn("keepAlive.processName", PROCESS_TEST)
+        self.assertIn('context.getPackageName() + ":midlet"', PROCESS_TEST)
+
+
+
+    def test_each_worker_gets_a_private_copy_path_for_jni_libraries(self):
+        for token in (
+            "roledeck-native-libs",
+            "MessageDigest.getInstance(\"SHA-256\")",
+            "File workerDirectory",
+            "if (!candidate.equals(canonical) || !isChildOf(parent, canonical))",
+            "requireCanonicalChild(",
+            "destination.setWritable(false, false)",
+            "workerDirectory.setWritable(false, false)",
+            "prepareFromApk(",
+            "new ZipFile(installedApk)",
+            "app.primaryCpuAbi",
+            "SessionNativeLibraryStore.prepare(",
+            "String workerInstanceId",
+        ):
+            self.assertIn(token, NATIVE_STORE + HOST + FACTORY)
+        loader_source = (ROOT / "branding" / "SessionWorkerClassLoader.java").read_text(encoding="utf-8")
+        self.assertIn("workerNativeLibraryDirectory.getAbsolutePath()", loader_source)
+        self.assertIn("private SessionWorkerClassLoader(", loader_source)
+        self.assertNotIn("new File(app.nativeLibraryDir), parent", loader_source)
+        self.assertNotIn("new File(app.nativeLibraryDir), parent", loader_source)
+        self.assertIn("SessionNativeLibraryStore.prepare(\n                host, host.getCodeCacheDir()", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
+        self.assertIn("launchSpec(host, pathsA, nativeA)", (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8"))
+        self.assertIn("UUID.randomUUID().toString()", HOST)
+        self.assertIn("workerInstanceId", HOST)
+        self.assertIn("inspectionInstanceId", HOST)
+        self.assertIn("createWorkerLoader(\n                paths, inspectionInstanceId)", HOST)
+
+
+    def test_network_routing_is_per_session_and_unsupported_protocols_fail_closed(self):
+        for token in (
+            "SessionRuntimeScope.current()",
+            "Proxy.Type.HTTP",
+            "Proxy.Type.SOCKS",
+            "url.openConnection(proxy)",
+            "InetSocketAddress.createUnresolved",
+            "Datagram/UDP connections are blocked",
+            "HTTP proxy mode supports HTTP/HTTPS connections only",
+            "Server sockets are unavailable while a per-session proxy is configured",
+        ):
+            self.assertIn(token, NETWORK_PROXY)
+        self.assertIn("SessionNetworkProxy.openConnection(url)", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openConnection(cn.getURL())", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openSocket(host, port)", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.requireDatagramDirect()", RUNTIME_PATCHER)
+        self.assertIn("SessionNetworkProxy.openSocket(host, port)", RUNTIME_PATCHER)
+
+
+    def test_frame_rate_cap_is_scoped_and_never_overrides_a_stricter_game_limit(self):
+        for token in (
+            "SessionRuntimeScope.current()",
+            "fpsContext.maxFps()",
+            "Math.min(effectiveFps, fpsContext.maxFps())",
+            "1000 / effectiveFps",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+        self.assertIn("maxFps() { return maxFps; }", (ROOT / "branding" / "SessionRuntimeContext.java").read_text(encoding="utf-8"))
+
+    def test_background_play_is_explicit_and_pauses_only_on_host_visibility(self):
+        source = (ROOT / "branding" / "RoleDeckMidletWorkerFactory.java").read_text(encoding="utf-8")
+        self.assertIn("spec.runtimeContext().backgroundAllowed()", source)
+        self.assertIn("MidletThread.pauseApp()", source)
+        self.assertIn("MidletThread.resumeApp()", source)
+        self.assertIn("onHostVisibilityChanged(boolean visible)", source)
+        self.assertIn("Activity/background visibility only", source)
+        self.assertIn("tab changes render focus but never pauses this MIDlet", source)
+        self.assertIn("if (!visible && !keepPlaying && !pausedForHiddenHost)", source)
+        self.assertIn("else if (visible && pausedForHiddenHost)", source)
+
+
+    def test_session_recovery_is_persistent_and_never_auto_relaunches(self):
+        store = (ROOT / "branding" / "SessionWorkerRecoveryStore.java").read_text(encoding="utf-8")
+        for token in (
+            "PROCESS_TOKEN = UUID.randomUUID().toString()",
+            "STARTING", "RUNNING", "STOPPING", "STOPPED", "FAILED", "INTERRUPTED",
+            "SessionWorkerRecoveryStore.markFailed(context, id, message)",
+            "markStoppedUnlessFailed",
+            "PROCESS_TOKEN.equals(owner)",
+        ):
+            self.assertIn(token, store + (ROOT / "branding" / "SessionWorkerLifecycle.java").read_text(encoding="utf-8"))
+        self.assertIn("SessionWorkerRecoveryStore.reconcile(activity, id)", (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8"))
+        self.assertIn("savedInstanceState == null", HOST)
+        self.assertIn("clearOneShotRequestExtras()", HOST)
+        self.assertIn("retryCurrentSessionExplicitly()", HOST)
+        self.assertNotIn("processSessionRequest(getIntent())", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markStarting(this, profileId)", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markRunning(this, profileId)", HOST)
+        self.assertIn("SessionWorkerRecoveryStore.markStopping(this, currentProfileId)", HOST)
+        self.assertIn("RESUME GAME SESSION", (ROOT / "branding" / "RoleDeckCleanRoomShell.java").read_text(encoding="utf-8"))
+
+
+    def test_new_game_threads_inherit_only_their_creating_session_scope(self):
+        scope = (ROOT / "branding" / "SessionRuntimeScope.java").read_text(encoding="utf-8")
+        scope_test = (ROOT / "branding" / "SessionRuntimeScopeTest.java").read_text(encoding="utf-8")
+        self.assertIn("InheritableThreadLocal<SessionRuntimeContext>", scope)
+        self.assertIn("newlyCreatedGameThreadsInheritTheirCreatingSessionContext", scope_test)
+        self.assertIn("childThreadCannotChangeItsParentThreadScope", scope_test)
+        self.assertIn("pre-existing executor threads still use wrap", (ROOT / "branding" / "SessionWorkerManager.java").read_text(encoding="utf-8"))
+
+
+    def test_session_fps_cap_is_captured_per_canvas_for_ui_thread_repaints(self):
+        self.assertIn("Capture the immutable Session runtime context when the worker Canvas is created", RUNTIME_PATCHER)
+        self.assertIn("roledeckRuntimeContext;", RUNTIME_PATCHER)
+        self.assertIn("roledeckRuntimeContext =", RUNTIME_PATCHER)
+        self.assertIn("Math.min(effectiveFps, fpsContext.maxFps())", RUNTIME_PATCHER)
+        self.assertIn("1000 / effectiveFps", RUNTIME_PATCHER)
+
+
+    def test_two_worker_instrumentation_covers_both_background_policies(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn('resolve("session-a", root, gameA, false)', source)
+        self.assertIn('resolve("session-b", root, gameB, true)', source)
+        self.assertIn("default foreground-only Session pauses when host is hidden", source)
+        self.assertIn("opt-in background Session continues when host is hidden", source)
+        self.assertIn("tab switching must not add a pause to Session A", source)
+        self.assertIn("for (int i = 0; i < 100; i++)", source)
+
+
+    def test_android_two_worker_fixture_clicks_the_real_host_rail(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn("refreshHostSessionTabs(railHost)", source)
+        self.assertIn('findHostSessionTab(railHost, "Switch to Session B")', source)
+        self.assertIn('findHostSessionTab(railHost, "Switch to Session A")', source)
+        self.assertIn("tabB.performClick()", source)
+        self.assertIn("tabA.performClick()", source)
+        self.assertIn('assertEquals(2, controller.workerCount())', source)
+        self.assertIn("host.hostProcessIdForIntegrationTests()", source)
+
+
+    def test_mmapi_listener_cleanup_builds_with_cpp_exceptions_enabled(self):
+        self.assertIn('mmapi_common_mk = root / "app/src/main/cpp/mmapi_common/Android.mk"', RUNTIME_PATCHER)
+        self.assertIn("LOCAL_CPP_FEATURES += exceptions", RUNTIME_PATCHER)
+        self.assertIn("Enable C++ exception support for the MMAPI callback cleanup module", RUNTIME_PATCHER)
+        self.assertIn("MMAPI listener callback cleanup requires C++ exceptions in mmapi_common", RUNTIME_PATCHER)
+
+    def test_native_audio_sound_banks_are_scoped_to_each_player(self):
+        for token in (
+            "private final String soundBankPath;",
+            "createPlayerWithBank(locator, soundBankPath)",
+            "Player::createPlayer(*locator, *soundBankPath, &player)",
+            "tsf_load_filename(soundBankPath)",
+            "tsf_close(synth)",
+            "EAS_LoadDLSCollection(easHandle, nullptr, &bankFile.easFile)",
+            "new Player(easHandle, dls, file, stream, duration)",
+            "NewGlobalRef(listener)",
+            "DeleteGlobalRef(callbackTarget)",
+            "callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time)",
+            "callbackExecutor.shutdown()",
+        ):
+            self.assertIn(token, RUNTIME_PATCHER)
+        self.assertIn("TSF still contains a process-global sound bank", RUNTIME_PATCHER)
+        self.assertIn("EAS still contains a process-global DLS bank", RUNTIME_PATCHER)
+        self.assertIn("MMAPI detached callback still captures the native PlayerListener this pointer", RUNTIME_PATCHER)
+        self.assertIn("dataSource.disconnect();", RUNTIME_PATCHER)
+
+    def test_host_only_mode_skips_legacy_midlet_initialization(self):
+        self.assertIn("EXTRA_ROLEDECK_HOST_MODE", PATCHER)
+        self.assertIn("getBooleanExtra(EXTRA_ROLEDECK_HOST_MODE, false)", PATCHER)
+        self.assertIn('appPath = "";', PATCHER)
+        self.assertIn("return;", PATCHER)
+
+    def test_worker_lifecycle_is_bound_once_by_parent_handle_inside_scoped_initialization(self):
+        handle = (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8")
+        self.assertIn("bindWorkerLifecycle();", handle)
+        self.assertIn('bind.invoke(null, profileId(), lifecycleHost)', handle)
+        self.assertIn("SessionRuntimeScope.call(runtimeContext", handle)
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+        self.assertNotIn("bind.invoke(null, spec.profileId(), host)", BRIDGE)
+        self.assertIn("lifecycleType.getClassLoader() != workerClassLoader", BRIDGE)
+
+    def test_parent_handle_binds_child_lifecycle_before_worker_initialization(self):
+        handle = (ROOT / "branding" / "SessionWorkerHandle.java").read_text(encoding="utf-8")
+        self.assertIn("initializationAttempted = true", handle)
+        self.assertIn("bindWorkerLifecycle();", handle)
+        self.assertIn("worker.initialize();", handle)
+        self.assertLess(handle.index("bindWorkerLifecycle();"), handle.index("worker.initialize();"))
+        self.assertNotIn("SessionWorkerLifecycle.bind(profileId(), host);", FACTORY)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

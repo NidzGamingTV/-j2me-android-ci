@@ -2,10 +2,20 @@ name: Build RoleDeck Android Emulator
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [main, feature/roledeck-nro-cleanroom]
+    tags: ["v1.9.2-preview.*"]
   workflow_dispatch:
+    inputs:
+      publish_prerelease:
+        description: "Create a GitHub pre-release and attach this run's universal APK"
+        required: true
+        type: boolean
+        default: false
+      prerelease_tag:
+        description: "Version tag, for example v1.9.2-preview.3"
+        required: false
+        type: string
+        default: "v1.9.2-preview.2"
 
 permissions:
   contents: read
@@ -17,7 +27,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build branded RoleDeck Session Hub
+    name: Build RoleDeck clean-room Phase 1 preview
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -35,7 +45,22 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Apply RoleDeck runtime extension and branding
+      - name: Audit pinned upstream J2ME isolation hotspots
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/audit_runtime_isolation.py tools/test_audit_runtime_isolation.py
+          python3 -m py_compile tools/audit_worker_host_boundary.py tools/test_audit_worker_host_boundary.py
+          python3 tools/test_audit_runtime_isolation.py
+          python3 tools/test_audit_worker_host_boundary.py
+          python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py tools/test_roledeck_cleanroom_shell.py
+          python3 tools/test_roledeck_cleanroom_shell.py
+          python3 -m py_compile tools/apply_roledeck_shared_host.py tools/test_roledeck_shared_host.py
+          python3 tools/test_roledeck_shared_host.py
+          python3 tools/audit_runtime_isolation.py roledeck-engine --report "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json"
+          python3 tools/audit_worker_host_boundary.py roledeck-engine --report "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json"
+
+      - name: Apply baseline runtime compatibility and clean-room shell
         shell: bash
         run: |
           set -euo pipefail
@@ -62,6 +87,26 @@ jobs:
           python3 tools/apply_roledeck_single_task_deck.py roledeck-engine
           python3 -m py_compile tools/apply_roledeck_ram_recovery.py
           python3 tools/apply_roledeck_ram_recovery.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_pending_milestones.py
+          python3 tools/apply_roledeck_pending_milestones.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_lifecycle_fixes.py
+          python3 tools/apply_roledeck_lifecycle_fixes.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_studio_ui.py
+          python3 tools/apply_roledeck_studio_ui.py roledeck-engine
+          SMART_GZ="$RUNNER_TEMP/roledeck-smart-controls.py.gz"
+          cat tools/patch_payload/roledeck_smart_part*.b64 | base64 --decode > "$SMART_GZ"
+          echo "2ed8524a63842f817f723de5b9f0b193cbb07ea6a1ac590481e4880582af5586  $SMART_GZ" | sha256sum --check
+          gzip --decompress --stdout "$SMART_GZ" > tools/apply_roledeck_smart_controls.py
+          python3 -m py_compile tools/apply_roledeck_smart_controls.py
+          python3 tools/apply_roledeck_smart_controls.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_prerelease.py
+          python3 tools/apply_roledeck_prerelease.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_render_focus.py
+          python3 tools/apply_roledeck_render_focus.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_cleanroom_shell.py
+          python3 tools/apply_roledeck_cleanroom_shell.py roledeck-engine
+          python3 -m py_compile tools/apply_roledeck_shared_host.py
+          python3 tools/apply_roledeck_shared_host.py roledeck-engine
 
       - name: Verify upstream source revision
         working-directory: roledeck-engine
@@ -90,7 +135,7 @@ jobs:
           test -n "$SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          dirname "$SDKMANAGER" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           "$SDKMANAGER" --version
 
@@ -100,10 +145,96 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" --licenses < <(yes)
           sdkmanager --sdk_root="$ANDROID_HOME" --install \
             "platform-tools" \
+            "platforms;android-35" \
             "platforms;android-37.2" \
             "build-tools;36.0.0" \
-            "ndk;29.0.14206865"
+            "ndk;29.0.14206865" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
           sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
+
+      - name: Create and boot Android ART test emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager 2>/dev/null | sort -V | tail -n 1)"
+          EMULATOR="$(find "$ANDROID_HOME" -type f -name emulator -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          test -n "$AVDMANAGER"
+          test -n "$EMULATOR"
+          test -x "$ADB"
+
+          # avdmanager honours ANDROID_AVD_HOME only when the directory already exists.
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+
+          printf 'no\n' | "$AVDMANAGER" create avd --force \
+            -n roledeck-ci \
+            -k "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_2"
+          "$AVDMANAGER" list avd
+          if [ ! -f "$ANDROID_AVD_HOME/roledeck-ci.ini" ]; then
+            echo "::error::avdmanager did not create roledeck-ci.ini in $ANDROID_AVD_HOME"
+            find "$HOME/.android" -maxdepth 4 -type f -name 'roledeck-ci.ini' -print || true
+            exit 1
+          fi
+          "$EMULATOR" -list-avds
+          "$ADB" start-server
+
+          # GitHub-hosted Linux runners may expose KVM to the job user without
+          # granting the device-node permission. Fix only the ephemeral runner node.
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            test -r /dev/kvm
+            test -w /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::error::This runner has no /dev/kvm device; x86_64 emulator cannot boot here."
+            exit 1
+          fi
+
+          nohup "$EMULATOR" -avd roledeck-ci -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot -wipe-data -no-metrics \
+            > "$RUNNER_TEMP/roledeck-emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+          BOOTED=0
+          EMULATOR_SERIAL=""
+
+          for attempt in $(seq 1 240); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "::error::Android emulator process exited before boot completed"
+              cat "$RUNNER_TEMP/roledeck-emulator.log"
+              exit 1
+            fi
+
+            if (( attempt % 20 == 0 )); then
+              echo "Waiting for Android ART emulator boot: attempt $attempt/240"
+            fi
+            EMULATOR_SERIAL="$("$ADB" devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" {print $1; exit}')"
+            if [ -n "$EMULATOR_SERIAL" ]; then
+              BOOT_COMPLETED="$("$ADB" -s "$EMULATOR_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$BOOT_COMPLETED" = "1" ]; then
+                BOOTED=1
+                break
+              fi
+            fi
+            sleep 5
+          done
+
+          if [ "$BOOTED" -ne 1 ]; then
+            echo "::error::Android ART emulator did not become ready within 20 minutes"
+            "$ADB" devices || true
+            cat "$RUNNER_TEMP/roledeck-emulator.log" || true
+            exit 1
+          fi
+
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global window_animation_scale 0
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global transition_animation_scale 0
+          "$ADB" -s "$EMULATOR_SERIAL" shell settings put global animator_duration_scale 0
+          echo "Android ART emulator ready: $EMULATOR_SERIAL"
 
       - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
@@ -116,7 +247,20 @@ jobs:
         working-directory: roledeck-engine
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
-        run: bash ./gradlew --no-daemon --stacktrace :app:testOpenDebugUnitTest :app:assembleOpenDebug
+        run: bash ./gradlew --no-daemon --stacktrace :dexlib:test :app:testOpenDebugUnitTest :app:assembleOpenDebugAndroidTest :app:connectedOpenDebugAndroidTest :app:assembleOpenDebug
+
+      - name: Capture Android instrumentation logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          if command -v adb >/dev/null 2>&1; then
+            timeout 20s adb logcat -d -v threadtime > "$RUNNER_TEMP/roledeck-art-logcat.txt" 2> "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" || true
+            tail -n 1200 "$RUNNER_TEMP/roledeck-art-logcat.txt" 2>/dev/null || true
+            cat "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" 2>/dev/null || true
+          else
+            echo "adb is unavailable because SDK setup did not complete."
+          fi
+          [ ! -f "$RUNNER_TEMP/roledeck-emulator.log" ] || tail -n 500 "$RUNNER_TEMP/roledeck-emulator.log" || true
 
       - name: List generated APKs
         if: always()
@@ -125,10 +269,34 @@ jobs:
         run: |
           find app/build/outputs/apk -type f -name "*.apk" -print 2>/dev/null || true
 
+      - name: Verify universal RoleDeck pre-release APK
+        working-directory: roledeck-engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/open/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          ZIP_LIST="$RUNNER_TEMP/roledeck-apk-entries.txt"
+          unzip -Z1 "$APK" > "$ZIP_LIST"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            if ! grep -q "^lib/$ABI/" "$ZIP_LIST"; then
+              echo "::error::Universal APK is missing ABI $ABI"
+              exit 1
+            fi
+          done
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "package: name='com.nidzgamingtv.roledeck.debug'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "versionCode='110'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          grep -q "sdkVersion:'29'" "$RUNNER_TEMP/roledeck-apk-badging.txt"
+          echo "PASS: universal ABI coverage (arm64-v8a, armeabi-v7a, x86, x86_64)"
+          echo "PASS: RoleDeck package, version code 110 and Android 10/API 29 minimum"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: roledeck-multirole-role-isolation-apk
+          name: roledeck-universal-prerelease-apk
           path: roledeck-engine/app/build/outputs/apk/open/debug/*.apk
           if-no-files-found: error
           retention-days: 90
@@ -154,6 +322,15 @@ jobs:
           BUNDLE="$RUNNER_TEMP/roledeck-build-checkpoint"
           mkdir -p "$BUNDLE/config" "$BUNDLE/apk"
           [ ! -f README.md ] || cp README.md "$BUNDLE/config/README.md"
+          [ ! -f tools/audit_runtime_isolation.py ] || cp tools/audit_runtime_isolation.py "$BUNDLE/config/audit_runtime_isolation.py"
+          [ ! -f tools/test_audit_runtime_isolation.py ] || cp tools/test_audit_runtime_isolation.py "$BUNDLE/config/test_audit_runtime_isolation.py"
+          [ ! -f tools/audit_worker_host_boundary.py ] || cp tools/audit_worker_host_boundary.py "$BUNDLE/config/audit_worker_host_boundary.py"
+          [ ! -f tools/test_audit_worker_host_boundary.py ] || cp tools/test_audit_worker_host_boundary.py "$BUNDLE/config/test_audit_worker_host_boundary.py"
+          [ ! -f "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" ] || cp "$RUNNER_TEMP/roledeck-runtime-isolation-audit.json" "$BUNDLE/config/"
+          [ ! -f "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json" ] || cp "$RUNNER_TEMP/roledeck-worker-host-boundary-audit.json" "$BUNDLE/config/"
+          [ ! -f "$RUNNER_TEMP/roledeck-emulator.log" ] || cp "$RUNNER_TEMP/roledeck-emulator.log" "$BUNDLE/config/roledeck-emulator.log"
+          [ ! -f "$RUNNER_TEMP/roledeck-art-logcat.txt" ] || cp "$RUNNER_TEMP/roledeck-art-logcat.txt" "$BUNDLE/config/roledeck-art-logcat.txt"
+          [ ! -f "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" ] || cp "$RUNNER_TEMP/roledeck-adb-logcat-error.txt" "$BUNDLE/config/roledeck-adb-logcat-error.txt"
           [ ! -f .github/workflows/build-apk.yml ] || cp .github/workflows/build-apk.yml "$BUNDLE/config/build-apk.yml"
           [ ! -f tools/apply_multirole_patch.py ] || cp tools/apply_multirole_patch.py "$BUNDLE/config/apply_multirole_patch.py"
           [ ! -f tools/extend_session_lanes.py ] || cp tools/extend_session_lanes.py "$BUNDLE/config/extend_session_lanes.py"
@@ -165,6 +342,20 @@ jobs:
           [ ! -f tools/apply_roledeck_manager_tab.py ] || cp tools/apply_roledeck_manager_tab.py "$BUNDLE/config/apply_roledeck_manager_tab.py"
           [ ! -f tools/apply_roledeck_single_task_deck.py ] || cp tools/apply_roledeck_single_task_deck.py "$BUNDLE/config/apply_roledeck_single_task_deck.py"
           [ ! -f tools/apply_roledeck_ram_recovery.py ] || cp tools/apply_roledeck_ram_recovery.py "$BUNDLE/config/apply_roledeck_ram_recovery.py"
+          [ ! -f tools/apply_roledeck_pending_milestones.py ] || cp tools/apply_roledeck_pending_milestones.py "$BUNDLE/config/apply_roledeck_pending_milestones.py"
+          [ ! -f tools/apply_roledeck_lifecycle_fixes.py ] || cp tools/apply_roledeck_lifecycle_fixes.py "$BUNDLE/config/apply_roledeck_lifecycle_fixes.py"
+          [ ! -f tools/apply_roledeck_prerelease.py ] || cp tools/apply_roledeck_prerelease.py "$BUNDLE/config/apply_roledeck_prerelease.py"
+          [ ! -f tools/apply_roledeck_render_focus.py ] || cp tools/apply_roledeck_render_focus.py "$BUNDLE/config/apply_roledeck_render_focus.py"
+          [ ! -f tools/apply_roledeck_studio_ui.py ] || cp tools/apply_roledeck_studio_ui.py "$BUNDLE/config/apply_roledeck_studio_ui.py"
+          [ ! -f tools/patch_payload/roledeck_smart_controls.py.gz.b64 ] || cp tools/patch_payload/roledeck_smart_controls.py.gz.b64 "$BUNDLE/config/roledeck_smart_controls.py.gz.b64"
+          for part in tools/patch_payload/roledeck_smart_part*.b64; do
+            [ ! -f "$part" ] || cp "$part" "$BUNDLE/config/"
+          done
+          [ ! -f tools/apply_roledeck_smart_controls.py ] || cp tools/apply_roledeck_smart_controls.py "$BUNDLE/config/apply_roledeck_smart_controls.py"
+          [ ! -f branding/ProfileOptionsPolicy.java ] || cp branding/ProfileOptionsPolicy.java "$BUNDLE/config/ProfileOptionsPolicy.java"
+          [ ! -f branding/ProfileOptionsPolicyTest.java ] || cp branding/ProfileOptionsPolicyTest.java "$BUNDLE/config/ProfileOptionsPolicyTest.java"
+          [ ! -f branding/RoleDeckProfileOptions.java ] || cp branding/RoleDeckProfileOptions.java "$BUNDLE/config/RoleDeckProfileOptions.java"
+          [ ! -f branding/RoleDeckMacroRunner.java ] || cp branding/RoleDeckMacroRunner.java "$BUNDLE/config/RoleDeckMacroRunner.java"
           [ ! -f branding/ProfileUiPolicy.java ] || cp branding/ProfileUiPolicy.java "$BUNDLE/config/ProfileUiPolicy.java"
           [ ! -f branding/ProfileUiPolicyTest.java ] || cp branding/ProfileUiPolicyTest.java "$BUNDLE/config/ProfileUiPolicyTest.java"
           [ ! -f branding/SessionRecoveryPolicy.java ] || cp branding/SessionRecoveryPolicy.java "$BUNDLE/config/SessionRecoveryPolicy.java"
@@ -199,14 +390,18 @@ jobs:
           - Patch script SHA-256: ${PATCH_SHA}
           - Workflow SHA-256: ${WORKFLOW_SHA}
           - Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865; Gradle 9.6.0.
-          - Current milestone: unlimited saved profile records, shared converted Game Vault, always-visible in-game tabs, profile-scoped storage, twelve isolated process lanes, and live profile-task switching without relaunching or pausing the outgoing MIDlet during an intentional tab switch, with PSS/thermal-aware live-session admission, no fixed two-session ceiling, and a current twelve-lane technical maximum. Profile tabs also support per-profile colors, persistent drag-and-drop ordering, and Move earlier/later controls. The in-game strip pins a Manager tab before Profile 1; returning to Manager preserves the running game. Memory Guard also includes manual per-process RAM Recovery, critical-pressure-only automatic recovery, and a configurable 1–30 minute cooldown. all new RoleSlot activities share the single MainActivity task while retaining isolated :roleN processes; profile navigation uses REORDER_TO_FRONT, and legacy RoleSlot-rooted tasks are hidden on upgrade. Saved profiles have no fixed tab-count cap and are shown in a horizontally scrollable deck; the twelve runtime lanes/RAM governor limit live games separately, not saved tabs.
-          - Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate emulator graphics/key profiles; advanced user-configured macros; measured low-RAM/background tuning; and target-device validation.
+          - Current milestone: RoleDeck Session Hub, unlimited saved profiles, thirty-two isolated process lanes, adaptive RAM recovery, per-profile graphics/key settings and Java proxy options, bounded manual input macros, the original RoleDeck Studio interface, background-safe Game Vault conversion, role-aware in-game Settings/Save & Play routing, six renderer choices (Software, OpenGL ES, Hardware Window, Hardware Surface, Auto and Compatibility), Balanced/Performance/Visual Quality/Compatibility presets, five additional virtual-keyboard layouts, profile-specific controller enable/deadzone controls, and an optional per-role FPS/RAM/thermal monitor. Profile tabs keep stable click targets during status refresh, use shared-task Activity reordering, and disable hidden Canvas/GL rendering while retaining the background MIDlet process; rendering resumes on return without restarting the profile.
+          - Remaining: unbounded simultaneous sessions (requires replacing process-lane/static-runtime assumptions with tested per-session J2ME runtime contexts); native/UDP-aware network routing or a per-profile VPN layer; measured low-RAM/background tuning; and physical target-device validation.
+          - Runtime isolation audit: a read-only CI gate now checks the pinned upstream revision and known AppClassLoader, MIDlet lifecycle, Display/Canvas, property-map, RMS and Config static-state anchors before RoleDeck patching. The JSON inventory is included in the per-run recovery bundle. This is an anchor audit, not a complete Java AST scan or proof of isolation. Normal Android Home/background lifecycle still uses J2ME pauseApp/resumeApp; Android may reclaim background processes under severe memory pressure, so uninterrupted execution after OS reclamation is not promised.
+          - Worker/host/native boundary audit: a read-only gate inventories MicroActivity typed references, ContextHolder Activity lookups, static MidletThread lifecycle calls, process-kill paths, Java System property writes, AppClassLoader/MIDlet/RMS static state, and C++ native threads/JNI callbacks across the pinned Java and native source trees. Findings are expected blockers, not a test pass; the report and tests are retained in the recovery bundle.
           - Excluded: original game JAR files, account credentials, and personal save data.
 
           ## Recovery contents
           Exact workflow and patch sources, a post-patch upstream source snapshot when available, APKs generated by this run, and SHA256SUMS.
           EOF
-          (cd "$BUNDLE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
+          CHECKSUMS_TMP="$RUNNER_TEMP/roledeck-checkpoint-SHA256SUMS"
+          (cd "$BUNDLE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum) > "$CHECKSUMS_TMP"
+          mv "$CHECKSUMS_TMP" "$BUNDLE/SHA256SUMS"
           echo "Recovery bundle created at $BUNDLE"
           find "$BUNDLE" -maxdepth 2 -type f -printf "%P %s bytes\n" | sort
 
@@ -218,6 +413,100 @@ jobs:
           path: ${{ runner.temp }}/roledeck-build-checkpoint/
           if-no-files-found: error
           retention-days: 90
+
+  publish-prerelease:
+    name: Publish GitHub pre-release
+    needs: build
+    if: >-
+      needs.build.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v1.9.2-preview.') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified universal APK
+        uses: actions/download-artifact@v4
+        with:
+          name: roledeck-universal-prerelease-apk
+          path: dist
+
+      - name: Publish pre-release tag and attach APK
+        uses: actions/github-script@v7
+        env:
+          PRERELEASE_TAG: ${{ inputs.prerelease_tag }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const crypto = require('crypto');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const isTagPush = context.ref.startsWith('refs/tags/');
+            const tag = isTagPush
+              ? context.ref.replace('refs/tags/', '')
+              : (process.env.PRERELEASE_TAG || 'v1.9.2-preview.2').trim();
+            if (!/^v1\.9\.2-preview\.\d+$/.test(tag)) {
+              core.setFailed('Invalid pre-release tag. Use v1.9.2-preview.N.');
+              return;
+            }
+
+            if (!isTagPush) {
+              await github.rest.git.createRef({
+                owner, repo, ref: 'refs/tags/' + tag, sha: context.sha
+              });
+              core.info('Created version tag ' + tag + ' at ' + context.sha);
+            }
+
+            const release = await github.rest.repos.createRelease({
+              owner, repo,
+              tag_name: tag,
+              name: 'RoleDeck 1.9.2 Preview',
+              target_commitish: context.sha,
+              body: [
+                'RoleDeck 1.9.2 universal pre-release build.',
+                '',
+                '- Package: com.nidzgamingtv.roledeck',
+                '- Universal ABIs: arm64-v8a, armeabi-v7a, x86, x86_64',
+                '- Minimum Android: 10 / API 29',
+                '- Profile tab click-target stability, shared-task switching, and inactive-profile Canvas/GL render suppression included.',
+                '- Android foreground-service protection is user-visible; OEM force-stop and severe memory reclamation remain possible.',
+                '- Debug-signed preview. Export old J2ME Loader data and import the ZIP backup in RoleDeck before uninstalling the old app.',
+                '- Not a production-signed release.'
+              ].join('\n'),
+              draft: false,
+              prerelease: true,
+              generate_release_notes: true,
+              make_latest: 'false'
+            });
+
+            const apkFiles = fs.readdirSync('dist')
+              .filter(name => name.toLowerCase().endsWith('.apk'));
+            if (apkFiles.length !== 1) {
+              core.setFailed('Expected exactly one verified universal APK, found ' + apkFiles.length);
+              return;
+            }
+            const apkName = apkFiles[0];
+            const apkData = fs.readFileSync(path.join('dist', apkName));
+            const digest = crypto.createHash('sha256').update(apkData).digest('hex');
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id: release.data.id,
+              name: apkName, data: apkData,
+              headers: {
+                'content-type': 'application/vnd.android.package-archive',
+                'content-length': apkData.length
+              }
+            });
+            const checksumName = apkName + '.sha256';
+            const checksumData = Buffer.from(digest + '  ' + apkName + '\n');
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id: release.data.id,
+              name: checksumName, data: checksumData,
+              headers: { 'content-type': 'text/plain', 'content-length': checksumData.length }
+            });
+            core.notice('Published ' + release.data.html_url);
+            core.notice('APK SHA-256: ' + digest);
 
   checkpoint:
     name: Commit persistent recovery checkpoint
@@ -266,7 +555,7 @@ jobs:
               artifactLine,
               '- Upstream source: `nikita36078/J2ME-Loader@4c6da8438d9226973820b3de902f35efc225d952`',
               '- Target: Android 10 / API 29 minimum; Java 21; Platform 37.2; Build Tools 36.0.0; NDK 29.0.14206865.',
-              '- Current milestone: unlimited saved profile records, shared converted Game Library with internal JAR-to-DEX import/conversion, always-visible in-game profile tabs, profile-scoped storage, and twelve reusable isolated Android runtime lanes, with adaptive PSS-aware/thermal-aware RAM admission (no fixed two-session cap; current twelve-lane maximum), per-lane live memory telemetry, and profile-scoped Starting/Running/Stopped/Interrupted recovery states with Resume from the last game-saved data. Custom per-profile color identity, avatar accents, and persistent drag-to-reorder profile tabs with accessible Move earlier/later actions. A Manager navigation tab is pinned before the in-game profile tabs; MainActivity and RoleSlot activities reapply task exclusion when they resume. Pressure-aware RAM Recovery is enabled for critical Android memory events, with a manual Recover RAM action and a configurable cooldown.',
+              '- Current milestone: unlimited saved profile records, shared converted Game Library, thirty-two isolated Android runtime lanes, adaptive PSS/thermal-aware RAM admission, profile-scoped recovery, per-profile graphics/key config, process-local Java HTTP/SOCKS proxy routing, and bounded user-invoked input macros with Resume from the last game-saved data. Custom per-profile color identity, avatar accents, and persistent drag-to-reorder profile tabs with accessible Move earlier/later actions. A Manager navigation tab is pinned before the in-game profile tabs; MainActivity and RoleSlot activities reapply task exclusion when they resume. Pressure-aware RAM Recovery is enabled for critical Android memory events, with a manual Recover RAM action and a configurable cooldown.',
               '- Remaining: unbounded simultaneous sessions (per-profile J2ME classloader/runtime refactor); additional runtime lanes only if measured device resources justify them; per-profile proxy/network routing; separate graphics/key profiles; advanced macros; low-RAM/background tuning; and target-device validation.',
               '- Original game JAR, credentials, and personal saves are excluded.',
               '',

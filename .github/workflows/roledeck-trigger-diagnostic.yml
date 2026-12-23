@@ -1,0 +1,43 @@
+name: RoleDeck CI Trigger Diagnostic
+
+on:
+  push:
+    branches:
+      - feature/roledeck-nro-cleanroom
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger-probe:
+    name: Validate the main Android workflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v4
+
+      - name: Parse Android workflow YAML and detect duplicate jobs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import yaml
+          path = ".github/workflows/build-apk.yml"
+          with open(path, encoding="utf-8") as stream:
+              data = yaml.safe_load(stream)
+          if not isinstance(data, dict):
+              raise SystemExit("FAIL: workflow root is not a mapping")
+          jobs = data.get("jobs")
+          if not isinstance(jobs, dict):
+              raise SystemExit("FAIL: jobs is not a mapping")
+          print("YAML_PARSE=PASS")
+          print("JOB_KEYS=" + ",".join(jobs))
+          print("JOB_COUNT=" + str(len(jobs)))
+          PY
+
+      - name: Run actionlint against the Android workflow
+        shell: bash
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/build-apk.yml
+          echo "ACTIONLINT=PASS"
