@@ -2373,10 +2373,12 @@ def main() -> int:
             raise RuntimeError(f"Worker completion is not persisted: {token}")
     for token in ("SessionWorkerRecoveryStore.markStarting(this, profileId)",
                   "SessionWorkerRecoveryStore.markRunning(this, profileId)",
-                  "SessionWorkerRecoveryStore.markStopping(this, currentProfileId)",
+                  "SessionWorkerRecoveryStore.markStopping(this, profileId)",
+                  "processStopRequest(hostIntent)",
+                  "createStopSessionIntent(Context context, String profileId)",
+                  "EXTRA_STOP_PROFILE_ID",
                   "savedInstanceState == null",
-                  "clearOneShotRequestExtras()",
-                  "retryCurrentSessionExplicitly()"):
+                  "clearOneShotRequestExtras()"):
         if token not in (templates / "RoleDeckHostActivity.java").read_text(encoding="utf-8"):
             raise RuntimeError(f"Host recovery lifecycle is missing: {token}")
     for token in ("bindContextHolder(callbackHost.androidContext())",
