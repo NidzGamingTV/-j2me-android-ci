@@ -146,6 +146,10 @@ class SharedProcessHostContractTest(unittest.TestCase):
     def test_worker_dex_is_copied_to_an_immutable_per_worker_cache(self):
         self.assertIn("SessionWorkerDexStore.java", RUNTIME_PATCHER)
         self.assertIn("SessionWorkerDexStoreTest.java", RUNTIME_PATCHER)
+        self.assertIn("SessionRuntimeScope.current() == null", RUNTIME_PATCHER)
+        self.assertIn("ru.playsoftware.j2meloader.config.Config", (ROOT / "branding" / "SessionWorkerClassLoaderPolicy.java").read_text(encoding="utf-8"))
+        self.assertIn("engineConfigHasWorkerLocalIdentityAndSeparateHostCopy", (ROOT / "branding" / "SessionWorkerClassLoaderArtTest.java").read_text(encoding="utf-8"))
+        self.assertIn("MIDlet A and B must resolve different Config class identities", two_worker)
         dex_store = (ROOT / "branding" / "SessionWorkerDexStore.java").read_text(encoding="utf-8")
         self.assertIn("MessageDigest.getInstance(\"SHA-256\")", dex_store)
         self.assertIn("setWritable(false, false)", dex_store)
