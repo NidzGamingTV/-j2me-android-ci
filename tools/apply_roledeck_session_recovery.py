@@ -349,7 +349,7 @@ def main() -> int:
             status = "READY TO LAUNCH";
             statusColor = MUTED;
         }
-        identity.addView(text(status, 10, statusColor, true));
+        identity.addView(text(status, 10, statusColor, true));''',
         "Display Interrupted and Starting profile states",
     )
     replace_regex_once(
