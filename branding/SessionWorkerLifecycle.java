@@ -22,6 +22,9 @@ public final class SessionWorkerLifecycle {
     private static volatile boolean workerMode;
     private static volatile boolean hostVisible = true;
     private static volatile boolean renderEnabled;
+    // Tab-only surface handoffs must not become MIDlet lifecycle notifications.
+    private static boolean pendingSurfaceHandoff;
+    private static boolean pendingSurfaceRestore;
     private static boolean destructionReported;
 
     private SessionWorkerLifecycle() { }
@@ -44,6 +47,8 @@ public final class SessionWorkerLifecycle {
             destructionReported = false;
             hostVisible = true;
             renderEnabled = false;
+            pendingSurfaceHandoff = false;
+            pendingSurfaceRestore = false;
             workerMode = true;
         }
         try {
@@ -110,16 +115,50 @@ public final class SessionWorkerLifecycle {
 
     /** Host visibility is updated by the parent adapter, not by tab selection. */
     public static void onHostVisibilityChanged(boolean visible) {
-        if (workerMode) hostVisible = visible;
+        if (!workerMode) return;
+        synchronized (LOCK) {
+            hostVisible = visible;
+            if (!visible) {
+                // An actual Activity background transition is not a tab handoff.
+                pendingSurfaceHandoff = false;
+                pendingSurfaceRestore = false;
+            }
+        }
     }
 
-    /** Render focus is independent of MIDlet lifecycle and host visibility. */
+    /** Render focus is independent of MIDlet lifecycle and Activity visibility. */
     public static void setRenderEnabled(boolean enabled) {
-        if (workerMode) renderEnabled = enabled;
+        if (!workerMode) return;
+        synchronized (LOCK) {
+            if (hostVisible && renderEnabled && !enabled) pendingSurfaceHandoff = true;
+            renderEnabled = enabled;
+        }
     }
 
+    /** True only while this worker owns the visible host render focus. */
     public static boolean isRenderEnabled() {
-        return !workerMode || renderEnabled;
+        return !workerMode || (hostVisible && renderEnabled);
+    }
+
+    /** Consume a SurfaceView destruction caused by moving this worker behind another tab. */
+    public static boolean consumeTabSurfaceDestroyed() {
+        synchronized (LOCK) {
+            if (!workerMode || !hostVisible || !pendingSurfaceHandoff) return false;
+            pendingSurfaceHandoff = false;
+            pendingSurfaceRestore = true;
+            return true;
+        }
+    }
+
+    /** Suppress the matching showNotify when this same tab is selected again. */
+    public static boolean consumeTabSurfaceRestored() {
+        synchronized (LOCK) {
+            if (!workerMode || !hostVisible || !renderEnabled || !pendingSurfaceRestore) {
+                return false;
+            }
+            pendingSurfaceRestore = false;
+            return true;
+        }
     }
 
     public static boolean isHostVisible() {
@@ -205,6 +244,8 @@ public final class SessionWorkerLifecycle {
             callback = host;
             host = null;
             id = profileId;
+            pendingSurfaceHandoff = false;
+            pendingSurfaceRestore = false;
         }
         clearContextHolderActivity();
         if (callback != null) {
@@ -234,6 +275,8 @@ public final class SessionWorkerLifecycle {
             workerMode = false;
             hostVisible = true;
             renderEnabled = false;
+            pendingSurfaceHandoff = false;
+            pendingSurfaceRestore = false;
             destructionReported = false;
         }
         clearContextHolderActivity();
@@ -247,6 +290,8 @@ public final class SessionWorkerLifecycle {
             workerMode = false;
             hostVisible = true;
             renderEnabled = false;
+            pendingSurfaceHandoff = false;
+            pendingSurfaceRestore = false;
             destructionReported = false;
         }
     }

@@ -37,6 +37,9 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile int m3gReadyCount;
     public static volatile String m3gFailure;
     public static volatile int paintCount;
+    public static volatile int showNotifyCount;
+    public static volatile int hideNotifyCount;
+    public static volatile int gameTickCount;
     public static volatile int keyPressCount;
     public static volatile int pointerPressCount;
     public static volatile String runtimeProfileId;
@@ -47,6 +50,8 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     public static volatile String workerPropertyFailure;
     private static final String WORKER_PROPERTY_KEY = "roledeck.worker.isolation.marker";
     private Player midiPlayer;
+    private volatile boolean gameLoopRunning;
+    private Thread gameLoop;
     private ProbeCanvas canvas;
 
     public RoleDeckWorkerTestMidlet() { }
@@ -54,6 +59,21 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     @Override
     public void startApp() throws MIDletStateChangeException {
         startCount++;
+        if (gameLoop == null) {
+            gameLoopRunning = true;
+            gameLoop = new Thread(() -> {
+                while (gameLoopRunning) {
+                    gameTickCount++;
+                    try {
+                        Thread.sleep(20L);
+                    } catch (InterruptedException ignored) {
+                        if (!gameLoopRunning) break;
+                    }
+                }
+            }, "RoleDeckTestGameLoop");
+            gameLoop.setDaemon(true);
+            gameLoop.start();
+        }
         try {
             SessionRuntimeContext context = SessionRuntimeScope.current();
             if (context == null) throw new IllegalStateException("worker runtime scope is missing");
@@ -113,6 +133,11 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
     @Override
     public void destroyApp(boolean unconditional) throws MIDletStateChangeException {
         destroyCount++;
+        gameLoopRunning = false;
+        if (gameLoop != null) {
+            gameLoop.interrupt();
+            gameLoop = null;
+        }
         if (midiPlayer != null) {
             midiPlayer.close();
             midiPlayer = null;
@@ -125,6 +150,16 @@ public final class RoleDeckWorkerTestMidlet extends MIDlet {
         @Override
         protected void paint(Graphics graphics) {
             paintCount++;
+        }
+
+        @Override
+        protected void showNotify() {
+            showNotifyCount++;
+        }
+
+        @Override
+        protected void hideNotify() {
+            hideNotifyCount++;
         }
 
         @Override

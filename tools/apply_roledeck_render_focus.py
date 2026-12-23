@@ -125,6 +125,62 @@ def main() -> int:
         "Do not resume GL rendering for a background RoleDeck tab",
     )
 
+    # Add the per-worker focus gate after the legacy Activity gate is installed.
+    canvas_source = canvas.read_text(encoding="utf-8")
+    render_gate = "CanvasRenderPolicy.shouldRender(visible, renderingEnabled)"
+    if canvas_source.count(render_gate) != 4:
+        raise RuntimeError("Expected four Canvas render gates before worker-focus integration")
+    canvas_source = canvas_source.replace(render_gate, "shouldRenderFrame()")
+    anchor = "\tpublic boolean isDoubleBuffered() {\n"
+    if canvas_source.count(anchor) != 1:
+        raise RuntimeError("Canvas double-buffer anchor is missing or ambiguous")
+    canvas_source = canvas_source.replace(anchor,
+        "\tprivate boolean shouldRenderFrame() {\n"
+        "\t\treturn CanvasRenderPolicy.shouldRender(visible, renderingEnabled)\n"
+        "\t\t\t&& (!javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()\n"
+        "\t\t\t\t|| javax.microedition.shell.SessionWorkerLifecycle.isRenderEnabled());\n"
+        "\t}\n\n" + anchor, 1)
+    canvas.write_text(canvas_source, encoding="utf-8")
+
+    # Keep the per-tab Canvas surface lifecycle separate from MIDlet lifecycle.
+    replace_once(
+        canvas,
+        "\t\tpublic void surfaceCreated(@NonNull SurfaceHolder holder) {\n"
+        "\t\t\tif (renderer != null && renderingEnabled) {\n"
+        "\t\t\t\trenderer.start();\n"
+        "\t\t\t}\n"
+        "\t\t\tsurface = holder.getSurface();\n"
+        "\t\t\tDisplay.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.SHOW_NOTIFY));",
+        "\t\tpublic void surfaceCreated(@NonNull SurfaceHolder holder) {\n"
+        "\t\t\tif (renderer != null && renderingEnabled\n"
+        "\t\t\t\t\t&& (!javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()\n"
+        "\t\t\t\t\t\t|| javax.microedition.shell.SessionWorkerLifecycle.isRenderEnabled())) {\n"
+        "\t\t\t\trenderer.start();\n"
+        "\t\t\t}\n"
+        "\t\t\tsurface = holder.getSurface();\n"
+        "\t\t\tif (!javax.microedition.shell.SessionWorkerLifecycle.consumeTabSurfaceRestored()) {\n"
+        "\t\t\t\tDisplay.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.SHOW_NOTIFY));\n"
+        "\t\t\t}",
+        "Preserve Canvas showNotify state when returning to a profile tab",
+    )
+    replace_once(
+        canvas,
+        "\t\tpublic void surfaceDestroyed(@NonNull SurfaceHolder holder) {\n"
+        "\t\t\tif (renderer != null) {",
+        "\t\tpublic void surfaceDestroyed(@NonNull SurfaceHolder holder) {\n"
+        "\t\t\tboolean tabSwitchHandoff = javax.microedition.shell.SessionWorkerLifecycle.consumeTabSurfaceDestroyed();\n"
+        "\t\t\tif (renderer != null) {",
+        "Recognize tab-only SurfaceView destruction",
+    )
+    replace_once(
+        canvas,
+        "\t\t\tDisplay.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.HIDE_NOTIFY));",
+        "\t\t\tif (!tabSwitchHandoff) {\n"
+        "\t\t\t\tDisplay.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.HIDE_NOTIFY));\n"
+        "\t\t\t}",
+        "Suppress hideNotify during in-app profile-tab switching",
+    )
+
     # GLSurfaceView pause/resume is idempotent because both Activity lifecycle
     # and SurfaceHolder callbacks can refer to the same visibility transition.
     replace_once(
@@ -204,8 +260,8 @@ def main() -> int:
     test_source = (root / "app/src/test/java/javax/microedition/lcdui/CanvasRenderPolicyTest.java").read_text(encoding="utf-8")
 
     for token in ("setRenderingEnabled(boolean enabled)", "volatile boolean renderingEnabled",
-                  "CanvasRenderPolicy.shouldRender(visible, renderingEnabled)",
-                  "if (renderer != null && renderingEnabled)", "viewResumed"):
+                  "shouldRenderFrame()", "SessionWorkerLifecycle.isRenderEnabled()",
+                  "consumeTabSurfaceDestroyed()", "consumeTabSurfaceRestored()", "viewResumed"):
         if token not in canvas_source:
             raise RuntimeError(f"Canvas render-focus guard is missing: {token}")
     for token in ("((Canvas) current).setRenderingEnabled(true)",

@@ -316,6 +316,13 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 0, readPauseCount(midletB));
             instrumentation.runOnMainSync(controller::onHostResumed);
 
+            int sessionAStartsBeforeTabCycles = readIntField(midletA, "startCount");
+            int sessionAHideBeforeTabCycles = readIntField(midletA, "hideNotifyCount");
+            int sessionAShowBeforeTabCycles = readIntField(midletA, "showNotifyCount");
+            int sessionATicksBeforeTabCycles = readIntField(midletA, "gameTickCount");
+            int sessionAPausesBeforeTabCycles = readPauseCount(midletA);
+            int sessionADestroysBeforeTabCycles = readDestroyCount(midletA);
+
             for (int i = 0; i < 100; i++) {
                 final String selected = (i & 1) == 0 ? "session-a" : "session-b";
                 instrumentation.runOnMainSync(() -> controller.select(selected));
@@ -326,6 +333,19 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 assertEquals("tab switching must not pause background-enabled Session B",
                     0, readPauseCount(midletB));
             }
+            Thread.sleep(350L);
+            assertEquals("tab switching must not call startApp again",
+                sessionAStartsBeforeTabCycles, readIntField(midletA, "startCount"));
+            assertEquals("tab switching must not deliver hideNotify to inactive MIDlet",
+                sessionAHideBeforeTabCycles, readIntField(midletA, "hideNotifyCount"));
+            assertEquals("returning to a tab must not deliver showNotify to MIDlet",
+                sessionAShowBeforeTabCycles, readIntField(midletA, "showNotifyCount"));
+            assertTrue("inactive game logic must continue advancing its own state",
+                readIntField(midletA, "gameTickCount") > sessionATicksBeforeTabCycles);
+            assertEquals("tab switching must not pause MIDlet logic",
+                sessionAPausesBeforeTabCycles, readPauseCount(midletA));
+            assertEquals("tab switching must not destroy MIDlet",
+                sessionADestroysBeforeTabCycles, readDestroyCount(midletA));
 
             instrumentation.runOnMainSync(() -> {
                 controller.select("session-b");

@@ -567,8 +567,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
         sessionTabScroll.setHorizontalScrollBarEnabled(false);
         sessionTabScroll.setFillViewport(false);
         sessionTabScroll.setClipToPadding(false);
-        sessionTabScroll.setPadding(dp(8), dp(7), dp(8), dp(7));
-        sessionTabScroll.setBackgroundColor(0xB80F172A);
+        sessionTabScroll.setPadding(dp(5), dp(3), dp(5), dp(3));
+        sessionTabScroll.setBackgroundColor(0xE60F172A);
         sessionTabScroll.setElevation(dp(4));
 
         sessionTabRow = new LinearLayout(this);
@@ -582,7 +582,7 @@ public final class RoleDeckHostActivity extends MicroActivity {
         FrameLayout.LayoutParams railParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP);
-        railParams.topMargin = dp(8);
+        railParams.topMargin = dp(4);
         binding.midletFrame.addView(sessionTabScroll, railParams);
         refreshSessionTabRail();
     }
@@ -620,15 +620,15 @@ public final class RoleDeckHostActivity extends MicroActivity {
         TextView managerTab = new TextView(this);
         managerTab.setText("MANAGER");
         managerTab.setTextColor(Color.WHITE);
-        managerTab.setTextSize(11);
+        managerTab.setTextSize(10);
         managerTab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         managerTab.setGravity(Gravity.CENTER);
         managerTab.setSingleLine(true);
-        managerTab.setPadding(dp(14), dp(9), dp(14), dp(9));
+        managerTab.setPadding(dp(10), dp(6), dp(10), dp(6));
         managerTab.setBackground(roundBackground(0xFF263748, 10));
         LinearLayout.LayoutParams managerParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-        managerParams.setMarginEnd(dp(7));
+        managerParams.setMarginEnd(dp(4));
         sessionTabRow.addView(managerTab, managerParams);
         managerTab.setContentDescription("Open RoleDeck Manager and Multi-Role Deck");
         managerTab.setOnClickListener(v -> returnToManager());
@@ -652,17 +652,17 @@ public final class RoleDeckHostActivity extends MicroActivity {
             TextView tab = new TextView(this);
             tab.setText((loaded ? "● " : "") + name);
             tab.setTextColor(active ? INK : Color.WHITE);
-            tab.setTextSize(11);
+            tab.setTextSize(10);
             tab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             tab.setGravity(Gravity.CENTER);
             tab.setSingleLine(true);
-            tab.setPadding(dp(14), dp(9), dp(14), dp(9));
+            tab.setPadding(dp(10), dp(6), dp(10), dp(6));
             tab.setBackground(roundBackground(
                 active ? ACCENT : (loaded ? 0xFF1D4D50 : 0xFF263748), 10));
             tab.setContentDescription("Switch to " + name);
             LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-            tabParams.setMarginEnd(dp(7));
+            tabParams.setMarginEnd(dp(4));
             sessionTabRow.addView(tab, tabParams);
             tab.setOnClickListener(v -> openSavedSession(id));
             if (active) selectedTab = tab;
@@ -670,8 +670,8 @@ public final class RoleDeckHostActivity extends MicroActivity {
 
         if (selectedTab != null) {
             TextView target = selectedTab;
-            sessionTabScroll.post(() -> sessionTabScroll.smoothScrollTo(
-                Math.max(0, target.getLeft() - dp(18)), 0));
+            sessionTabScroll.post(() -> sessionTabScroll.scrollTo(
+                Math.max(0, target.getLeft() - dp(12)), 0));
         }
     }
 
