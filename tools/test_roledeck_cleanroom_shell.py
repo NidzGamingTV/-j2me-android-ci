@@ -43,7 +43,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("SessionAccountStore.list(requireContext())", MANAGER)
         self.assertIn("for (SessionAccountStore.Profile profile : profiles)", MANAGER)
         self.assertIn("profileCount.setText(profiles.size() + \" SAVED\")", MANAGER)
-        self.assertIn("Manager must not render Profile tabs", PROFILE_PATCHER)
+        self.assertIn("Manager must not contain a nested Profile tab strip", PROFILE_PATCHER)
         self.assertIn("complete saved Profile list", PROFILE_PATCHER)
 
     def test_only_live_game_window_has_sibling_manager_and_profile_tabs(self):
