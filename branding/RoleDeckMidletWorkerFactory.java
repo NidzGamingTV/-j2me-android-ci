@@ -90,8 +90,6 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
                     "worker host must be the parent-loaded MicroActivity");
             }
 
-            SessionWorkerLifecycle.bind(profileId(), host);
-
             File dexFile = new File(spec.gameDexPath());
             File gameDirectory = dexFile.getParentFile();
             if (gameDirectory == null || !gameDirectory.isDirectory()) {
