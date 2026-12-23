@@ -13,6 +13,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import javax.microedition.shell.MicroActivity;
+import javax.microedition.shell.RoleSlot1Activity;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
@@ -23,7 +24,7 @@ import static org.junit.Assert.assertNotEquals;
 @RunWith(AndroidJUnit4.class)
 public final class RoleDeckHostProcessManifestTest {
     @Test
-    public void sharedHostUsesDefaultProcessAndLegacyMicroActivityKeepsMidletProcess()
+    public void sharedHostUsesDefaultProcessAndRoleSlotKeepsItsIsolatedLane()
             throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         PackageManager packageManager = context.getPackageManager();
@@ -36,9 +37,15 @@ public final class RoleDeckHostProcessManifestTest {
             new ComponentName(context, RoleDeckKeepAliveService.class), 0);
 
         String defaultProcess = context.getApplicationInfo().processName;
+        ActivityInfo roleSlot = packageManager.getActivityInfo(
+            new ComponentName(context, RoleSlot1Activity.class), 0);
+
         assertEquals(defaultProcess, host.processName);
-        assertEquals(context.getPackageName() + ":midlet", legacy.processName);
-        assertNotEquals(host.processName, legacy.processName);
+        // The open-debug manifest deliberately removes MicroActivity's
+        // :midlet suffix. Runtime lanes remain isolated as :roleN processes.
+        assertEquals(defaultProcess, legacy.processName);
+        assertEquals(context.getPackageName() + ":role1", roleSlot.processName);
+        assertNotEquals(host.processName, roleSlot.processName);
         assertEquals("shared worker notification service must run with the host",
             defaultProcess, keepAlive.processName);
     }
