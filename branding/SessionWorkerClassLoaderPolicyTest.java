@@ -121,12 +121,18 @@ public final class SessionWorkerClassLoaderPolicyTest {
         assertTrue(rejected);
     }
 
-    @Test public void mutableHostEngineConfigRemainsParentLoadedUntilRefactored() {
-        // Config contains mutable process-global paths and is intentionally
-        // not duplicated while it still owns Android/host Activity references.
+    @Test public void mutableEngineConfigIsWorkerLoadedButHostUiRemainsParentLoaded() {
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "ru.playsoftware.j2meloader.config.Config"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isChildFirst(
+            "ru.playsoftware.j2meloader.config.Config$PreferenceListener"));
+        assertFalse(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.config.Config"));
         assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
-            "ru.playsoftware.j2meloader.config.Config"));
-        assertFalse(SessionWorkerClassLoaderPolicy.isChildFirst(
-            "ru.playsoftware.j2meloader.config.Config"));
+            "ru.playsoftware.j2meloader.config.ConfigActivity"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.MainActivity"));
+        assertTrue(SessionWorkerClassLoaderPolicy.isParentFirst(
+            "ru.playsoftware.j2meloader.sessions.RoleDeckKeepAliveService"));
     }
 }
