@@ -459,13 +459,22 @@ def main() -> int:
         '\tprotected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {\n'
         '\t\t// First, check if the class is already loaded\n',
         '\tprotected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {\n'
-        '\t\t// Keep MIDP/engine types in the defining worker loader. AppClassLoader remains\n'
-        '\t\t// child-first for arbitrary game classes, but must not define a second Canvas,\n'
-        '\t\t// SoftBar, or OverlayView with the same binary name.\n'
-        '\t\tif (SessionWorkerLifecycle.isWorkerMode()\n'
+        '\t\t// The parent identity is the authoritative worker boundary. Do not rely on a\n'
+        '\t\t// child static flag here: this nested DexClassLoader must never define a second\n'
+        '\t\t// copy of MIDP engine classes already owned by its SessionWorkerClassLoader.\n'
+        '\t\tif (getParent() instanceof ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader\n'
         '\t\t\t\t&& ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoaderPolicy\n'
         '\t\t\t\t\t.isWorkerRuntimeClass(name)) {\n'
-        '\t\t\treturn super.loadClass(name, resolve);\n'
+        '\t\t\tClass<?> runtimeClass = super.loadClass(name, resolve);\n'
+        '\t\t\tif (name.equals("javax.microedition.lcdui.Canvas")\n'
+        '\t\t\t\t\t|| name.equals("javax.microedition.lcdui.Canvas$SoftBar")\n'
+        '\t\t\t\t\t|| name.equals("javax.microedition.lcdui.overlay.OverlayView")) {\n'
+        '\t\t\t\tLog.i(TAG, "RoleDeck runtime loader: " + name\n'
+        '\t\t\t\t\t\t+ " parent=" + getParent().getClass().getName()\n'
+        '\t\t\t\t\t\t+ " result=" + runtimeClass.getClassLoader()\n'
+        '\t\t\t\t\t\t+ " sameParent=" + (runtimeClass.getClassLoader() == getParent()));\n'
+        '\t\t\t}\n'
+        '\t\t\treturn runtimeClass;\n'
         '\t\t}\n'
         '\t\t// First, check if the class is already loaded\n',
         "Delegate worker engine classes to the single profile runtime loader",
@@ -2004,8 +2013,12 @@ def main() -> int:
     for token in ("SessionRuntimeScope.current()", "scoped.profileId()", "roles/", "scoped.dataDir()"):
         if token not in app_class_loader_source:
             raise RuntimeError(f"AppClassLoader worker RMS path is missing: {token}")
-    for token in ("SessionWorkerLifecycle.isWorkerMode()",
-                  "isWorkerRuntimeClass(name)", "return super.loadClass(name, resolve);"):
+    for token in (
+            "getParent() instanceof ru.playsoftware.j2meloader.sessions.SessionWorkerClassLoader",
+            "isWorkerRuntimeClass(name)",
+            'name.equals("javax.microedition.lcdui.Canvas$SoftBar")',
+            "runtimeClass.getClassLoader() == getParent()",
+            "return runtimeClass;"):
         if token not in app_class_loader_source:
             raise RuntimeError(f"AppClassLoader is missing worker runtime parent delegation: {token}")
     for token in ("public static boolean isWorkerRuntimeClass(String className)",
