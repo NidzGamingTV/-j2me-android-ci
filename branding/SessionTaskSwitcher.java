@@ -9,24 +9,22 @@ import java.util.List;
 import javax.microedition.shell.RoleSlotActivity;
 
 /**
- * Keeps all new RoleDeck screens in the one MainActivity task while preserving
- * each game's independent :roleN Android process. Old one-task-per-role sessions
- * are temporarily supported during upgrade and hidden from Recent Apps.
+ * Each profile lane owns a dedicated, hidden Android task and its own :roleN
+ * process. Switching finds that lane's task root and brings it to the foreground.
  */
 public final class SessionTaskSwitcher {
     private SessionTaskSwitcher() { }
 
     /**
-     * Bring the existing RoleSlot to the foreground. In current builds all
-     * profiles share MainActivity's task, so REORDER_TO_FRONT restores the
-     * existing Activity without clearing other profiles from the back stack.
-     * Old builds may still have a RoleSlot-rooted task with a legacy affinity;
-     * move that task directly instead of starting a second Activity in its process.
+     * Bring the existing RoleSlot task to the foreground. Every lane has a
+     * unique taskAffinity and singleTask root, so Profile 1 can be moved directly
+     * even when another profile is currently visible.
      */
     public static boolean bringLaneToFront(Context context, int lane) {
         if (context == null || lane < 1 || lane > SessionLaunchManager.PROCESS_LANES) {
             return false;
         }
+
         final String expectedClass;
         try {
             expectedClass = RoleSlotActivity.activityClass(lane).getName();
@@ -41,27 +39,34 @@ public final class SessionTaskSwitcher {
                 List<ActivityManager.AppTask> tasks = manager.getAppTasks();
                 for (ActivityManager.AppTask task : tasks) {
                     ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-                    if (info == null || !isLaneActivity(info.baseActivity, context, expectedClass)) {
+                    if (info == null || !SessionTaskSwitcherPolicy.matchesLaneTask(
+                            context.getPackageName(), expectedClass,
+                            info.baseActivity == null ? null : info.baseActivity.getPackageName(),
+                            info.baseActivity == null ? null : info.baseActivity.getClassName())) {
                         continue;
                     }
-                    // Upgrade path only: a RoleSlot-rooted task was created by an older APK.
                     try {
                         task.setExcludeFromRecents(true);
                     } catch (RuntimeException ignored) {
-                        // The task can still be returned to even if this launcher ignores the flag.
+                        // Older OEM launchers may not support changing task visibility.
                     }
                     task.moveToFront();
                     return true;
                 }
             } catch (RuntimeException ignored) {
-                // Fall through to the unified task path.
+                // Fall through to the explicit in-task reorder.
             }
         }
 
         try {
             Intent role = new Intent(context, RoleSlotActivity.activityClass(lane));
-            role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            // NEW_TASK is required even when called from another RoleSlot Activity:
+            // each lane has a distinct taskAffinity. Without it Android may try to
+            // reorder the target Activity inside the caller's different lane task.
+            if (SessionTaskSwitcherPolicy.mustUseNewTaskForLaneSwitch()) {
+                role.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            role.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             context.startActivity(role);
             return true;
@@ -70,10 +75,7 @@ public final class SessionTaskSwitcher {
         }
     }
 
-    /**
-     * Hide only legacy tasks whose ROOT is a RoleSlot. Never exclude a modern
-     * shared task whose root is MainActivity and whose top Activity is a game.
-     */
+    /** Hide only legacy tasks whose ROOT is a RoleSlot. */
     public static int excludeRoleTasksFromRecents(Context context) {
         if (context == null) return 0;
         ActivityManager manager = (ActivityManager)
@@ -89,20 +91,13 @@ public final class SessionTaskSwitcher {
                     task.setExcludeFromRecents(true);
                     excluded++;
                 } catch (RuntimeException ignored) {
-                    // Best effort for tasks from earlier versions; never affect the shared task.
+                    // Task cleanup must never interrupt a running MIDlet.
                 }
             }
         } catch (RuntimeException ignored) {
-            // Recents cleanup must never interrupt a running MIDlet.
+            // Best effort only.
         }
         return excluded;
-    }
-
-    private static boolean isLaneActivity(android.content.ComponentName component,
-                                          Context context, String expectedClass) {
-        return component != null
-            && context.getPackageName().equals(component.getPackageName())
-            && expectedClass.equals(component.getClassName());
     }
 
     private static boolean isRoleLaneActivity(android.content.ComponentName component,
