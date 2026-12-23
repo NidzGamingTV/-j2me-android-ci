@@ -41,9 +41,9 @@ public final class SessionWorkerClassLoaderArtTest {
             context, context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
         assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
         SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
-            context, installedApk, optimizedA, nativeA, parent);
+            context, installedApk, optimizedA, nativeA, parent, "art-worker-a");
         SessionWorkerClassLoader workerB = SessionWorkerClassLoader.forProfile(
-            context, installedApk, optimizedB, nativeB, parent);
+            context, installedApk, optimizedB, nativeB, parent, "art-worker-b");
 
         Class<?> displayA = Class.forName("javax.microedition.lcdui.Display", false, workerA);
         Class<?> displayB = Class.forName("javax.microedition.lcdui.Display", false, workerB);
@@ -92,10 +92,10 @@ public final class SessionWorkerClassLoaderArtTest {
         ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
 
         File nativeA = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(),
+            context, context.getCodeCacheDir(),
             "config-worker-a", "config-instance-a");
         File nativeB = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(),
+            context, context.getCodeCacheDir(),
             "config-worker-b", "config-instance-b");
         SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
             context, installedApk, new File(optimizedRoot, "worker-a"), nativeA, parent);
