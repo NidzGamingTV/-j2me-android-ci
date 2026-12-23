@@ -30,6 +30,86 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
+
+
+def normalize_manager_deck_source(source: str) -> str:
+    """Convert the base payload's nested Profile tab/detail UI into peer deck cards."""
+    if "profileTabs" not in source:
+        if "MULTI-ROLE DECK" not in source or "accountPanel.addView(buildProfileCard(profile))" not in source:
+            raise RuntimeError("Manager is missing the native Multi-Role Deck card layout")
+        return source
+
+    source, count = re.subn(
+        r"(?m)^[ \t]*private LinearLayout profileTabs;\s*\n", "", source, count=1
+    )
+    if count != 1:
+        raise RuntimeError("Could not remove the nested Manager Profile tab field")
+
+    layout_pattern = (
+        r"(?ms)^[ \t]*// Quick profile tabs and selected profile details\s*\n"
+        r".*?^[ \t]*accountPanel = column\(\);\s*\n"
+        r"[ \t]*page\.addView\(accountPanel\);"
+    )
+    layout_replacement = """        // Multi-Role Deck: every saved Profile is a peer game slot.
+        LinearLayout profilesHeader = row();
+        profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),
+            new LinearLayout.LayoutParams(0, dp(28), 1f));
+        profileCount = text("0 SAVED", 10, MUTED, true);
+        profilesHeader.addView(profileCount);
+        page.addView(profilesHeader);
+
+        accountPanel = column();
+        page.addView(accountPanel);"""
+    source, count = re.subn(layout_pattern, layout_replacement, source, count=1)
+    if count != 1:
+        raise RuntimeError("Could not replace the Manager's nested Profile strip with the Multi-Role Deck")
+
+    source = re.sub(r"(?m)^[ \t]*profileTabs = null;\s*\n", "", source, count=1)
+    source, count = re.subn(
+        r"if \(profileTabs == null \|\| accountPanel == null \|\| getContext\(\) == null\) return;",
+        "if (accountPanel == null || getContext() == null) return;",
+        source, count=1
+    )
+    if count != 1:
+        raise RuntimeError("Could not update the Manager deck lifecycle guard")
+    source = re.sub(r"(?m)^[ \t]*profileTabs\.removeAllViews\(\);\s*\n", "", source, count=1)
+
+    render_start = source.index("    private void renderProfiles() {")
+    empty_start = source.index("        if (profiles.isEmpty()) {", render_start)
+    loop_start = source.find("        for (SessionAccountStore.Profile profile : profiles) {", render_start, empty_start)
+    if loop_start < 0 or "profileTabs.addView(" not in source[loop_start:empty_start]:
+        raise RuntimeError("Could not locate the old Profile-tab renderer in Manager")
+    source = source[:loop_start] + source[empty_start:]
+
+    selected_card_pattern = (
+        r"(?ms)^[ \t]*\} else \{\s*\n"
+        r"[ \t]*SessionAccountStore\.Profile selected =\s*\n"
+        r"[ \t]*SessionAccountStore\.get\(requireContext\(\), selectedProfileId\);\s*\n"
+        r"[ \t]*if \(selected != null\) accountPanel\.addView\(buildProfileCard\(selected\)\);\s*\n"
+        r"[ \t]*\}"
+    )
+    all_cards = """        } else {
+            for (SessionAccountStore.Profile profile : profiles) {
+                accountPanel.addView(buildProfileCard(profile));
+            }
+        }"""
+    source, count = re.subn(selected_card_pattern, all_cards, source, count=1)
+    if count != 1:
+        raise RuntimeError("Could not change Manager from one selected Profile detail to all peer game cards")
+
+    source = re.sub(r"(?m)^import android\.content\.ClipData;\s*\n", "", source, count=1)
+    source = re.sub(r"(?m)^import android\.view\.DragEvent;\s*\n", "", source, count=1)
+    source = source.replace("YOUR PROFILES · NO TAB LIMIT", "MULTI-ROLE DECK")
+    source = source.replace("SAVED · NO TAB CAP", "SAVED")
+    source = source.replace("Your saved tabs remain here", "Your saved Profiles remain here")
+
+    if "profileTabs" in source or "tabScroll" in source:
+        raise RuntimeError("Nested Profile tab UI remains in the Manager after normalization")
+    if "accountPanel.addView(buildProfileCard(profile))" not in source:
+        raise RuntimeError("The Manager does not render every saved Profile as a peer card")
+    return source
+
+
 def remove_legacy_adapter_hook(adapter_text: str) -> str:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
     pattern = (
@@ -61,6 +141,10 @@ def apply(engine: pathlib.Path) -> None:
     for path in (main, adapter, manager, library, tabs, micro_activity, role_slot):
         if not path.is_file():
             raise FileNotFoundError(path)
+
+    # Normalize the base payload's nested Profile tabs into one Multi-Role Deck.
+    manager_source = normalize_manager_deck_source(manager.read_text(encoding="utf-8"))
+    manager.write_text(manager_source, encoding="utf-8")
 
     # The native AccountManagerFragment is the only Manager screen. It owns the
     # Multi-Role Deck cards and per-Profile Game/Setup/Launch/Stop controls.
