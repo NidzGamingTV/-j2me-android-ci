@@ -232,9 +232,9 @@ class SharedProcessHostContractTest(unittest.TestCase):
 
     def test_android_two_worker_fixture_clicks_the_real_host_rail(self):
         source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
-        self.assertIn("refreshHostSessionTabs(host)", source)
-        self.assertIn('findHostSessionTab(host, "Switch to Session B")', source)
-        self.assertIn('findHostSessionTab(host, "Switch to Session A")', source)
+        self.assertIn("refreshHostSessionTabs(railHost)", source)
+        self.assertIn('findHostSessionTab(railHost, "Switch to Session B")', source)
+        self.assertIn('findHostSessionTab(railHost, "Switch to Session A")', source)
         self.assertIn("tabB.performClick()", source)
         self.assertIn("tabA.performClick()", source)
         self.assertIn('assertEquals(2, controller.workerCount())', source)
