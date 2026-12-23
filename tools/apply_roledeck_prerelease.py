@@ -91,6 +91,7 @@ def main() -> int:
     eas_player_cpp = root / "app/src/main/cpp/mmapi_eas/eas_player.cpp"
     eas_player_jni = root / "app/src/main/cpp/mmapi_eas/eas_player_jni.cpp"
     player_listener_cpp = root / "app/src/main/cpp/mmapi_common/src/PlayerListener.cpp"
+    mmapi_common_mk = root / "app/src/main/cpp/mmapi_common/Android.mk"
     player_listener_h = root / "app/src/main/cpp/mmapi_common/include/mmapi/PlayerListener.h"
     http_connection = java / "org/microemu/cldc/http/Connection.java"
     socket_connection = java / "org/microemu/cldc/socket/Connection.java"
@@ -1121,6 +1122,15 @@ def main() -> int:
         '    util::JStringPtr soundBankPath(env, pSoundBankPath);\n'
         '    int32_t result = mmapi::eas::Player::createPlayer(*locator, *soundBankPath, &player);',
         "Pass the worker-owned EAS sound bank into JNI Player creation",
+    )
+
+    replace_once(
+        mmapi_common_mk,
+        "LOCAL_MODULE := mmapi_common\\n",
+        "LOCAL_MODULE := mmapi_common\\n\\n"
+        "# PlayerListener.cpp uses try/catch to release JNI callback references safely.\\n"
+        "LOCAL_CPP_FEATURES += exceptions\\n",
+        "Enable C++ exception support for the MMAPI callback cleanup module",
     )
 
     replace_once(
@@ -2317,6 +2327,9 @@ def main() -> int:
     if "static EAS_DLSLIB_HANDLE soundBank" in eas_native_source or "Player::soundBank" in eas_native_source:
         raise RuntimeError("EAS still contains a process-global DLS bank")
     listener_source = player_listener_cpp.read_text(encoding="utf-8")
+    mmapi_common_source = mmapi_common_mk.read_text(encoding="utf-8")
+    if "LOCAL_CPP_FEATURES += exceptions" not in mmapi_common_source:
+        raise RuntimeError("MMAPI listener callback cleanup requires C++ exceptions in mmapi_common")
     for token in ("NewGlobalRef(listener)", "DeleteGlobalRef(callbackTarget)",
                   "callbackEnv->CallVoidMethod(callbackTarget, callbackMethod, type, time)"):
         if token not in listener_source:
