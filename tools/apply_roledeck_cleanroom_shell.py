@@ -280,24 +280,34 @@ def apply(engine: pathlib.Path) -> None:
     if "profileTabs" in manager_source:
         raise RuntimeError("Manager must not render a second Profile tab strip")
 
-    # SessionTabsOverlay is the only horizontal Manager/Profile navigation strip.
-    # It sits over a live RoleSlot game: Manager returns to AccountManagerFragment,
-    # and each Profile chip raises that Profile's own RoleSlot/game.
+    # A live game exposes one Manager return control only. All Profile selection
+    # and Multi-Role controls stay on the external Manager screen.
     tabs_source = tabs.read_text(encoding="utf-8")
     for token in (
-        'managerTab = chip("Manager"',
+        'managerButton.setText("MANAGER");',
+        'managerButton.setContentDescription(',
         "SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId())",
-        "SessionLaunchManager.openProfile(context, profileId)",
-        "for (SessionAccountStore.Profile profile : profiles)",
+        "Gravity.TOP | Gravity.START",
     ):
         if token not in tabs_source:
-            raise RuntimeError(f"In-game Manager/Profile sibling tabs are missing: {token}")
+            raise RuntimeError(f"In-game Manager return control is incomplete: {token}")
+    for token in (
+        "SessionLaunchManager.openProfile(",
+        "SessionLaunchManager.requestNewProfile(",
+        "SessionAccountStore.list(context)",
+        "SessionAccountProvider.contentUri(context)",
+        "profileTabs",
+        'chip("+ Add"',
+    ):
+        if token in tabs_source:
+            raise RuntimeError(
+                "The live-game overlay must not duplicate Profile or Add controls: " + token)
 
     micro_source = micro_activity.read_text(encoding="utf-8")
     if "new ru.playsoftware.j2meloader.sessions.SessionTabsOverlay(this)" not in micro_source:
-        raise RuntimeError("MicroActivity does not attach the in-game Manager/Profile tab strip")
+        raise RuntimeError("MicroActivity does not attach the in-game Manager return control")
     if "sessionTabsOverlay.attach(binding.midletFrame)" not in micro_source:
-        raise RuntimeError("In-game Manager/Profile tabs are not attached to the game frame")
+        raise RuntimeError("The Manager return control is not attached to the live game frame")
 
     library_source = library.read_text(encoding="utf-8")
     for token in (
@@ -343,8 +353,8 @@ def apply(engine: pathlib.Path) -> None:
         target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
     print(
-        "PASS: native AccountManagerFragment is the sole Manager Multi-Role Deck; "
-        "SessionTabsOverlay is the only Manager/Profile strip beside live games"
+        "PASS: AccountManagerFragment owns the only Multi-Role Deck; "
+        "live game screens expose a single Manager return control"
     )
 
 

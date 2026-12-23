@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for the single Manager Multi-Role Deck and in-game sibling Profile tabs."""
+"""Contracts for the single Manager Multi-Role Deck and Manager-only game overlay."""
 from pathlib import Path
 import unittest
 
@@ -55,16 +55,22 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("MULTI-ROLE DECK", PROFILE_PATCHER)
         self.assertIn("The Manager does not render every saved Profile as a peer card", CLEANROOM_PATCHER)
 
-    def test_only_live_game_window_has_sibling_manager_and_profile_tabs(self):
-        self.assertIn('managerTab = chip("Manager"', TABS)
+    def test_live_game_window_has_manager_return_control_only(self):
+        self.assertIn('managerButton.setText("MANAGER");', TABS)
+        self.assertIn("managerButton.setContentDescription(", TABS)
         self.assertIn("SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId())", TABS)
-        self.assertIn("SessionLaunchManager.openProfile(context, profileId)", TABS)
-        self.assertIn("for (SessionAccountStore.Profile profile : profiles)", TABS)
-        self.assertIn('addTab = chip("+ Add"', TABS)
-        self.assertIn("SessionLaunchManager.requestNewProfile(context)", TABS)
         self.assertIn("RoleSessionContext.getProfileId()", TABS)
-        self.assertNotIn("MULTI-ROLE DECK", TABS)
-        self.assertNotIn("addManagerProfileCard", TABS)
+        self.assertIn("Gravity.TOP | Gravity.START", TABS)
+        self.assertIn("All saved game Profiles and Multi-Role controls are managed there.", TABS)
+        self.assertNotIn("SessionLaunchManager.openProfile(", TABS)
+        self.assertNotIn("SessionLaunchManager.requestNewProfile(", TABS)
+        self.assertNotIn("SessionAccountStore.list(context)", TABS)
+        self.assertNotIn("SessionAccountProvider.contentUri(context)", TABS)
+        self.assertNotIn("profileTabs", TABS)
+        self.assertNotIn("addTab", TABS)
+        self.assertNotIn("HorizontalScrollView", TABS)
+        self.assertNotIn("chip(", TABS)
+        self.assertIn("live game exposes one Manager return control only", CLEANROOM_PATCHER)
 
     def test_game_vault_assigns_a_game_to_selected_profile(self):
         self.assertIn("SessionAccountStore.assignGame", CLEANROOM_PATCHER)
