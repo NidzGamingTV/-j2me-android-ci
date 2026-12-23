@@ -3,6 +3,11 @@
 from pathlib import Path
 import unittest
 
+from apply_roledeck_cleanroom_shell import (
+    normalize_manager_deck_source,
+    remove_legacy_adapter_hook,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 MANAGER = (ROOT / "branding" / "AccountManagerFragment.java").read_text(encoding="utf-8")
 TABS = (ROOT / "branding" / "SessionTabsOverlay.java").read_text(encoding="utf-8")
@@ -61,6 +66,74 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("SessionAccountStore.assignGame", CLEANROOM_PATCHER)
         self.assertIn("SessionLaunchManager.openProfile", CLEANROOM_PATCHER)
         self.assertIn("Native Game Vault profile assignment is missing", CLEANROOM_PATCHER)
+
+
+    def test_generated_base_manager_is_normalized_to_peer_profile_cards(self):
+        base = '''\
+private LinearLayout profileTabs;
+private LinearLayout accountPanel;
+private void buildPage() {
+        // Quick profile tabs and selected profile details
+        LinearLayout profilesHeader = row();
+        profilesHeader.addView(text("YOUR PROFILES · NO TAB LIMIT", 11, WHITE, true),
+            new LinearLayout.LayoutParams(0, dp(28), 1f));
+        profileCount = text("0 SAVED", 10, MUTED, true);
+        profilesHeader.addView(profileCount);
+        page.addView(profilesHeader);
+
+        HorizontalScrollView tabScroll = new HorizontalScrollView(requireContext());
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        profileTabs = row();
+        profileTabs.setPadding(0, dp(3), 0, dp(8));
+        tabScroll.addView(profileTabs);
+        page.addView(tabScroll);
+
+        accountPanel = column();
+        page.addView(accountPanel);
+}
+private void onDestroyView() {
+        profileTabs = null;
+        accountPanel = null;
+}
+private void renderProfiles() {
+        if (profileTabs == null || accountPanel == null || getContext() == null) return;
+        List<SessionAccountStore.Profile> profiles = SessionAccountStore.list(requireContext());
+        profileTabs.removeAllViews();
+        accountPanel.removeAllViews();
+        for (SessionAccountStore.Profile profile : profiles) {
+            TextView tab = text(profile.name, 12, WHITE, true);
+            profileTabs.addView(tab);
+        }
+        if (profiles.isEmpty()) {
+            accountPanel.addView(emptyState());
+        } else {
+            SessionAccountStore.Profile selected =
+                SessionAccountStore.get(requireContext(), selectedProfileId);
+            if (selected != null) accountPanel.addView(buildProfileCard(selected));
+        }
+}
+private View buildProfileCard(SessionAccountStore.Profile profile) { return card(); }
+'''
+        normalized = normalize_manager_deck_source(base)
+        self.assertNotIn("profileTabs", normalized)
+        self.assertNotIn("tabScroll", normalized)
+        self.assertIn('text("MULTI-ROLE DECK", 13, WHITE, true)', normalized)
+        self.assertIn("if (accountPanel == null || getContext() == null) return;", normalized)
+        self.assertIn("for (SessionAccountStore.Profile profile : profiles) {", normalized)
+        self.assertIn("accountPanel.addView(buildProfileCard(profile));", normalized)
+        self.assertNotIn("buildProfileCard(selected)", normalized)
+        self.assertEqual(normalized, normalize_manager_deck_source(normalized))
+
+    def test_legacy_game_vault_interception_is_removed_with_real_indentation(self):
+        source = (
+            "\\t\\t\\t\\t\\tif (!ru.playsoftware.j2meloader.RoleDeckCleanRoomShell.trySelectGame("
+            "v.getContext(), item.getId(), item.getTitle(), item.getPathExt())) {\\n"
+            "                    Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);\\n"
+            "                }\\n"
+        )
+        normalized = remove_legacy_adapter_hook(source)
+        self.assertNotIn("RoleDeckCleanRoomShell.trySelectGame(", normalized)
+        self.assertIn("Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);", normalized)
 
     def test_old_clean_room_shell_is_removed_not_reinstalled(self):
         self.assertIn("RoleDeckCleanRoomShell.attach(this)", CLEANROOM_PATCHER)
