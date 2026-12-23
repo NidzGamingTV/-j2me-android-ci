@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import dalvik.system.DexClassLoader;
 
 import java.io.File;
+import java.util.UUID;
 
 /**
  * One isolated J2ME runtime class loader per live profile worker.
@@ -27,7 +28,8 @@ public final class SessionWorkerClassLoader extends DexClassLoader {
     public static SessionWorkerClassLoader forProfile(Context context, File gameDex,
                                                        File optimizedDirectory,
                                                        File workerNativeLibraryDirectory,
-                                                       ClassLoader parent) {
+                                                       ClassLoader parent,
+                                                       String profileId) {
         if (context == null) throw new IllegalArgumentException("context is null");
         ApplicationInfo app = context.getApplicationInfo();
         if (app == null || app.sourceDir == null) {
@@ -36,8 +38,15 @@ public final class SessionWorkerClassLoader extends DexClassLoader {
         if (workerNativeLibraryDirectory == null || !workerNativeLibraryDirectory.isDirectory()) {
             throw new IllegalArgumentException("worker-private native library directory is unavailable");
         }
+        final File immutableGameDex;
+        try {
+            immutableGameDex = SessionWorkerDexStore.prepare(
+                gameDex, context.getCodeCacheDir(), profileId, UUID.randomUUID().toString());
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("unable to prepare immutable worker DEX", failure);
+        }
         return new SessionWorkerClassLoader(
-            gameDex,
+            immutableGameDex,
             new File(app.sourceDir),
             optimizedDirectory,
             workerNativeLibraryDirectory.getAbsolutePath(),
