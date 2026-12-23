@@ -194,7 +194,7 @@ public final class RoleDeckCleanRoomShell {
             JSONObject item = tabs.optJSONObject(i);
             if (item == null) continue;
             String id = item.optString("id", "");
-            String name = item.optString("name", "Session");
+            String name = profileName(item.optString("name", ""), i + 1);
             addTabChip(name, id, id.equals(selectedId), true);
         }
         TextView add = text("+ ADD", 11, INK, true);
@@ -257,12 +257,12 @@ public final class RoleDeckCleanRoomShell {
         dashboard.setVisibility(View.VISIBLE);
         dashboard.removeAllViews();
 
-        JSONArray tabs = readTabs();
-        TextView eyebrow = text("SESSION MANAGER", 11, ACCENT, true);
-        TextView heading = text("Your game workspace", 28, WHITE, true);
+        JSONArray profiles = readTabs();
+        TextView eyebrow = text("ROLEDECK MULTI-ROLE CONTROL", 11, ACCENT, true);
+        TextView heading = text("Manage every Profile", 28, WHITE, true);
         heading.setPadding(0, dp(10), 0, dp(8));
         TextView description = text(
-                "Create session tabs and keep your imported games organized in one place.",
+                "Each Profile tab owns its game assignment and runtime. Start, focus, or stop profiles here.",
                 15, MUTED, false);
         description.setMaxWidth(dp(430));
         dashboard.addView(eyebrow);
@@ -271,19 +271,26 @@ public final class RoleDeckCleanRoomShell {
 
         LinearLayout stats = new LinearLayout(activity);
         stats.setOrientation(LinearLayout.HORIZONTAL);
-        stats.setPadding(0, dp(26), 0, dp(18));
-        stats.addView(statCard("SAVED TABS", String.valueOf(tabs.length())));
-        stats.addView(statCard("LIVE GAMES", String.valueOf(RoleDeckHostActivity.liveWorkerCount())));
+        stats.setPadding(0, dp(22), 0, dp(18));
+        stats.addView(statCard("PROFILES", String.valueOf(profiles.length())));
+        stats.addView(statCard("LIVE PROFILES",
+                String.valueOf(RoleDeckHostActivity.liveWorkerCount())));
         dashboard.addView(stats);
 
-        TextView empty = text(
-                tabs.length() == 0
-                        ? "No session tabs yet. Use + ADD to create your first workspace tab."
-                        : "Your saved tabs are ready. Select a tab above to view its status.",
-                14, WHITE, false);
-        empty.setPadding(dp(15), dp(16), dp(15), dp(16));
-        empty.setBackground(round(0xFF1E293B, 14));
-        dashboard.addView(empty);
+        dashboard.addView(text("PROFILE CONTROL", 10, MUTED, true));
+        if (profiles.length() == 0) {
+            TextView empty = text(
+                    "No Profiles yet. Use + ADD PROFILE above to create your first game workspace.",
+                    14, WHITE, false);
+            empty.setPadding(dp(15), dp(16), dp(15), dp(16));
+            empty.setBackground(round(0xFF1E293B, 14));
+            dashboard.addView(empty);
+        } else {
+            for (int i = 0; i < profiles.length(); i++) {
+                JSONObject profile = profiles.optJSONObject(i);
+                if (profile != null) addManagerProfileCard(profile, i + 1);
+            }
+        }
 
         TextView libraryButton = actionButton("OPEN GAME LIBRARY");
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
@@ -293,10 +300,103 @@ public final class RoleDeckCleanRoomShell {
         libraryButton.setOnClickListener(v -> showLibrary());
 
         TextView note = text(
-                "Session tabs can be assigned to games and opened in the shared host. Live worker preview is an explicit developer-only opt-in; no Session starts automatically.",
+                "The Profile tabs above the Manager are the same tabs shown over a running game. Switching to a live Profile changes focus; it does not create a duplicate game.",
                 12, MUTED, false);
-        note.setPadding(0, dp(20), 0, 0);
+        note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
+    }
+
+    private void addManagerProfileCard(JSONObject profile, int index) {
+        String id = profile.optString("id", "");
+        if (id.isEmpty()) return;
+        String name = profileName(profile.optString("name", ""), index);
+        String gameTitle = profile.optString("gameTitle", "");
+        String gamePath = profile.optString("gamePath", "");
+        boolean assigned = profile.optInt("gameId", -1) > 0 && !gamePath.trim().isEmpty();
+        boolean live = RoleDeckHostActivity.isProfileLive(id);
+        String state = live ? SessionWorkerRecoveryStore.RUNNING
+            : SessionWorkerRecoveryStore.reconcile(activity, id);
+
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(10), dp(12));
+        card.setBackground(round(0xFF1E293B, 13));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardParams.setMargins(0, dp(9), 0, 0);
+        card.setLayoutParams(cardParams);
+
+        LinearLayout details = new LinearLayout(activity);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setLayoutParams(new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        details.addView(text(name, 16, WHITE, true));
+        String gameLine = assigned ? gameTitle : "No game assigned";
+        details.addView(text(gameLine, 12, MUTED, false));
+        String stateLine = live ? "RUNNING  /  ACTIVE PROFILE"
+            : SessionWorkerRecoveryStore.INTERRUPTED.equals(state) ? "INTERRUPTED  /  READY TO RESUME"
+            : SessionWorkerRecoveryStore.FAILED.equals(state) ? "FAILED  /  RETRY AVAILABLE"
+            : assigned ? "ASSIGNED  /  NOT RUNNING" : "NEEDS GAME ASSIGNMENT";
+        details.addView(text(stateLine, 10, ACCENT, true));
+        card.addView(details);
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setGravity(Gravity.CENTER);
+        TextView open = actionButton(!assigned ? "ASSIGN" : live ? "FOCUS" : "START");
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        actions.addView(open, actionParams);
+        open.setOnClickListener(v -> {
+            if (!assigned) {
+                showLibraryForSession(id);
+            } else {
+                startProfile(profile);
+            }
+        });
+        if (live) {
+            TextView stop = text("STOP", 10, Color.rgb(252, 165, 165), true);
+            stop.setGravity(Gravity.CENTER);
+            stop.setPadding(dp(10), dp(8), dp(10), dp(6));
+            stop.setOnClickListener(v -> stopProfile(id));
+            actions.addView(stop);
+        }
+        card.addView(actions);
+        dashboard.addView(card);
+    }
+
+    private void startProfile(JSONObject profile) {
+        if (profile == null) return;
+        String id = profile.optString("id", "");
+        String gamePath = profile.optString("gamePath", "");
+        String gameTitle = profile.optString("gameTitle", "Java Game");
+        if (id.isEmpty() || gamePath.trim().isEmpty()) {
+            Toast.makeText(activity, "Assign a game to this Profile first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        activity.startActivity(RoleDeckHostActivity.createSessionIntent(
+            activity, id, gameTitle, gamePath,
+            profile.optString("networkMode", "DIRECT"),
+            profile.optString("proxyHost", ""),
+            profile.optInt("proxyPort", 0),
+            profile.optInt("maxFps", 0),
+            profile.optBoolean("backgroundAllowed", false)));
+    }
+
+    private void stopProfile(String profileId) {
+        if (profileId == null || profileId.trim().isEmpty()) return;
+        activity.startActivity(RoleDeckHostActivity.createStopSessionIntent(activity, profileId));
+    }
+
+    private static String profileName(String storedName, int index) {
+        if (storedName == null || storedName.trim().isEmpty()) return "Profile " + index;
+        String name = storedName.trim();
+        if (name.matches("(?i)^session\\\\s+\\\\d+$")) {
+            return "Profile " + name.replaceFirst("(?i)^session\\\\s+", "");
+        }
+        if ("Session".equalsIgnoreCase(name)) return "Profile " + index;
+        return name;
     }
 
     private void showSession(String id, String label) {
@@ -309,24 +409,26 @@ public final class RoleDeckCleanRoomShell {
 
         JSONObject session = findSession(id);
         int gameId = session == null ? -1 : session.optInt("gameId", -1);
-        String workerState = SessionWorkerRecoveryStore.reconcile(activity, id);
+        String workerState = RoleDeckHostActivity.isProfileLive(id)
+            ? SessionWorkerRecoveryStore.RUNNING
+            : SessionWorkerRecoveryStore.reconcile(activity, id);
         String gameTitle = session == null ? "" : session.optString("gameTitle", "");
         String gamePath = session == null ? "" : session.optString("gamePath", "");
 
-        dashboard.addView(text("GAME SESSION", 11, ACCENT, true));
+        dashboard.addView(text("PROFILE", 11, ACCENT, true));
         TextView title = text(label, 28, WHITE, true);
         title.setPadding(0, dp(10), 0, dp(8));
         dashboard.addView(title);
 
         String statusLabel;
         if (SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)) {
-            statusLabel = "SESSION INTERRUPTED  /  TAP START TO RESUME";
+            statusLabel = "PROFILE INTERRUPTED  /  TAP START TO RESUME";
         } else if (SessionWorkerRecoveryStore.RUNNING.equals(workerState)) {
-            statusLabel = "SESSION RUNNING";
+            statusLabel = "PROFILE RUNNING";
         } else if (SessionWorkerRecoveryStore.FAILED.equals(workerState)) {
-            statusLabel = "SESSION FAILED  /  CHECK DETAILS THEN RETRY";
+            statusLabel = "PROFILE FAILED  /  CHECK DETAILS THEN RETRY";
         } else if (SessionWorkerRecoveryStore.STARTING.equals(workerState)) {
-            statusLabel = "SESSION STARTING";
+            statusLabel = "PROFILE STARTING";
         } else {
             statusLabel = gameId > 0 && !gamePath.isEmpty()
                 ? "GAME ASSIGNED  /  NOT STARTED" : "NO GAME ASSIGNED";
@@ -357,7 +459,7 @@ public final class RoleDeckCleanRoomShell {
         dashboard.addView(libraryButton, params);
         libraryButton.setOnClickListener(v -> showLibraryForSession(id));
 
-        dashboard.addView(text("SESSION RUNTIME OPTIONS", 10, MUTED, true));
+        dashboard.addView(text("PROFILE RUNTIME OPTIONS", 10, MUTED, true));
         String networkMode = session == null ? "DIRECT" : session.optString("networkMode", "DIRECT");
         String proxyHost = session == null ? "" : session.optString("proxyHost", "");
         int proxyPort = session == null ? 0 : session.optInt("proxyPort", 0);
@@ -379,21 +481,21 @@ public final class RoleDeckCleanRoomShell {
         });
 
         if (gameId > 0 && !gamePath.isEmpty()) {
-            TextView openSession = actionButton("START GAME SESSION");
+            TextView openSession = actionButton(
+                RoleDeckHostActivity.isProfileLive(id) ? "FOCUS PROFILE"
+                    : SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)
+                        ? "RESUME PROFILE GAME" : "START PROFILE GAME");
             LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
             openParams.setMargins(0, dp(16), 0, 0);
             openSession.setText(SessionWorkerRecoveryStore.INTERRUPTED.equals(workerState)
                 ? "RESUME GAME SESSION" : "START GAME SESSION");
             dashboard.addView(openSession, openParams);
-            openSession.setOnClickListener(v -> activity.startActivity(
-                    RoleDeckHostActivity.createSessionIntent(
-                        activity, id, gameTitle, gamePath,
-                        networkMode, proxyHost, proxyPort, maxFps, backgroundAllowed)));
+            openSession.setOnClickListener(v -> startProfile(session));
         }
 
         TextView note = text(
-                "Game assignment is saved per Session. Enable Live Session Preview in the debug host only when ready to test; no Session starts automatically.",
+                "This tab is a Profile. Start launches its game, Focus returns to an existing runtime, and Manager controls all Profiles.",
                 12, MUTED, false);
         note.setPadding(0, dp(18), 0, 0);
         dashboard.addView(note);
@@ -622,7 +724,7 @@ public final class RoleDeckCleanRoomShell {
     private void addSession() {
         JSONArray tabs = readTabs();
         String id = UUID.randomUUID().toString();
-        String name = "Session " + (tabs.length() + 1);
+        String name = "Profile " + (tabs.length() + 1);
         try {
             JSONObject item = new JSONObject();
             item.put("id", id);
@@ -648,10 +750,10 @@ public final class RoleDeckCleanRoomShell {
 
     private void confirmClose(String id, String label) {
         new AlertDialog.Builder(activity)
-                .setTitle("Close " + label + "?")
-                .setMessage("This removes the saved tab entry. No game data or imported files are deleted.")
+                .setTitle("Remove " + label + "?")
+                .setMessage("This removes the saved Profile tab entry. Imported game files and RMS/private save data are not deleted.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Close tab", (dialog, which) -> removeSession(id))
+                .setPositiveButton("Remove Profile", (dialog, which) -> removeSession(id))
                 .show();
     }
 
