@@ -75,7 +75,10 @@ def normalize_manager_deck_source(source: str) -> str:
         raise RuntimeError("Could not update the Manager deck lifecycle guard")
     source = re.sub(r"(?m)^[ \t]*profileTabs\.removeAllViews\(\);\s*\n", "", source, count=1)
 
-    render_start = source.index("    private void renderProfiles() {")
+    render_match = re.search(r"\bprivate\s+void\s+renderProfiles\s*\(\s*\)\s*\{", source)
+    if render_match is None:
+        raise RuntimeError("Manager renderProfiles() method was not found")
+    render_start = render_match.start()
     empty_start = source.index("        if (profiles.isEmpty()) {", render_start)
     loop_start = source.find("        for (SessionAccountStore.Profile profile : profiles) {", render_start, empty_start)
     if loop_start < 0 or "profileTabs.addView(" not in source[loop_start:empty_start]:
@@ -196,18 +199,34 @@ def ensure_profile_launch_defaults(manager_source: str) -> str:
 
 def remove_legacy_adapter_hook(adapter_text: str) -> str:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
-    pattern = (
-        r"(?m)^(?P<indent>[ \t]*)if \(!ru\.playsoftware\.j2meloader\."
-        r"RoleDeckCleanRoomShell\.trySelectGame\(v\.getContext\(\), item\.getId\(\), "
-        r"item\.getTitle\(\), item\.getPathExt\(\)\)\) \{\s*\n"
-        r"[ \t]*Config\.startApp\(v\.getContext\(\), item\.getTitle\(\), "
-        r"item\.getPathExt\(\), false\);\s*\n[ \t]*\}"
-    )
-    adapter_text, count = re.subn(
-        pattern, lambda match: match.group("indent") + launch_call, adapter_text, count=1
-    )
-    if count == 0 and "RoleDeckCleanRoomShell.trySelectGame(" in adapter_text:
-        raise RuntimeError("Could not safely remove the obsolete Game Vault interception")
+    lines = adapter_text.splitlines(keepends=True)
+    output = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if "RoleDeckCleanRoomShell.trySelectGame(" not in line:
+            output.append(line)
+            i += 1
+            continue
+        indent = line[:len(line) - len(line.lstrip(" \t"))]
+        if "if (" not in line or not line.rstrip().endswith("{"):
+            raise RuntimeError("Unrecognized legacy Game Vault interception; refusing an unsafe edit")
+        call_index = -1
+        close_index = -1
+        for j in range(i + 1, min(len(lines), i + 8)):
+            if "Config.startApp(" in lines[j] and ";" in lines[j]:
+                call_index = j
+            if call_index >= 0 and lines[j].strip() == "}":
+                close_index = j
+                break
+        if call_index < 0 or close_index < 0:
+            raise RuntimeError("Could not safely identify the legacy Game Vault wrapper body")
+        actual_call = lines[call_index].strip()
+        if actual_call != launch_call:
+            raise RuntimeError("Unexpected Game Vault call inside legacy wrapper; refusing to change launch behavior")
+        output.append(indent + launch_call + "\n")
+        i = close_index + 1
+    adapter_text = "".join(output)
     if "RoleDeckCleanRoomShell.trySelectGame(" in adapter_text:
         raise RuntimeError("AppsListAdapter still routes through the obsolete clean-room shell")
     return adapter_text
