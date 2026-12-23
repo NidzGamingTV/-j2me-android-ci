@@ -101,8 +101,19 @@ class SharedProcessHostContractTest(unittest.TestCase):
             "targetCanvas.getRoleDeckOverlayView()",
             "worker Canvas must not read parent ActivityMicroBinding.overlayView",
             "worker CameraPlayer must not read parent ActivityMicroBinding.overlayView",
+            "ContextHolder.getActivity() != activity",
+            "activity.isFinishing() || activity.isDestroyed()",
         ):
             self.assertIn(token, RUNTIME_PATCHER)
+
+
+
+    def test_two_worker_test_waits_for_complete_midlet_startup(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn("awaitWorkerInitialization(midletA)", source)
+        self.assertIn("awaitWorkerInitialization(midletB)", source)
+        self.assertIn('readStringField(midletClass, "workerPropertyMarker")', source)
+        self.assertIn('readStringField(midletClass, "workerPropertyReadback")', source)
 
 
     def test_host_manifest_uses_default_process_and_preserves_legacy_lane(self):
