@@ -47,8 +47,7 @@ public final class SessionNativeLibraryStore {
         if (containsNativeLibraries(nativeDirectory)) {
             return prepare(nativeDirectory, codeCacheDirectory, profileId, workerInstanceId);
         }
-        String abi = app.primaryCpuAbi;
-        if (abi == null || abi.trim().isEmpty()) abi = currentProcessAbi();
+        String abi = currentProcessAbi();
         if (app.sourceDir == null || app.sourceDir.trim().isEmpty()) {
             throw new IOException("Installed APK path is unavailable for native library extraction");
         }
