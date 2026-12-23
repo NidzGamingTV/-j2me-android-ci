@@ -69,8 +69,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             File gameA = createGameFixture(root, "game-a", testContext);
             File gameB = createGameFixture(root, "game-b", testContext);
 
-            SessionWorkerProfilePaths pathsA = resolve("session-a", root, gameA);
-            SessionWorkerProfilePaths pathsB = resolve("session-b", root, gameB);
+            // Session A uses the safe foreground-only default. Session B opts
+            // into background play so the test verifies both lifecycle modes.
+            SessionWorkerProfilePaths pathsA = resolve("session-a", root, gameA, false);
+            SessionWorkerProfilePaths pathsB = resolve("session-b", root, gameB, true);
             File nativeA = SessionNativeLibraryStore.prepare(
                 new File(host.getApplicationInfo().nativeLibraryDir),
                 host.getCodeCacheDir(), "session-a", "test-worker-a");
@@ -128,8 +130,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             instrumentation.runOnMainSync(controller::onHostPaused);
             Thread.sleep(250L);
-            assertEquals("host background must not pause inactive MIDlets", 0, readPauseCount(midletA));
-            assertEquals("host background must not pause active MIDlets", 0, readPauseCount(midletB));
+            assertEquals("default foreground-only Session pauses when host is hidden",
+                1, readPauseCount(midletA));
+            assertEquals("opt-in background Session continues when host is hidden",
+                0, readPauseCount(midletB));
             instrumentation.runOnMainSync(controller::onHostResumed);
 
             for (int i = 0; i < 100; i++) {
@@ -137,8 +141,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                 instrumentation.runOnMainSync(() -> controller.select(selected));
                 assertEquals(selected, controller.activeProfileId());
                 assertEquals(2, controller.workerCount());
-                assertEquals(0, readPauseCount(midletA));
-                assertEquals(0, readPauseCount(midletB));
+                assertEquals("tab switching must not add a pause to Session A",
+                    1, readPauseCount(midletA));
+                assertEquals("tab switching must not pause background-enabled Session B",
+                    0, readPauseCount(midletB));
             }
 
             instrumentation.runOnMainSync(() -> {
@@ -211,9 +217,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         return game;
     }
 
-    private static SessionWorkerProfilePaths resolve(String id, File root, File game)
-            throws Exception {
-        SessionWorkerProfilePaths paths = SessionWorkerProfilePaths.resolve(id, root, game);
+    private static SessionWorkerProfilePaths resolve(
+            String id, File root, File game, boolean backgroundAllowed) throws Exception {
+        SessionWorkerProfilePaths paths = SessionWorkerProfilePaths.resolve(
+            id, root, game, "DIRECT", "", 0, 0, backgroundAllowed);
         File configDir = new File(paths.runtimeContext().appConfigDir());
         assertTrue(configDir.mkdirs());
 
