@@ -6,6 +6,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertNotEquals;
@@ -49,6 +51,41 @@ public final class SessionNativeLibraryStoreTest {
                 Files.readAllBytes(new File(workerA, "libm3g.so").toPath()));
             assertArrayEquals("m3g-library-v2".getBytes(StandardCharsets.UTF_8),
                 Files.readAllBytes(new File(updatedA, "libm3g.so").toPath()));
+        } finally {
+            deleteRecursively(root);
+        }
+    }
+
+
+    @Test
+    public void extractsOnlyCurrentAbiLibrariesFromApkWhenNativeDirectoryIsNotExtracted() throws Exception {
+        File root = Files.createTempDirectory("roledeck-native-apk-store").toFile();
+        File apk = new File(root, "roledeck.apk");
+        File cache = new File(root, "code-cache");
+        assertTrue(cache.mkdirs());
+        byte[] expected = "x86_64-native-library".getBytes(StandardCharsets.UTF_8);
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(apk))) {
+            zip.putNextEntry(new ZipEntry("lib/x86_64/libmmapi_common.so"));
+            zip.write(expected);
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("lib/arm64-v8a/libmmapi_common.so"));
+            zip.write("other-abi-library".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("assets/not-a-native-library.so"));
+            zip.write("asset".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        try {
+            File worker = SessionNativeLibraryStore.prepareFromApk(
+                apk, "x86_64", cache, "session-a", "worker-a");
+            assertArrayEquals(expected,
+                Files.readAllBytes(new File(worker, "libmmapi_common.so").toPath()));
+            File[] staging = cache.listFiles(file -> file.getName().startsWith("rd-native-"));
+            assertTrue("staging extraction must be removed after verified copy",
+                staging != null && staging.length == 0);
+            assertTrue("original APK must remain unchanged", apk.isFile());
+            assertTrue("worker copy is immutable", !new File(worker, "libmmapi_common.so").canWrite());
         } finally {
             deleteRecursively(root);
         }
