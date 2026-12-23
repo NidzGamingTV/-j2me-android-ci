@@ -19,6 +19,15 @@ def replace_once(path: Path, old: str, new: str, label: str, expected: int = 1) 
     path.write_text(content.replace(old, new), encoding="utf-8")
 
 
+
+
+def replace_text_once(value: str, old: str, new: str, label: str) -> str:
+    count = value.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected exactly one match, found {count}")
+    return value.replace(old, new, 1)
+
+
 def replace_regex_once(path: Path, pattern: str, replacement, label: str) -> None:
     if not path.is_file():
         raise FileNotFoundError(f"{label}: missing file {path}")
@@ -239,14 +248,14 @@ def main() -> int:
     )
     hub_source = hub.read_text(encoding="utf-8")
     if 'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),' in hub_source:
-        hub_source = replace_once(
+        hub_source = replace_text_once(
             hub_source,
             'profilesHeader.addView(text("YOUR PROFILES", 13, WHITE, true),',
             'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
             "Make the Manager Multi-Role Deck explicit",
         )
     elif 'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),' in hub_source:
-        hub_source = replace_once(
+        hub_source = replace_text_once(
             hub_source,
             'profilesHeader.addView(text("MULTI-ROLE DECK", 13, WHITE, true),',
             'profilesHeader.addView(text("MULTI-ROLE DECK · NO TAB LIMIT", 11, WHITE, true),',
