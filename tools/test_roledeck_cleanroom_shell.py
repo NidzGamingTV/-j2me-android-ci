@@ -114,7 +114,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
             "twoRealMidletsShareOneHostProcessAndStopIndependently",
             "controller.createAndRegisterWorker(loaderA, specA)",
             "controller.createAndRegisterWorker(loaderB, specB)",
-            "different workers must use different ClassLoader instances",
+            "workers must use different ClassLoader instances",
             "worker internal file-system roots must differ",
             "worker property overlays must be classloader-local",
             "inactive Session B must not render over Session A",
