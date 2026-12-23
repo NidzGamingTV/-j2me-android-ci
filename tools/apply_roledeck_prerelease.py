@@ -79,6 +79,7 @@ def main() -> int:
     midlet_system = java / "javax/microedition/shell/MidletSystem.java"
     midlet_api = java / "javax/microedition/midlet/MIDlet.java"
     canvas = java / "javax/microedition/lcdui/Canvas.java"
+    camera_player = java / "javax/microedition/media/CameraPlayer.java"
     siemens_file = java / "com/siemens/mp/io/File.java"
     android_method_visitor = root / "dexlib/src/main/java/org/microemu/android/asm/AndroidMethodVisitor.java"
     backup_manager = java / "ru/playsoftware/j2meloader/settings/BackupManager.java"
@@ -675,6 +676,126 @@ def main() -> int:
         '\t\tru.playsoftware.j2meloader.sessions.SessionRuntimeScope.current();\n',
         "Capture the immutable Session runtime context when the worker Canvas is created",
     )
+
+    # Each Canvas owns an OverlayView defined by the same worker ClassLoader.
+    # Never pass ActivityMicroBinding.overlayView into a child-loaded Canvas/SoftBar:
+    # the generated binding returns the host-loader class, which ART correctly rejects
+    # as a different type even though the binary class name is identical.
+    replace_once(
+        canvas,
+        "import android.widget.LinearLayout;\n",
+        "import android.widget.FrameLayout;\nimport android.widget.LinearLayout;\n",
+        "Add a per-Canvas overlay frame",
+    )
+    replace_once(
+        canvas,
+        '\tprivate final SoftBar softBar = new SoftBar();\n',
+        '\tprivate final OverlayView overlayView = createRoleDeckOverlayView();\n'
+        '\tprivate final SoftBar softBar = new SoftBar();\n',
+        "Create the worker-local overlay before constructing Canvas SoftBar",
+    )
+    replace_once(
+        canvas,
+        '\t@SuppressLint("ClickableViewAccessibility")\n\t@Override\n\tpublic View getDisplayableView() {',
+        '\tpublic OverlayView getRoleDeckOverlayView() {\n'
+        '\t\treturn overlayView;\n'
+        '\t}\n\n'
+        '\tprivate OverlayView createRoleDeckOverlayView() {\n'
+        '\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\tif (activity == null) {\n'
+        '\t\t\tthrow new IllegalStateException("MIDlet Activity is not bound to this Session");\n'
+        '\t\t}\n'
+        '\t\treturn new OverlayView(activity, null);\n'
+        '\t}\n\n'
+        '\t@SuppressLint("ClickableViewAccessibility")\n\t@Override\n\tpublic View getDisplayableView() {',
+        "Expose this Canvas-owned overlay only through its worker-local Canvas API",
+    )
+    replace_once(
+        canvas,
+        '\t\t\tlayout.addView(innerView);\n'
+        '\t\t\tinnerView.requestFocus();',
+        '\t\t\tFrameLayout canvasFrame = new FrameLayout(activity);\n'
+        '\t\t\tFrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(\n'
+        '\t\t\t\t\tViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);\n'
+        '\t\t\tcanvasFrame.addView(innerView, surfaceParams);\n'
+        '\t\t\tFrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(\n'
+        '\t\t\t\t\tViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);\n'
+        '\t\t\tcanvasFrame.addView(overlayView, overlayParams);\n'
+        '\t\t\tLinearLayout.LayoutParams canvasParams = new LinearLayout.LayoutParams(\n'
+        '\t\t\t\t\tViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f);\n'
+        '\t\t\tlayout.addView(canvasFrame, canvasParams);\n'
+        '\t\t\tVirtualKeyboard vk = ContextHolder.getVk();\n'
+        '\t\t\tif (vk != null) {\n'
+        '\t\t\t\tvk.setView(overlayView);\n'
+        '\t\t\t\toverlayView.addLayer(vk);\n'
+        '\t\t\t}\n'
+        '\t\t\tinnerView.requestFocus();',
+        "Place the game surface, its isolated overlay and its virtual keyboard in one render frame",
+    )
+    replace_once(
+        canvas,
+        '\t\t\tmView = view;\n\t\t\toverlayView = ContextHolder.getActivity().binding.overlayView;',
+        '\t\t\tmView = view;\n\t\t\toverlayView = Canvas.this.overlayView;',
+        "Bind Canvas input callbacks to the same worker-owned overlay",
+    )
+    replace_once(
+        canvas,
+        '\t\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\t\tthis.overlayView = activity.binding.overlayView;',
+        '\t\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\t\tthis.overlayView = Canvas.this.overlayView;',
+        "Bind Canvas SoftBar to the same worker-owned overlay",
+    )
+
+    replace_once(
+        camera_player,
+        '\t\tMicroActivity activity = ContextHolder.getActivity();\n'
+        '\t\tif (activity == null) {\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tOverlayView view = activity.binding.overlayView;',
+        '\t\tif (ContextHolder.getActivity() == null) {\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tCanvas targetCanvas = canvas;\n'
+        '\t\tif (targetCanvas == null) {\n'
+        '\t\t\treturn;\n'
+        '\t\t}\n'
+        '\t\tOverlayView view = targetCanvas.getRoleDeckOverlayView();',
+        "Route direct video through the owning Canvas overlay, never the host binding",
+    )
+
+    replace_once(
+        micro_activity,
+        '\t\tVirtualKeyboard vk = ContextHolder.getVk();\n'
+        '\t\tint orientation = microLoader.getOrientation();\n'
+        '\t\tif (vk != null) {\n'
+        '\t\t\tvk.setView(binding.overlayView);\n'
+        '\t\t\tbinding.overlayView.addLayer(vk);\n'
+        '\t\t\tif (vk.isPhone()) {\n'
+        '\t\t\t\torientation = ORIENTATION_PORTRAIT;\n'
+        '\t\t\t}\n'
+        '\t\t}',
+        '\t\tVirtualKeyboard vk = ContextHolder.getVk();\n'
+        '\t\tint orientation = microLoader.getOrientation();\n'
+        '\t\tif (vk != null && vk.isPhone()) {\n'
+        '\t\t\torientation = ORIENTATION_PORTRAIT;\n'
+        '\t\t}',
+        "Stop attaching the worker VirtualKeyboard to the parent Activity overlay",
+    )
+
+    canvas_source = canvas.read_text(encoding="utf-8")
+    if "binding.overlayView" in canvas_source:
+        raise RuntimeError("worker Canvas must not read parent ActivityMicroBinding.overlayView")
+    camera_source = camera_player.read_text(encoding="utf-8")
+    if "binding.overlayView" in camera_source:
+        raise RuntimeError("worker CameraPlayer must not read parent ActivityMicroBinding.overlayView")
+    for token in ("createRoleDeckOverlayView()", "Canvas.this.overlayView",
+                  "canvasFrame.addView(overlayView, overlayParams)",
+                  "vk.setView(overlayView)", "getRoleDeckOverlayView()"):
+        if token not in canvas_source + camera_source:
+            raise RuntimeError(f"Per-Session overlay boundary is incomplete: {token}")
+    print("PASS: every Canvas/SoftBar/CameraPlayer uses its own loader-local overlay View")
 
     # Enforce a user-selected per-session frame cap without replacing the
     # existing per-game FPS setting. The stricter positive limit wins.
@@ -2481,7 +2602,7 @@ def main() -> int:
     print("PASS: worker launch paths follow the existing RoleDeck data/config/RMS layout without mutating user data")
     print("PASS: Config filesystem getters resolve paths through the active worker scope")
     print("PASS: context, scope and manager regression tests are installed")
-    print("NOTE: each MIDlet-created thread/event callback must still use SessionRuntimeScope.wrap; worker lifecycle is not enabled")
+    print("NOTE: Android ART two-worker instrumentation and physical target-device acceptance remain separate runtime gates")
 
     overlay_source = tab_overlay.read_text(encoding="utf-8")
     refresh_start = overlay_source.index("    public void refresh() {")
