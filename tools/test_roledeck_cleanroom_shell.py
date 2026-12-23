@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 
 from apply_roledeck_cleanroom_shell import (
+    ensure_profile_launch_defaults,
     normalize_manager_deck_source,
     remove_legacy_adapter_hook,
 )
@@ -142,6 +143,40 @@ private View buildProfileCard(SessionAccountStore.Profile profile) { return card
         self.assertIn("MainActivity still installs the duplicate Manager/Profile shell", CLEANROOM_PATCHER)
         self.assertNotIn("RoleDeckCleanRoomShell.attach(this)", RUNTIME_PATCHER)
         self.assertNotIn("INJECTION =", CLEANROOM_PATCHER)
+
+
+    def test_first_profile_start_creates_private_defaults_without_overwriting(self):
+        source = '''\
+import java.io.File;
+import android.content.Context;
+import android.content.Intent;
+import android.widget.Toast;
+import ru.playsoftware.j2meloader.config.Config;
+public final class SessionLaunchManager {
+    public static void openProfile(Context context, String profileId) {
+        SessionAccountStore.Profile profile = SessionAccountStore.get(context, profileId);
+        if (!profile.hasGame() || !new File(profile.gamePath).exists()) {
+            requestGameLibrary(context, profile.id);
+            return;
+        }
+        Config.startAppInRole(context, profile.gameName, profile.gamePath, profile.id, 1);
+    }
+}
+'''
+        fixed = ensure_profile_launch_defaults(source)
+        self.assertIn("private static boolean ensureProfileConfig(Context context,", fixed)
+        self.assertIn("File configFile = new File(configDir, Config.MIDLET_CONFIG_FILE)", fixed)
+        self.assertIn("if (configFile.isFile()) return true;", fixed)
+        self.assertIn("FileUtils.copyFileUsingChannel(sharedConfig, configFile)", fixed)
+        self.assertIn("ProfileModel defaults = new ProfileModel(configDir)", fixed)
+        self.assertIn("ProfilesManager.saveConfig(defaults)", fixed)
+        self.assertIn("ensureProfileConfig(context, profile)", fixed)
+        self.assertIn("Existing data was not changed.", fixed)
+        self.assertLess(
+            fixed.index("ensureProfileConfig(context, profile)"),
+            fixed.index("Config.startAppInRole(context, profile.gameName"),
+        )
+
 
     def test_profile_worker_runtime_fixtures_are_retained(self):
         self.assertIn("SessionWorkerClassLoaderArtTest.java", CLEANROOM_PATCHER)
