@@ -94,7 +94,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
     def test_manager_profile_actions_use_the_shared_worker_host(self):
         for token in (
             "RoleDeckHostActivity.syncSavedProfiles(requireContext())",
-            "RoleDeckHostActivity.isProfileRunning(requireContext(), profile)",
+            "RoleDeckHostActivity\\n            .isProfileRunning(requireContext(), profile)",
             "RoleDeckHostActivity.openProfile(",
             "RoleDeckHostActivity.stopProfile(",
             "RoleDeckHostActivity.stopAllProfiles(",
