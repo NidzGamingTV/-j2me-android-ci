@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add customizable profile identities and drag-to-reorder RoleDeck tabs."""
+"""Add profile colors and ordering controls to Manager deck cards without nested tabs."""
 from __future__ import annotations
 
 import argparse
@@ -228,14 +228,8 @@ def main() -> int:
         "Add profile color and ordering APIs",
     )
 
-    # Profile colors are used consistently in tabs and avatar badges. Long-press
-    # starts native Android drag-and-drop; dropping on a tab moves the source before it.
-    replace_once(
-        hub,
-        'import android.content.Context;\n',
-        'import android.content.ClipData;\nimport android.content.Context;\nimport android.view.DragEvent;\n',
-        "Import Android drag-and-drop ClipData",
-    )
+    # Color and ordering controls belong to each Profile card in the Manager deck.
+    # The in-game SessionTabsOverlay is the only Profile tab strip.
     replace_once(
         hub,
         'import ru.playsoftware.j2meloader.sessions.SessionRecoveryTracker;\n',
@@ -254,74 +248,6 @@ def main() -> int:
         'profileCount.setText(profiles.size() + " SAVED");',
         'profileCount.setText(profiles.size() + " SAVED · NO TAB CAP");',
         "Show saved-profile count without implying a maximum",
-    )
-
-    replace_regex_once(
-        hub,
-        r'        for \(SessionAccountStore\.Profile profile : profiles\) \{.*?\n        \}\n\n        if \(profiles\.isEmpty\(\)\)',
-        '''        for (SessionAccountStore.Profile profile : profiles) {
-            boolean selected = profile.id.equals(selectedProfileId);
-            boolean running = SessionLaunchManager.isProfileRunning(requireContext(), profile);
-            boolean interrupted =
-                SessionAccountStore.STATE_INTERRUPTED.equals(profile.sessionState);
-            int profileColor = ProfileUiPolicy.sanitizeColor(profile.profileColor);
-            String stateGlyph = running ? "●  " : interrupted ? "!  " : "○  ";
-            TextView tab = text(stateGlyph + profile.name, 12,
-                selected ? BG : WHITE, true);
-            tab.setGravity(Gravity.CENTER);
-            tab.setSingleLine(true);
-            tab.setMaxWidth(dp(190));
-            tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tab.setPadding(dp(13), 0, dp(13), 0);
-            tab.setBackground(shape(selected ? profileColor : SURFACE_ALT,
-                profileColor, 18));
-            tab.setContentDescription(profile.name + (running ? ", running" :
-                interrupted ? ", interrupted" : ", saved") +
-                ". Long press and drag to reorder.");
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(39));
-            params.setMargins(0, 0, dp(7), 0);
-            tab.setLayoutParams(params);
-            tab.setOnClickListener(view -> {
-                selectedProfileId = profile.id;
-                renderProfiles();
-            });
-            tab.setOnLongClickListener(view -> {
-                ClipData data = ClipData.newPlainText("roledeck_profile", profile.id);
-                return view.startDragAndDrop(data, new View.DragShadowBuilder(view),
-                    profile.id, 0);
-            });
-            tab.setOnDragListener((target, event) -> {
-                switch (event.getAction()) {
-                    case DragEvent.ACTION_DRAG_STARTED:
-                        return event.getLocalState() instanceof String;
-                    case DragEvent.ACTION_DRAG_ENTERED:
-                        target.setBackground(shape(SURFACE, profileColor, 18));
-                        return true;
-                    case DragEvent.ACTION_DRAG_EXITED:
-                        target.setBackground(shape(selected ? profileColor : SURFACE_ALT,
-                            profileColor, 18));
-                        return true;
-                    case DragEvent.ACTION_DROP:
-                        Object dragged = event.getLocalState();
-                        if (!(dragged instanceof String)) return false;
-                        String sourceId = (String) dragged;
-                        boolean moved = SessionAccountStore.moveBefore(
-                            requireContext(), sourceId, profile.id);
-                        if (moved) {
-                            selectedProfileId = sourceId;
-                            renderProfiles();
-                        }
-                        return moved;
-                    default:
-                        return true;
-                }
-            });
-            profileTabs.addView(tab);
-        }
-
-        if (profiles.isEmpty())''',
-        "Render custom profile colors and native drag-reorder tabs",
     )
 
     replace_once(
@@ -403,21 +329,25 @@ def main() -> int:
         raise RuntimeError("Profile creation must insert without a fixed count cap")
     if any(token in store_source for token in ("MAX_PROFILES", "MAX_PROFILE_COUNT", "PROFILE_LIMIT")):
         raise RuntimeError("A fixed saved-profile count limit was detected")
-    if "tabScroll.addView(profileTabs)" not in hub_source:
-        raise RuntimeError("Profile Deck must remain horizontally scrollable for large profile counts")
+    if "profileTabs" in hub_source or "tabScroll.addView(profileTabs)" in hub_source:
+        raise RuntimeError("Manager must not contain a nested Profile tab strip; use Profile cards")
+    if "MULTI-ROLE DECK" not in hub_source:
+        raise RuntimeError("Manager is missing its Multi-Role Deck heading")
+    if "accountPanel.addView(buildProfileCard(profile))" not in hub_source:
+        raise RuntimeError("Manager must render each saved Profile as a peer card")
     if 'profileCount.setText(profiles.size() + " SAVED · NO TAB CAP")' not in hub_source:
         raise RuntimeError("The Session Hub does not explicitly show the uncapped saved profile count")
     if "for (SessionAccountStore.Profile profile : profiles)" not in hub_source:
-        raise RuntimeError("The Profile Deck must render the complete saved profile list")
-    for token in ("startDragAndDrop", "SessionAccountStore.moveBefore",
-                  "personalizeProfile", "moveProfile", "profile.profileColor"):
+        raise RuntimeError("The Multi-Role Deck must render the complete saved Profile list")
+    for token in ("personalizeProfile", "moveProfile", "SessionAccountStore.moveBy",
+                  "secondaryScroll", "profile.profileColor"):
         if token not in hub_source:
             raise RuntimeError(f"Profile UI customization/reorder code missing: {token}")
 
     print("PASS: profile database v2-to-v3 migration adds color and sort metadata without dropping rows")
-    print("PASS: saved profile creation has no fixed count cap; every saved profile is rendered in a horizontal scroller")
-    print("PASS: profile colors persist and new profiles receive a palette color")
-    print("PASS: long-press drag-and-drop and Move earlier/later reorder the saved deck")
+    print("PASS: saved profile creation has no fixed count cap; every Profile is a peer card in the Manager deck")
+    print("PASS: profile colors persist and new Profiles receive a palette color")
+    print("PASS: Move earlier/later reorder Profile cards in the Manager Multi-Role Deck")
     print("PASS: profile ordering persists across Hub recreation; game/session/recovery fields remain unchanged")
     return 0
 
