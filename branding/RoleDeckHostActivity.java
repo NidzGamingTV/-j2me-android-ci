@@ -263,9 +263,9 @@ public final class RoleDeckHostActivity extends MicroActivity {
     }
 
     /**
-     * Seed a new session's game settings from the existing shared game config.
-     * Existing session files are never overwritten. If the owner has not set
-     * up the game yet, fail clearly so the user can finish initial setup first.
+     * Seed a Profile's private game settings from existing game configuration,
+     * or create safe defaults for a newly imported game. Existing Profile files
+     * are never overwritten.
      */
     private void seedSessionConfig(SessionWorkerProfilePaths paths) throws IOException {
         File targetDirectory = new File(paths.runtimeContext().appConfigDir());
