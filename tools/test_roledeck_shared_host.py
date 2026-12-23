@@ -108,6 +108,17 @@ class SharedProcessHostContractTest(unittest.TestCase):
 
 
 
+    def test_two_worker_fixtures_signal_complete_start_app(self):
+        for filename in ("RoleDeckWorkerTestMidlet.java", "RoleDeckWorkerTestMidletB.java"):
+            source = (ROOT / "branding" / filename).read_text(encoding="utf-8")
+            self.assertIn("public static volatile boolean startAppCompleted;", source)
+            self.assertIn("startAppCompleted = true;", source)
+        instrumentation = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn('readBooleanField(midletClass, "startAppCompleted")', instrumentation)
+        self.assertIn("Session A MIDI setup failed:", instrumentation)
+        self.assertIn("Session B MIDI setup failed:", instrumentation)
+
+
     def test_two_worker_test_waits_for_complete_midlet_startup(self):
         source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
         self.assertIn("awaitWorkerInitialization(midletA)", source)
