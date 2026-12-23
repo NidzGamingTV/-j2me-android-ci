@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for the single Manager Multi-Role Deck and Manager-only game overlay."""
+"""Contracts for the single Manager deck and NRO-style in-game profile rail."""
 from pathlib import Path
 import re
 import unittest
@@ -56,22 +56,31 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
         self.assertIn("MULTI-ROLE DECK", PROFILE_PATCHER)
         self.assertIn("The Manager does not render every saved Profile as a peer card", CLEANROOM_PATCHER)
 
-    def test_live_game_window_has_manager_return_control_only(self):
+    def test_live_game_window_has_manager_and_nro_style_profile_rail(self):
         self.assertIn('managerButton.setText("MANAGER");', TABS)
         self.assertIn("managerButton.setContentDescription(", TABS)
         self.assertRegex(TABS, r"SessionLaunchManager\.requestSessionHub\s*\(\s*context\s*,\s*RoleSessionContext\.getProfileId\(\)\s*\)")
-        self.assertIn("RoleSessionContext.getProfileId()", TABS)
-        self.assertIn("Gravity.TOP | Gravity.START", TABS)
-        self.assertIn("All saved game Profiles and Multi-Role controls are managed there.", TABS)
-        self.assertNotIn("SessionLaunchManager.openProfile(", TABS)
+        self.assertIn("private HorizontalScrollView strip;", TABS)
+        self.assertIn("private LinearLayout tabs;", TABS)
+        self.assertIn("SessionAccountStore.list(context)", TABS)
+        self.assertIn("SessionAccountProvider.contentUri(context)", TABS)
+        self.assertIn("SessionLaunchManager.openProfile(context, profile.id)", TABS)
+        self.assertIn("public void refresh()", TABS)
+        self.assertIn("private void rebuildTabs(", TABS)
+        self.assertIn("private void updateTabStates(", TABS)
+        self.assertIn("Color.rgb(12, 145, 89)", TABS)
+        self.assertIn("Color.rgb(23, 37, 59)", TABS)
+        self.assertIn("keepSelectedTabVisible(tab)", TABS)
         self.assertNotIn("SessionLaunchManager.requestNewProfile(", TABS)
-        self.assertNotIn("SessionAccountStore.list(context)", TABS)
-        self.assertNotIn("SessionAccountProvider.contentUri(context)", TABS)
+        self.assertNotIn('chip("+ Add"', TABS)
         self.assertNotIn("profileTabs", TABS)
-        self.assertNotIn("addTab", TABS)
-        self.assertNotIn("HorizontalScrollView", TABS)
-        self.assertNotIn("chip(", TABS)
-        self.assertIn("live game exposes one Manager return control only", CLEANROOM_PATCHER)
+        refresh_start = TABS.index("public void refresh()")
+        refresh_end = TABS.index("private void rebuildTabs(", refresh_start)
+        refresh_method = TABS[refresh_start:refresh_end]
+        self.assertNotIn("tabs.removeAllViews()", refresh_method)
+        self.assertIn("ids.equals(displayedProfileIds)", refresh_method)
+        self.assertIn("updateTabStates(profiles)", refresh_method)
+        self.assertIn("live game keeps an NRO-style name rail", CLEANROOM_PATCHER)
 
     def test_game_vault_assigns_a_game_to_selected_profile(self):
         self.assertIn("SessionAccountStore.assignGame", CLEANROOM_PATCHER)
