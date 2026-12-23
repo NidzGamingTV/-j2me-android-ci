@@ -182,17 +182,21 @@ def ensure_profile_launch_defaults(manager_source: str) -> str:
             return;
         }
 """
-    manager_source = replace_once(
-        manager_source,
-        launch_guard,
-        launch_guard + """        if (!ensureProfileConfig(context, profile)) {
+    open_start = manager_source.index("public static void openProfile(Context context, String profileId)")
+    guard_index = manager_source.find(launch_guard, open_start)
+    if open_start < 0 or guard_index < 0:
+        raise RuntimeError("The native openProfile launch guard was not found")
+    launch_guard_replacement = launch_guard + """        if (!ensureProfileConfig(context, profile)) {
             Toast.makeText(context,
                 "Unable to prepare this Profile's private game settings. Existing data was not changed.",
                 Toast.LENGTH_LONG).show();
             return;
         }
-""",
-        "Prepare a Profile's private game config before launching its MIDlet",
+"""
+    manager_source = (
+        manager_source[:guard_index]
+        + launch_guard_replacement
+        + manager_source[guard_index + len(launch_guard):]
     )
     return manager_source
 
