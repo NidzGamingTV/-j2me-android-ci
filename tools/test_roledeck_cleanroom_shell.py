@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Contracts for the single Manager Multi-Role Deck and Manager-only game overlay."""
 from pathlib import Path
+import re
 import unittest
 
 from apply_roledeck_cleanroom_shell import (
@@ -58,7 +59,7 @@ class RoleDeckNavigationContractTest(unittest.TestCase):
     def test_live_game_window_has_manager_return_control_only(self):
         self.assertIn('managerButton.setText("MANAGER");', TABS)
         self.assertIn("managerButton.setContentDescription(", TABS)
-        self.assertIn("SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId())", TABS)
+        self.assertRegex(TABS, r"SessionLaunchManager\\.requestSessionHub\\s*\\(\\s*context\\s*,\\s*RoleSessionContext\\.getProfileId\\(\\)\\s*\\)")
         self.assertIn("RoleSessionContext.getProfileId()", TABS)
         self.assertIn("Gravity.TOP | Gravity.START", TABS)
         self.assertIn("All saved game Profiles and Multi-Role controls are managed there.", TABS)

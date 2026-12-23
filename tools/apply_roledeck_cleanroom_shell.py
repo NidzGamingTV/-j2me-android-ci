@@ -286,9 +286,14 @@ def apply(engine: pathlib.Path) -> None:
     for token in (
         'managerButton.setText("MANAGER");',
         'managerButton.setContentDescription(',
-        "SessionLaunchManager.requestSessionHub(context, RoleSessionContext.getProfileId())",
         "Gravity.TOP | Gravity.START",
     ):
+    if re.search(
+        r"SessionLaunchManager\\.requestSessionHub\\s*\\(\\s*context\\s*,\\s*"
+        r"RoleSessionContext\\.getProfileId\\(\\)\\s*\\)",
+        tabs_source,
+    ) is None:
+        raise RuntimeError("In-game Manager return control has no valid Session Hub route")
         if token not in tabs_source:
             raise RuntimeError(f"In-game Manager return control is incomplete: {token}")
     for token in (
