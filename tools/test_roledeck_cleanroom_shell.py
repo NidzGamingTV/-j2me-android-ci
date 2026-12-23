@@ -20,40 +20,33 @@ class CleanRoomShellContractTest(unittest.TestCase):
         self.assertIn("private static Activity findActivity(Context context)", JAVA)
         self.assertIn("((ContextWrapper) current).getBaseContext()", JAVA)
 
-    def test_tab_switch_is_ui_only(self):
-        self.assertIn("private void showSession(String id, String label)", JAVA)
-        self.assertIn("NOT STARTED", JAVA)
-        self.assertIn('"GAME ASSIGNED  /  NOT STARTED"', JAVA)
-        self.assertIn("START PROFILE GAME", JAVA)
-        self.assertIn("FOCUS PROFILE", JAVA)
-        self.assertIn("startProfile(session)", JAVA)
-        self.assertIn("import ru.playsoftware.j2meloader.sessions.RoleDeckHostActivity;", JAVA)
-        self.assertIn("RoleDeckHostActivity.createSessionIntent(", JAVA)
-        self.assertIn("RoleDeckHostActivity.createStopSessionIntent(", JAVA)
-        self.assertIn("RoleDeckHostActivity.isProfileLive(id)", JAVA)
-        self.assertIn('saveSessionOption(id, "maxFps", fps[which])', JAVA)
-        self.assertIn('saveSessionOption(id, "networkMode", mode)', JAVA)
-        self.assertIn("BACKGROUND PLAY:", JAVA)
-        self.assertIn("SessionWorkerRecoveryStore.reconcile(activity, id)", JAVA)
-        self.assertIn("PROFILE INTERRUPTED", JAVA)
-        self.assertIn("RESUME PROFILE GAME", JAVA)
-        self.assertIn("This tab is a Profile.", JAVA)
-        self.assertNotIn("Enable Live Session Preview", JAVA)
-        self.assertNotIn("MicroActivity", JAVA)
-        self.assertNotIn("pauseApp", JAVA)
-        self.assertNotIn("destroyApp", JAVA)
-
-    def test_manager_owns_multi_role_controls_and_profiles_are_tabs(self):
-        self.assertIn("ROLEDECK MULTI-ROLE CONTROL", JAVA)
-        self.assertIn("Manage every Profile", JAVA)
+    def test_profiles_are_managed_outside_the_game_host(self):
+        self.assertIn("private void showManager()", JAVA)
         self.assertIn("private void addManagerProfileCard(JSONObject profile, int index)", JAVA)
-        self.assertIn("RoleDeckHostActivity.liveWorkerCount()", JAVA)
         self.assertIn("private void startProfile(JSONObject profile)", JAVA)
         self.assertIn("private void stopProfile(String profileId)", JAVA)
-        self.assertIn('String name = "Profile " + (tabs.length() + 1);', JAVA)
-        self.assertIn("private static String profileName(String storedName, int index)", JAVA)
+        install = JAVA[JAVA.index("private void install()"):JAVA.index("private LinearLayout buildHeader()")]
+        self.assertNotIn("buildTabRail()", install)
+        self.assertNotIn("tabScroll", install)
+        self.assertIn("Profile tabs live only in RoleDeckHostActivity", JAVA)
+        self.assertIn("private boolean assignSelectedGame", JAVA)
+        self.assertIn("showManager();", JAVA[JAVA.index("private boolean assignSelectedGame"):JAVA.index("private void showLibrary()")])
+
+
+    def test_manager_is_the_multi_role_deck_not_a_profile_tab(self):
+        self.assertIn("ROLEDECK MULTI-ROLE CONTROL", JAVA)
+        self.assertIn('"MULTI-ROLE DECK"', JAVA)
+        self.assertIn("private void addManagerProfileCard(JSONObject profile, int index)", JAVA)
+        self.assertIn("private void startProfile(JSONObject profile)", JAVA)
+        self.assertIn("private void stopProfile(String profileId)", JAVA)
+        self.assertIn("RoleDeckHostActivity.liveWorkerCount()", JAVA)
+        self.assertIn("START", JAVA)
+        self.assertIn("FOCUS", JAVA)
+        self.assertIn("ASSIGN", JAVA)
+        self.assertIn("STOP", JAVA)
         self.assertIn("+ ADD PROFILE", JAVA)
-        self.assertIn("The Profile tabs above this Manager", JAVA)
+        self.assertNotIn("Manage every Profile", JAVA)
+        self.assertNotIn("The Profile tabs above this Manager", JAVA)
 
 
     def test_library_and_settings_remain_reachable(self):
