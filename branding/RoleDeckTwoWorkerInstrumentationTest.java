@@ -145,6 +145,10 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
 
             Class<?> midletA = loadedMidletClass(workerLoaderA, MIDLET_CLASS_A);
             Class<?> midletB = loadedMidletClass(workerLoaderB, MIDLET_CLASS_B);
+            assertTrue("Session A did not finish startApp initialization",
+                awaitWorkerInitialization(midletA));
+            assertTrue("Session B did not finish startApp initialization",
+                awaitWorkerInitialization(midletB));
             ClassLoader gameLoaderA = midletA.getClassLoader();
             ClassLoader gameLoaderB = midletB.getClassLoader();
             assertSame("Session A AppClassLoader must be a child of its worker runtime",
@@ -491,6 +495,22 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         }
         return false;
     }
+
+    private static boolean awaitWorkerInitialization(Class<?> midletClass)
+            throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 8_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            String profile = readStringField(midletClass, "runtimeProfileId");
+            String marker = readStringField(midletClass, "workerPropertyMarker");
+            String readback = readStringField(midletClass, "workerPropertyReadback");
+            if (profile != null && marker != null && readback != null) {
+                return true;
+            }
+            Thread.sleep(25L);
+        }
+        return false;
+    }
+
 
     private static Class<?> loadedMidletClass(ClassLoader workerLoader, String mainClassName) throws Exception {
         Class<?> appLoaderType = Class.forName(
