@@ -18,6 +18,7 @@ ADAPTER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/applist
 CLEANROOM_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/RoleDeckCleanRoomShell.java")
 MANAGER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/AccountManagerFragment.java")
 LIBRARY_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/GameLibraryFragment.java")
+LAUNCH_MANAGER_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionLaunchManager.java")
 TABS_REL = pathlib.Path("app/src/main/java/ru/playsoftware/j2meloader/sessions/SessionTabsOverlay.java")
 MICRO_ACTIVITY_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/MicroActivity.java")
 ROLE_SLOT_REL = pathlib.Path("app/src/main/java/javax/microedition/shell/RoleSlotActivity.java")
@@ -110,6 +111,89 @@ def normalize_manager_deck_source(source: str) -> str:
     return source
 
 
+
+
+def ensure_profile_launch_defaults(manager_source: str) -> str:
+    """Create private game settings before first START so the game opens directly."""
+    manager_source = replace_once(
+        manager_source,
+        "import java.io.File;\n",
+        "import java.io.File;\nimport java.io.IOException;\n",
+        "Import I/O for first-launch Profile settings",
+    )
+    manager_source = replace_once(
+        manager_source,
+        "import ru.playsoftware.j2meloader.config.Config;\n",
+        "import ru.playsoftware.j2meloader.config.Config;\n"
+        "import ru.playsoftware.j2meloader.config.ProfileModel;\n"
+        "import ru.playsoftware.j2meloader.config.ProfilesManager;\n"
+        "import ru.playsoftware.j2meloader.util.FileUtils;\n",
+        "Import Profile default config and copy support",
+    )
+    helper_method = """    private static boolean ensureProfileConfig(Context context,
+            SessionAccountStore.Profile profile) {
+        if (context == null || profile == null || profile.gamePath == null) return false;
+        File appDir = new File(profile.gamePath);
+        File convertedDir = appDir.getParentFile();
+        if (convertedDir == null || convertedDir.getParent() == null) return false;
+        String workDirectory = convertedDir.getParent();
+        File configDir = Config.getAppConfigDir(workDirectory, appDir.getName(), profile.id);
+        File configFile = new File(configDir, Config.MIDLET_CONFIG_FILE);
+        if (configFile.isFile()) return true;
+        if (!configDir.isDirectory() && !configDir.mkdirs()) return false;
+
+        // Reuse an existing shared game config when present. Copy only the config
+        // and key-layout files; never overwrite any existing Profile data.
+        File sharedDir = new File(workDirectory + Config.MIDLET_CONFIGS_DIR + appDir.getName());
+        File sharedConfig = new File(sharedDir, Config.MIDLET_CONFIG_FILE);
+        File profileKeyLayout = new File(configDir, Config.MIDLET_KEY_LAYOUT_FILE);
+        File sharedKeyLayout = new File(sharedDir, Config.MIDLET_KEY_LAYOUT_FILE);
+        try {
+            if (sharedConfig.isFile()) {
+                FileUtils.copyFileUsingChannel(sharedConfig, configFile);
+                if (sharedKeyLayout.isFile() && !profileKeyLayout.isFile()) {
+                    FileUtils.copyFileUsingChannel(sharedKeyLayout, profileKeyLayout);
+                }
+            } else {
+                ProfileModel defaults = new ProfileModel(configDir);
+                if (!ProfilesManager.saveConfig(defaults)) return false;
+                if (sharedKeyLayout.isFile() && !profileKeyLayout.isFile()) {
+                    FileUtils.copyFileUsingChannel(sharedKeyLayout, profileKeyLayout);
+                }
+            }
+        } catch (IOException failure) {
+            return false;
+        }
+        return configFile.isFile();
+    }
+
+"""
+    manager_source = replace_once(
+        manager_source,
+        "    public static void openProfile(Context context, String profileId) {",
+        helper_method + "    public static void openProfile(Context context, String profileId) {",
+        "Add isolated default config creation for first Profile launch",
+    )
+    launch_guard = """        if (!profile.hasGame() || !new File(profile.gamePath).exists()) {
+            requestGameLibrary(context, profile.id);
+            return;
+        }
+"""
+    manager_source = replace_once(
+        manager_source,
+        launch_guard,
+        launch_guard + """        if (!ensureProfileConfig(context, profile)) {
+            Toast.makeText(context,
+                "Unable to prepare this Profile's private game settings. Existing data was not changed.",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+""",
+        "Prepare a Profile's private game config before launching its MIDlet",
+    )
+    return manager_source
+
+
 def remove_legacy_adapter_hook(adapter_text: str) -> str:
     launch_call = "Config.startApp(v.getContext(), item.getTitle(), item.getPathExt(), false);"
     pattern = (
@@ -133,18 +217,30 @@ def apply(engine: pathlib.Path) -> None:
     adapter = engine / ADAPTER_REL
     manager = engine / MANAGER_REL
     library = engine / LIBRARY_REL
+    launch_manager = engine / LAUNCH_MANAGER_REL
     tabs = engine / TABS_REL
     micro_activity = engine / MICRO_ACTIVITY_REL
     role_slot = engine / ROLE_SLOT_REL
     cleanroom = engine / CLEANROOM_REL
 
-    for path in (main, adapter, manager, library, tabs, micro_activity, role_slot):
+    for path in (main, adapter, manager, library, launch_manager, tabs, micro_activity, role_slot):
         if not path.is_file():
             raise FileNotFoundError(path)
 
     # Normalize the base payload's nested Profile tabs into one Multi-Role Deck.
     manager_source = normalize_manager_deck_source(manager.read_text(encoding="utf-8"))
     manager.write_text(manager_source, encoding="utf-8")
+
+    launch_source = ensure_profile_launch_defaults(launch_manager.read_text(encoding="utf-8"))
+    launch_manager.write_text(launch_source, encoding="utf-8")
+    for token in (
+        "private static boolean ensureProfileConfig(Context context,",
+        "new ProfileModel(configDir)",
+        "ProfilesManager.saveConfig(defaults)",
+        "Unable to prepare this Profile's private game settings.",
+    ):
+        if token not in launch_source:
+            raise RuntimeError(f"First-launch Profile game configuration is missing: {token}")
 
     # The native AccountManagerFragment is the only Manager screen. It owns the
     # Multi-Role Deck cards and per-Profile Game/Setup/Launch/Stop controls.
