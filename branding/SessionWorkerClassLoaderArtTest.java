@@ -36,9 +36,9 @@ public final class SessionWorkerClassLoaderArtTest {
 
         ClassLoader parent = SessionWorkerClassLoader.class.getClassLoader();
         File nativeA = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-a", "art-instance-a");
+            context, context.getCodeCacheDir(), "art-worker-a", "art-instance-a");
         File nativeB = SessionNativeLibraryStore.prepare(
-            new File(app.nativeLibraryDir), context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
+            context, context.getCodeCacheDir(), "art-worker-b", "art-instance-b");
         assertNotEquals(nativeA.getCanonicalPath(), nativeB.getCanonicalPath());
         SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
             context, installedApk, optimizedA, nativeA, parent);
