@@ -98,9 +98,9 @@ public final class SessionWorkerClassLoaderArtTest {
             context, context.getCodeCacheDir(),
             "config-worker-b", "config-instance-b");
         SessionWorkerClassLoader workerA = SessionWorkerClassLoader.forProfile(
-            context, installedApk, new File(optimizedRoot, "worker-a"), nativeA, parent);
+            context, installedApk, new File(optimizedRoot, "worker-a"), nativeA, parent, "config-worker-a");
         SessionWorkerClassLoader workerB = SessionWorkerClassLoader.forProfile(
-            context, installedApk, new File(optimizedRoot, "worker-b"), nativeB, parent);
+            context, installedApk, new File(optimizedRoot, "worker-b"), nativeB, parent, "config-worker-b");
 
         Class<?> configA = Class.forName(
             "ru.playsoftware.j2meloader.config.Config", false, workerA);
