@@ -97,8 +97,11 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
                     "converted game directory is missing for profile " + profileId());
             }
 
-            // MicroLoader is package-private. This factory lives in the same
-            // child-loaded package and therefore creates the worker-local loader.
+            // MicroLoader.init() creates the game's data directories before
+            // MidletThread constructs AppClassLoader. Prime the worker-local
+            // AppClassLoader data root now, while this worker's runtime scope is
+            // bound, so init() never reads its still-null static dataDir.
+            AppClassLoader.setDataDir(gameDirectory);
             microLoader = new MicroLoader(context, gameDirectory.getAbsolutePath());
             if (!microLoader.init()) {
                 throw new IllegalStateException(
