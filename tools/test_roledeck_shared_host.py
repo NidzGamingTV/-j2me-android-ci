@@ -341,8 +341,19 @@ class SharedProcessHostContractTest(unittest.TestCase):
         self.assertIn("opt-in background Session continues when host is hidden", source)
         self.assertIn("tab switching must not add a pause to Session A", source)
         self.assertIn("for (int i = 0; i < 100; i++)", source)
-        self.assertIn("must not detach/reattach Session A", source)
+        self.assertIn("only the selected surface belongs to the host container", source)
+        self.assertIn("awaitHostSurface(host, controller, selected)", source)
+        self.assertIn("hostSessionIntentLaunchesAndDisplaysCanvas", source)
 
+
+
+    def test_host_start_intent_reaches_a_visible_and_painting_game_canvas(self):
+        source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
+        self.assertIn("hostSessionIntentLaunchesAndDisplaysCanvas", source)
+        self.assertIn("RoleDeckHostActivity.createSessionIntent(", source)
+        self.assertIn("awaitWorkerInitialization(midlet)", source)
+        self.assertIn('awaitIntField(midlet, "paintCount", 1)', source)
+        self.assertIn("awaitHostSurface(host, controller, profileId)", source)
 
     def test_android_two_worker_fixture_clicks_the_real_host_rail(self):
         source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")

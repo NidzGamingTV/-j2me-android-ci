@@ -57,6 +57,83 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
     private static final String DESCRIPTOR_FILE = "converted.dex.conf";
 
     @Test
+    public void hostSessionIntentLaunchesAndDisplaysCanvas() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context target = instrumentation.getTargetContext();
+        Context testContext = instrumentation.getContext();
+        RoleDeckHostActivity host = null;
+        File root = null;
+        String profileId = "host-" + UUID.randomUUID().toString().substring(0, 8);
+        SharedPreferences sessionPreferences = target.getSharedPreferences(
+            "roledeck_cleanroom_tabs_v1", Context.MODE_PRIVATE);
+        String previousSessions = sessionPreferences.getString("tabs", "[]");
+        String previousSelection = sessionPreferences.getString("selected", "");
+        try {
+            root = new File(target.getCacheDir(),
+                "roledeck-host-launch-" + UUID.randomUUID());
+            createRoot(root);
+            File game = createGameFixture(root, "game-host", testContext, MIDLET_CLASS_A);
+            resolve(profileId, root, game, false);
+
+            Intent launchIntent = RoleDeckHostActivity.createSessionIntent(
+                target, profileId, "RoleDeck Host Launch Fixture", game.getAbsolutePath());
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            host = (RoleDeckHostActivity) instrumentation.startActivitySync(launchIntent);
+            assertNotNull("RoleDeck host Activity did not open", host);
+
+            SessionWorkerHostController controller = host.controllerForIntegrationTests();
+            assertNotNull(controller);
+            assertTrue("host launch did not register the requested worker; status: "
+                    + readHostStatus(host),
+                awaitWorkerRegistered(controller, profileId));
+
+            Class<?> midlet = awaitWorkerMidletClass(controller, profileId, MIDLET_CLASS_A);
+            assertTrue("host launch did not complete MIDlet startApp; status: "
+                    + readHostStatus(host),
+                awaitWorkerInitialization(midlet));
+            assertEquals("host launch must start the MIDlet exactly once",
+                1, readStartCount(midlet));
+            assertTrue("MIDlet Canvas never painted after host launch; status: "
+                    + readHostStatus(host),
+                awaitIntField(midlet, "paintCount", 1));
+
+            View surface = awaitHostSurface(host, controller, profileId);
+            assertSame("host display must present the worker's actual Displayable View",
+                controller.activeRenderSurface(), surface);
+            assertSame("worker View must belong to the host display container",
+                host.binding.displayableContainer, surface.getParent());
+            assertEquals("one active game surface must be displayed",
+                1, host.binding.displayableContainer.getChildCount());
+            assertSame("the visible game area must contain the worker surface",
+                surface, host.binding.displayableContainer.getChildAt(0));
+            assertEquals("a normal launch must not pause the new MIDlet",
+                0, readPauseCount(midlet));
+        } finally {
+            sessionPreferences.edit()
+                .putString("tabs", previousSessions)
+                .putString("selected", previousSelection)
+                .commit();
+            if (host != null) {
+                RoleDeckHostActivity finalHost = host;
+                instrumentation.runOnMainSync(() -> {
+                    try {
+                        SessionWorkerHostController controller =
+                            finalHost.controllerForIntegrationTests();
+                        if (controller != null) controller.stopAll();
+                    } catch (RuntimeException ignored) {
+                        // Cleanup is best-effort after preserving the launch assertions.
+                    }
+                    finalHost.finish();
+                });
+            }
+            if (root != null) {
+                Thread.sleep(250L);
+                deleteRecursively(root);
+            }
+        }
+    }
+
+    @Test
     public void twoRealMidletsShareOneHostProcessAndStopIndependently() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -343,53 +420,32 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             int sessionAPausesBeforeTabCycles = readPauseCount(midletA);
             int sessionADestroysBeforeTabCycles = readDestroyCount(midletA);
 
-            final View retainedSurfaceA = awaitAttachedWorkerSurface(controller, "session-a");
-            final View retainedSurfaceB = awaitAttachedWorkerSurface(controller, "session-b");
-            assertNotNull("Session A root View must be attached to the host", retainedSurfaceA.getParent());
-            assertNotNull("Session B root View must be attached to the host", retainedSurfaceB.getParent());
-            assertSame("both worker roots must share the same host display container",
-                retainedSurfaceA.getParent(), retainedSurfaceB.getParent());
-            final ViewGroup retainedContainer = (ViewGroup) retainedSurfaceA.getParent();
-            final int[] surfaceLifecycleEvents = new int[4]; // A attach/detach, B attach/detach
-            retainedSurfaceA.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View view) {
-                    surfaceLifecycleEvents[0]++;
-                }
-                @Override public void onViewDetachedFromWindow(View view) {
-                    surfaceLifecycleEvents[1]++;
-                }
-            });
-            retainedSurfaceB.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View view) {
-                    surfaceLifecycleEvents[2]++;
-                }
-                @Override public void onViewDetachedFromWindow(View view) {
-                    surfaceLifecycleEvents[3]++;
-                }
-            });
+            final ViewGroup activeContainer = host.binding.displayableContainer;
+            View previousSurface = awaitHostSurface(host, controller, "session-a");
+            String previousSurfaceProfile = "session-a";
 
             for (int i = 0; i < 100; i++) {
                 final String selected = (i & 1) == 0 ? "session-a" : "session-b";
                 instrumentation.runOnMainSync(() -> controller.select(selected));
                 assertEquals(selected, controller.activeProfileId());
                 assertEquals(2, controller.workerCount());
-                assertSame("Session A must keep the same root View instance",
-                    retainedSurfaceA, findWorkerSurface(controller, "session-a"));
-                assertSame("Session B must keep the same root View instance",
-                    retainedSurfaceB, findWorkerSurface(controller, "session-b"));
-                assertSame("Session A root View must remain attached",
-                    retainedContainer, retainedSurfaceA.getParent());
-                assertSame("Session B root View must remain attached",
-                    retainedContainer, retainedSurfaceB.getParent());
-                View expectedTopSurface = "session-a".equals(selected)
-                    ? retainedSurfaceA : retainedSurfaceB;
-                assertSame("selected worker must switch by z-order without re-parenting",
-                    expectedTopSurface, retainedContainer.getChildAt(
-                        retainedContainer.getChildCount() - 1));
-                assertEquals("tab switch must not detach/reattach Session A",
-                    0, surfaceLifecycleEvents[0] + surfaceLifecycleEvents[1]);
-                assertEquals("tab switch must not detach/reattach Session B",
-                    0, surfaceLifecycleEvents[2] + surfaceLifecycleEvents[3]);
+
+                View activeSurface = awaitHostSurface(host, controller, selected);
+                assertSame("active surface must be the selected worker's Displayable",
+                    findWorkerSurface(controller, selected), activeSurface);
+                assertSame("only the selected surface belongs to the host container",
+                    activeContainer, activeSurface.getParent());
+                assertEquals("host must display exactly one game surface",
+                    1, activeContainer.getChildCount());
+                assertSame("the selected game's surface must be the only visible child",
+                    activeSurface, activeContainer.getChildAt(0));
+                if (!selected.equals(previousSurfaceProfile)) {
+                    assertNotSame("switching profiles must replace the displayed surface",
+                        previousSurface, activeSurface);
+                }
+                previousSurface = activeSurface;
+                previousSurfaceProfile = selected;
+
                 assertEquals("tab switching must not add a pause to Session A",
                     1, readPauseCount(midletA));
                 assertEquals("tab switching must not pause background-enabled Session B",
@@ -614,15 +670,64 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
     }
 
 
-    private static View awaitAttachedWorkerSurface(
+    private static boolean awaitWorkerRegistered(
             SessionWorkerHostController controller, String profileId) throws Exception {
-        long deadline = SystemClock.uptimeMillis() + 10_000L;
+        long deadline = SystemClock.uptimeMillis() + 20_000L;
         while (SystemClock.uptimeMillis() < deadline) {
-            View surface = findWorkerSurface(controller, profileId);
-            if (surface != null && surface.getParent() != null) return surface;
+            if (controller.containsWorker(profileId)
+                    && controller.workerClassLoader(profileId) != null) return true;
             Thread.sleep(25L);
         }
-        throw new AssertionError("worker root View was not attached: " + profileId);
+        return false;
+    }
+
+    private static Class<?> awaitWorkerMidletClass(
+            SessionWorkerHostController controller, String profileId, String className)
+            throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 20_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            ClassLoader loader = controller.workerClassLoader(profileId);
+            if (loader != null) {
+                try {
+                    return loadedMidletClass(loader, className);
+                } catch (Exception notReady) {
+                    // The MIDlet AppClassLoader is created by the bootstrap thread.
+                }
+            }
+            Thread.sleep(50L);
+        }
+        throw new AssertionError("worker MIDlet class did not load: " + profileId);
+    }
+
+    private static String readHostStatus(RoleDeckHostActivity host) {
+        try {
+            Field field = RoleDeckHostActivity.class.getDeclaredField("statusView");
+            field.setAccessible(true);
+            TextView status = (TextView) field.get(host);
+            return status == null ? "<no status view>" : String.valueOf(status.getText());
+        } catch (Exception failure) {
+            return "<status unavailable: " + failure.getClass().getSimpleName() + ">";
+        }
+    }
+
+    private static View awaitHostSurface(
+            RoleDeckHostActivity host, SessionWorkerHostController controller,
+            String profileId) throws Exception {
+        ViewGroup container = host.binding.displayableContainer;
+        long deadline = SystemClock.uptimeMillis() + 12_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            View surface = findWorkerSurface(controller, profileId);
+            if (profileId.equals(controller.activeProfileId())
+                    && surface != null
+                    && surface.getParent() == container
+                    && container.getChildCount() == 1
+                    && container.getChildAt(0) == surface) {
+                return surface;
+            }
+            Thread.sleep(25L);
+        }
+        throw new AssertionError("selected game surface never became visible for "
+            + profileId + "; childCount=" + container.getChildCount());
     }
 
     private static View findWorkerSurface(
