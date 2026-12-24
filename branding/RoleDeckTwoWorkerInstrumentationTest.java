@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.widget.LinearLayout;
@@ -323,11 +324,53 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             int sessionAPausesBeforeTabCycles = readPauseCount(midletA);
             int sessionADestroysBeforeTabCycles = readDestroyCount(midletA);
 
+            final View retainedSurfaceA = awaitAttachedWorkerSurface(controller, "session-a");
+            final View retainedSurfaceB = awaitAttachedWorkerSurface(controller, "session-b");
+            assertNotNull("Session A root View must be attached to the host", retainedSurfaceA.getParent());
+            assertNotNull("Session B root View must be attached to the host", retainedSurfaceB.getParent());
+            assertSame("both worker roots must share the same host display container",
+                retainedSurfaceA.getParent(), retainedSurfaceB.getParent());
+            final ViewGroup retainedContainer = (ViewGroup) retainedSurfaceA.getParent();
+            final int[] surfaceLifecycleEvents = new int[4]; // A attach/detach, B attach/detach
+            retainedSurfaceA.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    surfaceLifecycleEvents[0]++;
+                }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    surfaceLifecycleEvents[1]++;
+                }
+            });
+            retainedSurfaceB.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    surfaceLifecycleEvents[2]++;
+                }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    surfaceLifecycleEvents[3]++;
+                }
+            });
+
             for (int i = 0; i < 100; i++) {
                 final String selected = (i & 1) == 0 ? "session-a" : "session-b";
                 instrumentation.runOnMainSync(() -> controller.select(selected));
                 assertEquals(selected, controller.activeProfileId());
                 assertEquals(2, controller.workerCount());
+                assertSame("Session A must keep the same root View instance",
+                    retainedSurfaceA, findWorkerSurface(controller, "session-a"));
+                assertSame("Session B must keep the same root View instance",
+                    retainedSurfaceB, findWorkerSurface(controller, "session-b"));
+                assertSame("Session A root View must remain attached",
+                    retainedContainer, retainedSurfaceA.getParent());
+                assertSame("Session B root View must remain attached",
+                    retainedContainer, retainedSurfaceB.getParent());
+                View expectedTopSurface = "session-a".equals(selected)
+                    ? retainedSurfaceA : retainedSurfaceB;
+                assertSame("selected worker must switch by z-order without re-parenting",
+                    expectedTopSurface, retainedContainer.getChildAt(
+                        retainedContainer.getChildCount() - 1));
+                assertEquals("tab switch must not detach/reattach Session A",
+                    0, surfaceLifecycleEvents[0] + surfaceLifecycleEvents[1]);
+                assertEquals("tab switch must not detach/reattach Session B",
+                    0, surfaceLifecycleEvents[2] + surfaceLifecycleEvents[3]);
                 assertEquals("tab switching must not add a pause to Session A",
                     1, readPauseCount(midletA));
                 assertEquals("tab switching must not pause background-enabled Session B",
@@ -551,6 +594,27 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         return Class.forName(mainClassName, false, (ClassLoader) nested);
     }
 
+
+    private static View awaitAttachedWorkerSurface(
+            SessionWorkerHostController controller, String profileId) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 10_000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            View surface = findWorkerSurface(controller, profileId);
+            if (surface != null && surface.getParent() != null) return surface;
+            Thread.sleep(25L);
+        }
+        throw new AssertionError("worker root View was not attached: " + profileId);
+    }
+
+    private static View findWorkerSurface(
+            SessionWorkerHostController controller, String profileId) {
+        for (SessionWorkerManager.Snapshot item : controller.snapshot()) {
+            if (profileId.equals(item.profileId) && item.renderSurface instanceof View) {
+                return (View) item.renderSurface;
+            }
+        }
+        return null;
+    }
 
     private static boolean awaitRenderSurface(SessionWorkerHostController controller)
             throws Exception {

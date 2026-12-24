@@ -74,7 +74,9 @@ def main() -> int:
         "\t\trenderingEnabled = enabled;\n"
         "\t\tif (renderer != null) {\n"
         "\t\t\tif (enabled) renderer.start();\n"
-        "\t\t\telse renderer.stop();\n"
+        "\t\t\telse if (!javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode()) {\n"
+        "\t\t\t\trenderer.stop();\n"
+        "\t\t\t}\n"
         "\t\t}\n"
         "\t\tif (enabled) repaintInternal();\n"
         "\t}\n",
@@ -261,7 +263,8 @@ def main() -> int:
 
     for token in ("setRenderingEnabled(boolean enabled)", "volatile boolean renderingEnabled",
                   "shouldRenderFrame()", "SessionWorkerLifecycle.isRenderEnabled()",
-                  "consumeTabSurfaceDestroyed()", "consumeTabSurfaceRestored()", "viewResumed"):
+                  "consumeTabSurfaceDestroyed()", "consumeTabSurfaceRestored()", "viewResumed",
+                  "else if (!javax.microedition.shell.SessionWorkerLifecycle.isWorkerMode())"):
         if token not in canvas_source:
             raise RuntimeError(f"Canvas render-focus guard is missing: {token}")
     for token in ("((Canvas) current).setRenderingEnabled(true)",
@@ -277,7 +280,7 @@ def main() -> int:
     print("PASS: inactive RoleDeck profile tabs suppress Canvas paint/flush and GL frame requests")
     print("PASS: active tab resumes its Canvas renderer without launching or restarting the MIDlet")
     print("PASS: background tab switching still preserves the MIDlet thread and per-profile RMS")
-    print("PASS: GLSurfaceView pause/resume calls are idempotent across Activity and surface callbacks")
+    print("PASS: worker tab switching keeps its GL context resumed; non-worker lifecycle remains unchanged")
     print("PASS: software, hardware-surface and OpenGL Canvas modes share the visibility gate")
     print("PASS: four renderer visibility policy unit tests added")
     return 0
