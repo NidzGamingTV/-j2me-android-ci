@@ -309,13 +309,32 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
             assertEquals(2, controller.workerCount());
             assertEquals(hostPid, host.hostProcessIdForIntegrationTests());
 
+            int startsBeforeTransientFocusLoss = readStartCount(midletA);
+            int pausesBeforeTransientFocusLoss = readPauseCount(midletA);
+            int ticksBeforeTransientFocusLoss = readIntField(midletA, "gameTickCount");
+            instrumentation.runOnMainSync(controller::onHostFocusLost);
+            Thread.sleep(250L);
+            assertEquals("transient Activity focus loss must not call pauseApp",
+                pausesBeforeTransientFocusLoss, readPauseCount(midletA));
+            assertEquals("transient Activity focus loss must not call startApp again",
+                startsBeforeTransientFocusLoss, readStartCount(midletA));
+            assertTrue("game logic must continue behind a transient system overlay",
+                readIntField(midletA, "gameTickCount") > ticksBeforeTransientFocusLoss);
+            instrumentation.runOnMainSync(controller::onHostResumed);
+            assertEquals("restoring transient focus must not relaunch the MIDlet",
+                startsBeforeTransientFocusLoss, readStartCount(midletA));
+
             instrumentation.runOnMainSync(controller::onHostPaused);
             Thread.sleep(250L);
-            assertEquals("default foreground-only Session pauses when host is hidden",
-                1, readPauseCount(midletA));
+            assertEquals("true host backgrounding pauses the foreground-only Session",
+                pausesBeforeTransientFocusLoss + 1, readPauseCount(midletA));
             assertEquals("opt-in background Session continues when host is hidden",
                 0, readPauseCount(midletB));
             instrumentation.runOnMainSync(controller::onHostResumed);
+            assertTrue("Session A must complete startApp after a true host return",
+                awaitIntField(midletA, "startCount", startsBeforeTransientFocusLoss + 1));
+            assertEquals("background-opt-in Session B must not be restarted",
+                1, readStartCount(midletB));
 
             int sessionAStartsBeforeTabCycles = readIntField(midletA, "startCount");
             int sessionAHideBeforeTabCycles = readIntField(midletA, "hideNotifyCount");

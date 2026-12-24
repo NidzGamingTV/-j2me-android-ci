@@ -119,6 +119,17 @@ public final class SessionWorkerManager {
     }
 
     /**
+     * Activity.onPause can be caused by a permission or recording overlay while
+     * this host is still visible. Suspend only the selected renderer; do not
+     * change host visibility or deliver MIDlet pauseApp().
+     */
+    public synchronized void onHostFocusLost() {
+        Entry active = activeEntry();
+        if (active == null || active.state == State.FAILED) return;
+        runScoped(active, () -> active.worker.setRenderEnabled(false));
+    }
+
+    /**
      * Notify every live runtime that the Android host is no longer visible.
      * Tab selection is deliberately unchanged; only the active surface loses
      * render focus, while every worker receives the host lifecycle signal.

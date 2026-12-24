@@ -204,6 +204,36 @@ public final class SessionWorkerHostControllerTest {
         assertNull(SessionRuntimeScope.current());
     }
 
+    @Test public void transientFocusLossSuspendsRenderingWithoutPausingWorkers()
+            throws Exception {
+        FakeHost host = new FakeHost();
+        SessionWorkerManager manager = new SessionWorkerManager();
+        SessionWorkerHostController controller = new SessionWorkerHostController(
+            manager, host, Runnable::run);
+        createRegisteredWorker(controller, "profile-focus");
+        FakeWorker worker = FakeFactory.lastWorker;
+        controller.select("profile-focus");
+
+        int visibilityCallsBeforeFocusLoss = worker.visibilityCalls;
+        controller.onHostFocusLost();
+
+        assertFalse("transient focus loss must suspend active rendering", worker.renderEnabled);
+        assertTrue("transient focus loss must preserve host-visible state", worker.hostVisible);
+        assertEquals("transient focus loss must not invoke MIDlet visibility lifecycle",
+            visibilityCallsBeforeFocusLoss, worker.visibilityCalls);
+        assertEquals("transient focus loss must preserve selected profile",
+            "profile-focus", controller.activeProfileId());
+        assertEquals(0, worker.stopCalls);
+
+        controller.onHostResumed();
+
+        assertTrue("render focus must return when the Activity resumes", worker.renderEnabled);
+        assertTrue(worker.hostVisible);
+        assertEquals(visibilityCallsBeforeFocusLoss + 1, worker.visibilityCalls);
+        assertEquals(0, worker.stopCalls);
+        assertNull(SessionRuntimeScope.current());
+    }
+
     @Test public void stopAllCleansRouterAndManagerRegistrations() throws Exception {
         FakeHost host = new FakeHost();
         SessionWorkerManager manager = new SessionWorkerManager();

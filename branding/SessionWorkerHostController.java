@@ -109,6 +109,15 @@ public final class SessionWorkerHostController
         return changed;
     }
 
+    /**
+     * A transient Activity focus loss (for example, a system recorder/permission
+     * overlay) must not pause or restart any MIDlet. Only suspend rendering/input.
+     */
+    public synchronized void onHostFocusLost() {
+        router.setInputFocus(null);
+        manager.onHostFocusLost();
+    }
+
     /** Android host pause is broadcast to every live worker. */
     public synchronized void onHostPaused() {
         hostVisible = false;

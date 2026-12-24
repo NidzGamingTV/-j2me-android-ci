@@ -1626,9 +1626,9 @@ def main() -> int:
         "\t\t\tMidletThread.pauseApp();\n"
         "\t\t}",
         "if (workerHostController != null) {\n"
-        "\t\t\ttry { workerHostController.onHostPaused(); }\n"
+        "\t\t\ttry { workerHostController.onHostFocusLost(); }\n"
         "\t\t\tcatch (RuntimeException failure) {\n"
-        "\t\t\t\tToast.makeText(this, \"A worker session could not pause cleanly: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
+        "\t\t\t\tToast.makeText(this, \"A worker session could not suspend rendering: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
         "\t\t\t}\n"
         "\t\t} else {\n"
         "\t\t\tboolean tabSwitch = RoleSessionContext.consumePauseForTabSwitch();\n"
@@ -1638,6 +1638,34 @@ def main() -> int:
         "\t\t}",
         "Route host pause to the optional worker controller",
     )
+    replace_once(
+        micro_activity,
+        "\t\tsuper.onPause();\n\t}\n\n\tprivate void hideSoftInput()",
+        "\t\tsuper.onPause();\n\t}\n\n"
+        "\t/** A true background transition; transient onPause overlays do not stop workers. */\n"
+        "\t@Override\n"
+        "\tpublic void onStop() {\n"
+        "\t\tif (workerHostController != null) {\n"
+        "\t\t\ttry { workerHostController.onHostPaused(); }\n"
+        "\t\t\tcatch (RuntimeException failure) {\n"
+        "\t\t\t\tToast.makeText(this, \"A worker session could not pause cleanly: \" + failure.getMessage(), Toast.LENGTH_LONG).show();\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t\tsuper.onStop();\n"
+        "\t}\n\n"
+        "\tprivate void hideSoftInput()",
+        "Pause MIDlets only after the shared host becomes fully hidden",
+    )
+
+    final_lifecycle_source = micro_activity.read_text(encoding="utf-8")
+    pause_start = final_lifecycle_source.index("public void onPause()")
+    stop_start = final_lifecycle_source.index("public void onStop()")
+    if "onHostFocusLost()" not in final_lifecycle_source[pause_start:stop_start]:
+        raise RuntimeError("onPause must suspend rendering without pausing MIDlet lifecycle")
+    stop_end = final_lifecycle_source.find("\n\t}", stop_start)
+    if "onHostPaused()" not in final_lifecycle_source[stop_start:stop_end]:
+        raise RuntimeError("onStop must own the true host-hidden worker pause")
+
     replace_once(
         micro_activity,
         "public boolean dispatchKeyEvent(KeyEvent event) {\n\t\tif (keyphone) {",

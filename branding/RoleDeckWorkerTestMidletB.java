@@ -66,8 +66,10 @@ public final class RoleDeckWorkerTestMidletB extends MIDlet {
         } catch (Throwable failure) {
             workerPropertyFailure = failure.toString();
         }
-        canvas = new ProbeCanvas();
-        canvas.setTitle("RoleDeck worker B " + startCount);
+        if (canvas == null) {
+            canvas = new ProbeCanvas();
+            canvas.setTitle("RoleDeck worker B " + startCount);
+        }
         try {
             rmsMarker = UUID.randomUUID().toString();
             RecordStore store = RecordStore.openRecordStore("RoleDeckWorkerStore", true);
