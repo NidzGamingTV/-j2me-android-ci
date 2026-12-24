@@ -132,7 +132,7 @@ public final class SessionWorkerLifecycle {
         if (!workerMode) return;
         synchronized (LOCK) {
             if (hostVisible && renderEnabled && !enabled) {
-                pendingSurfaceHandoffs = Math.min(32, pendingSurfaceHandoffs + 1);
+                if (pendingSurfaceHandoffs < Integer.MAX_VALUE) pendingSurfaceHandoffs++;
             }
             renderEnabled = enabled;
         }
@@ -148,7 +148,7 @@ public final class SessionWorkerLifecycle {
         synchronized (LOCK) {
             if (!workerMode || !hostVisible || pendingSurfaceHandoffs == 0) return false;
             pendingSurfaceHandoffs--;
-            pendingSurfaceRestores = Math.min(32, pendingSurfaceRestores + 1);
+            if (pendingSurfaceRestores < Integer.MAX_VALUE) pendingSurfaceRestores++;
             return true;
         }
     }

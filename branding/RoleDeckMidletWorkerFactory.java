@@ -71,6 +71,7 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
         private boolean initialized;
         private boolean stopped;
         private boolean pausedForHiddenHost;
+        private boolean pendingInitialStart;
 
         MidletWorker(SessionWorkerBridge.LaunchSpec spec, SessionWorkerBridge.Host host) {
             this.spec = spec;
@@ -119,7 +120,16 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
 
             initialized = true;
             MidletThread.create(microLoader, spec.mainClassName());
-            MidletThread.resumeApp();
+            boolean hostVisible = context instanceof MicroActivity
+                && ((MicroActivity) context).isVisible();
+            if (hostVisible) {
+                MidletThread.resumeApp();
+            } else {
+                // Host intents are processed from Activity.onCreate(), before
+                // MicroActivity.onResume() marks the window visible. Queue the
+                // first start until the host controller receives onHostResumed().
+                pendingInitialStart = true;
+            }
         }
 
         @Override public View renderSurface() {
@@ -141,7 +151,11 @@ public final class RoleDeckMidletWorkerFactory implements SessionWorkerBridge.Fa
             // This callback is Activity/background visibility only. Selecting another
             // Session tab changes render focus but never pauses this MIDlet.
             boolean keepPlaying = spec.runtimeContext().backgroundAllowed();
-            if (!visible && !keepPlaying && !pausedForHiddenHost) {
+            if (visible && pendingInitialStart && initialized && !stopped) {
+                pendingInitialStart = false;
+                pausedForHiddenHost = false;
+                MidletThread.resumeApp();
+            } else if (!visible && !keepPlaying && !pausedForHiddenHost) {
                 MidletThread.pauseApp();
                 pausedForHiddenHost = true;
             } else if (visible && pausedForHiddenHost) {
