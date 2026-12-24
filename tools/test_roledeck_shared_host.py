@@ -336,10 +336,12 @@ class SharedProcessHostContractTest(unittest.TestCase):
         source = (ROOT / "branding" / "RoleDeckTwoWorkerInstrumentationTest.java").read_text(encoding="utf-8")
         self.assertIn('resolve("session-a", root, gameA, false)', source)
         self.assertIn('resolve("session-b", root, gameB, true)', source)
-        self.assertIn("default foreground-only Session pauses when host is hidden", source)
+        self.assertIn("transient Activity focus loss must not call pauseApp", source)
+        self.assertIn("true host backgrounding pauses the foreground-only Session", source)
         self.assertIn("opt-in background Session continues when host is hidden", source)
         self.assertIn("tab switching must not add a pause to Session A", source)
         self.assertIn("for (int i = 0; i < 100; i++)", source)
+        self.assertIn("must not detach/reattach Session A", source)
 
 
     def test_android_two_worker_fixture_clicks_the_real_host_rail(self):
