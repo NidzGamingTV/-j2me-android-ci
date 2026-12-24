@@ -62,18 +62,23 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
         Context target = instrumentation.getTargetContext();
         Context testContext = instrumentation.getContext();
         RoleDeckHostActivity host = null;
-        File root = null;
+        File root = new File(Config.getEmulatorDir());
+        File game = null;
+        SessionWorkerProfilePaths paths = null;
         String profileId = "host-" + UUID.randomUUID().toString().substring(0, 8);
         SharedPreferences sessionPreferences = target.getSharedPreferences(
             "roledeck_cleanroom_tabs_v1", Context.MODE_PRIVATE);
         String previousSessions = sessionPreferences.getString("tabs", "[]");
         String previousSelection = sessionPreferences.getString("selected", "");
         try {
-            root = new File(target.getCacheDir(),
-                "roledeck-host-launch-" + UUID.randomUUID());
-            createRoot(root);
-            File game = createGameFixture(root, "game-host", testContext, MIDLET_CLASS_A);
-            resolve(profileId, root, game, false);
+            File convertedRoot = new File(root, "converted");
+            if (!convertedRoot.isDirectory() && !convertedRoot.mkdirs()) {
+                throw new IllegalStateException("could not create converted-game test directory");
+            }
+            game = createGameFixture(root,
+                "roledeck-host-" + UUID.randomUUID().toString().substring(0, 8),
+                testContext, MIDLET_CLASS_A);
+            paths = resolve(profileId, root, game, false);
 
             Intent launchIntent = RoleDeckHostActivity.createSessionIntent(
                 target, profileId, "RoleDeck Host Launch Fixture", game.getAbsolutePath());
@@ -126,9 +131,15 @@ public final class RoleDeckTwoWorkerInstrumentationTest {
                     finalHost.finish();
                 });
             }
-            if (root != null) {
+            if (paths != null) {
+                deleteRecursively(new File(paths.runtimeContext().appConfigDir()));
+                deleteRecursively(paths.midletDataDirectory());
+                deleteRecursively(new File(root, "fs/c/roles/" + profileId));
+                deleteRecursively(new File(root, "fs/e/roles/" + profileId));
+            }
+            if (game != null) {
                 Thread.sleep(250L);
-                deleteRecursively(root);
+                deleteRecursively(game);
             }
         }
     }
